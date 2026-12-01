@@ -100,6 +100,10 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, authRe
   return (await response.json()) as T
 }
 
+export function getStoredUser(): AuthUser | null {
+  return readStoredSession()?.user ?? null
+}
+
 export const authApi = {
   async restoreSession(): Promise<AuthSession | null> {
     const stored = readStoredSession()

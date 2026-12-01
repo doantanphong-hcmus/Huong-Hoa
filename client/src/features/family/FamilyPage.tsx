@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
-import { uploadPortrait, validateMemberDates } from '../../data/familyStore'
+import { buildGraveSearchUrl, uploadPortrait, validateMemberDates } from '../../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../../data/familyStore'
 import avatarIcon from '../../assets/images/home/icons/avatar-default.svg'
 import treeFrameImage from '../../assets/images/family/tree-frame.webp'
@@ -64,6 +64,7 @@ export default function FamilyPage({
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [uploadingPortrait, setUploadingPortrait] = useState(false)
+  const [locatingGps, setLocatingGps] = useState(false)
   const [togglingHidden, setTogglingHidden] = useState(false)
 
   const treeMembers = members.filter((member) => !member.is_hidden)
@@ -113,8 +114,10 @@ export default function FamilyPage({
     )
   }
 
-  const setField = <K extends keyof FamilyMemberDraft>(key: K, value: FamilyMemberDraft[K]) =>
+  const setField = <K extends keyof FamilyMemberDraft>(key: K, value: FamilyMemberDraft[K]) => {
+    setFormError('')
     setDraft((current) => (current ? { ...current, [key]: value } : null))
+  }
 
   const handlePortraitUpload = async (file?: File) => {
     if (!file) return
@@ -128,6 +131,34 @@ export default function FamilyPage({
     } finally {
       setUploadingPortrait(false)
     }
+  }
+
+  const handleGetCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setFormError('Trình duyệt không hỗ trợ lấy tọa độ GPS.')
+      return
+    }
+    setLocatingGps(true)
+    setFormError('')
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        const lat = position.coords.latitude.toFixed(6)
+        const lng = position.coords.longitude.toFixed(6)
+        setField('grave_map_url', `${lat}, ${lng}`)
+        setLocatingGps(false)
+      },
+      (geoError) => {
+        const message =
+          geoError.code === geoError.PERMISSION_DENIED
+            ? 'Trình duyệt đang chặn quyền vị trí. Vui lòng cấp quyền hoặc dán tọa độ thủ công.'
+            : geoError.code === geoError.TIMEOUT
+              ? 'Quá thời gian lấy vị trí GPS. Vui lòng thử lại hoặc dán tọa độ.'
+              : 'Thiết bị hiện tại không hỗ trợ định vị GPS (thường gặp trên PC). Hãy dùng "Tìm / Xem thử" để lấy tọa độ.'
+        setFormError(message)
+        setLocatingGps(false)
+      },
+      { enableHighAccuracy: true, timeout: 10000 },
+    )
   }
 
   const saveEditor = async () => {
@@ -186,6 +217,18 @@ export default function FamilyPage({
       document.documentElement.classList.remove('home-is-open')
     }
   }, [])
+
+  useEffect(() => {
+    if (!draft) return undefined
+    const prevHtmlOverflow = document.documentElement.style.overflow
+    const prevBodyOverflow = document.body.style.overflow
+    document.documentElement.style.overflow = 'hidden'
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.documentElement.style.overflow = prevHtmlOverflow
+      document.body.style.overflow = prevBodyOverflow
+    }
+  }, [draft])
 
   useEffect(() => {
     if (tab !== 'tree') {
@@ -329,6 +372,8 @@ export default function FamilyPage({
               />
             )}
           </main>
+        </div>
+      </div>
 
           {draft && (
             <div className="family-editor-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}>
@@ -386,7 +431,39 @@ export default function FamilyPage({
                         </div>
                       </label>
                       <label>Vị trí mộ phần<input value={draft.grave_location} onChange={(event) => setField('grave_location', event.target.value)} placeholder="Nghĩa trang Bình Hưng Hòa, Khu A..." maxLength={200} /></label>
-                      <label className="family-editor__full">Link / Tọa độ Google Maps<input value={draft.grave_map_url ?? ''} onChange={(event) => setField('grave_map_url', event.target.value || null)} placeholder="https://maps.google.com/... hoặc 10.795, 106.602" maxLength={300} /></label>
+                      <label className="family-editor__full">
+                        Link / Tọa độ Google Maps
+                        <div className="family-editor__map-row">
+                          <input
+                            value={draft.grave_map_url ?? ''}
+                            onChange={(event) => setField('grave_map_url', event.target.value || null)}
+                            placeholder="https://maps.google.com/... hoặc 10.795, 106.602"
+                            maxLength={300}
+                          />
+                          <button
+                            type="button"
+                            className="family-editor__mini-btn"
+                            disabled={locatingGps}
+                            onClick={handleGetCurrentLocation}
+                          >
+                            {locatingGps ? 'Đang lấy…' : '📍 Lấy GPS'}
+                          </button>
+                          <button
+                            type="button"
+                            className="family-editor__mini-btn"
+                            onClick={() => {
+                              const url = buildGraveSearchUrl(draft)
+                              if (!url) {
+                                setFormError('Hãy nhập Vị trí mộ phần hoặc Tọa độ/Link trước khi xem bản đồ.')
+                                return
+                              }
+                              window.open(url, '_blank', 'noopener,noreferrer')
+                            }}
+                          >
+                            🗺️ Tìm / Xem thử
+                          </button>
+                        </div>
+                      </label>
                       <label className="family-editor__full">Tiểu sử<textarea rows={3} value={draft.biography} onChange={(event) => setField('biography', event.target.value)} placeholder="Tóm tắt cuộc đời, công đức..." maxLength={2000} /></label>
                     </>
                   )}
@@ -396,8 +473,6 @@ export default function FamilyPage({
               </form>
             </div>
           )}
-        </div>
-      </div>
     </div>
   )
 }

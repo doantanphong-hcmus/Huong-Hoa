@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import avatarIcon from '../../assets/images/home/icons/avatar-default.svg'
 import phoenixDividerImage from '../../assets/images/family/phoenix-divider.png'
-import { buildGraveDirectionsUrl } from '../../data/familyStore'
+import { buildGraveDirectionsUrl, buildGraveEmbedUrl } from '../../data/familyStore'
 import type { FamilyMemberRecord } from '../../data/familyStore'
 
 interface DigitalTabletPanelProps {
@@ -31,6 +31,7 @@ export default function DigitalTabletPanel({
   })
   const activeMember = filtered.find((member) => member.id === selectedId) ?? filtered[0] ?? null
   const directionsUrl = activeMember ? buildGraveDirectionsUrl(activeMember) : null
+  const embedUrl = activeMember ? buildGraveEmbedUrl(activeMember) : null
 
   return (
     <section className="family-members family-tablet-section" aria-labelledby="digital-tablet-title">
@@ -153,6 +154,16 @@ export default function DigitalTabletPanel({
               <div className="family-tablet-card__block">
                 <h4>Vị trí mộ phần</h4>
                 <p>{activeMember.grave_location.trim() || 'Chưa cập nhật vị trí mộ phần.'}</p>
+                {embedUrl && (
+                  <div className="family-tablet-card__map-preview">
+                    <iframe
+                      title={`Bản đồ vị trí mộ phần ${activeMember.name}`}
+                      src={embedUrl}
+                      loading="lazy"
+                      referrerPolicy="no-referrer-when-downgrade"
+                    />
+                  </div>
+                )}
               </div>
             </div>
 

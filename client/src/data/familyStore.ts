@@ -57,6 +57,33 @@ export function buildGraveDirectionsUrl(
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
 }
 
+export function buildGraveSearchUrl(
+  member: Pick<FamilyMemberRecord, 'grave_map_url' | 'grave_location'>,
+): string | null {
+  const mapInput = member.grave_map_url?.trim() ?? ''
+  if (/^https?:\/\//i.test(mapInput)) {
+    return mapInput
+  }
+  const query = mapInput || member.grave_location.trim()
+  if (!query) return null
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+}
+
+export function buildGraveEmbedUrl(
+  member: Pick<FamilyMemberRecord, 'grave_map_url' | 'grave_location'>,
+): string | null {
+  const mapInput = member.grave_map_url?.trim() ?? ''
+  const coordMatch = mapInput.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/)
+  if (coordMatch) {
+    return `https://maps.google.com/maps?q=${coordMatch[1]},${coordMatch[2]}&z=16&output=embed`
+  }
+  const address = member.grave_location.trim()
+  if (address) {
+    return `https://maps.google.com/maps?q=${encodeURIComponent(address)}&z=15&output=embed`
+  }
+  return null
+}
+
 export function loadFamily(): Promise<FamilyMemberRecord[]> {
   return apiRequest<FamilyMemberRecord[]>('/api/family')
 }
