@@ -90,9 +90,15 @@ export default function AuthPage({ mode, onHome, onSwitch, onSubmit, error, noti
               <AuthField label="Email" type="email" placeholder="example@gmail.com" value={email} onChange={setEmail} />
               <AuthField label="Mật khẩu" type="password" placeholder="Nhập mật khẩu" value={password} onChange={setPassword} />
               {!isLogin && <AuthField label="Xác nhận mật khẩu" type="password" placeholder="Nhập lại mật khẩu" value={confirmation} onChange={setConfirmation} />}
-              {!isLogin && confirmation && password !== confirmation && <p role="alert">Mật khẩu xác nhận không khớp.</p>}
-              {error && <p role="alert">{error}</p>}
-              {notice && <p role="status">{notice}</p>}
+              <div className="auth-feedback" aria-live="polite">
+                {!isLogin && confirmation && password !== confirmation ? (
+                  <p className="auth-feedback__error" role="alert">Mật khẩu xác nhận không khớp.</p>
+                ) : error ? (
+                  <p className="auth-feedback__error" role="alert">{error}</p>
+                ) : notice ? (
+                  <p className="auth-feedback__notice" role="status">{notice}</p>
+                ) : null}
+              </div>
               <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Đang xử lý…' : isLogin ? 'Đăng nhập' : 'Đăng ký'}</button>
             </form>
             <p className="auth-switch">

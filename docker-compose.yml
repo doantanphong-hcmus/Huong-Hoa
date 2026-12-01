@@ -23,6 +23,9 @@ services:
     environment:
       NODE_ENV: development
       PORT: 3000
+      SUPABASE_URL: ${SUPABASE_URL}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY}
+      CLIENT_ORIGIN: http://localhost:5173
       DB_HOST: db
       DB_PORT: 5432
       DB_USERNAME: postgres
@@ -40,10 +43,11 @@ services:
       context: ./client
       dockerfile: Dockerfile
       args:
-        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
-        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY}
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000}
     container_name: genealogy-client
     restart: unless-stopped
+    depends_on:
+      - server
     ports:
       - "5173:80"
 

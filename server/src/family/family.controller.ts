@@ -1,0 +1,61 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { extractBearerToken } from '../auth/bearer-token.js';
+import type {
+  SaveFamilyMemberDto,
+  SetVisibilityDto,
+} from './dto/save-family-member.dto.js';
+import {
+  FamilyService,
+  type UploadedPortraitFile,
+} from './family.service.js';
+
+@Controller('api/family')
+export class FamilyController {
+  constructor(private readonly familyService: FamilyService) {}
+
+  @Get()
+  loadFamily(@Headers('authorization') authorization?: string) {
+    const token = extractBearerToken(authorization);
+    return this.familyService.loadFamily(token);
+  }
+
+  @Post('members')
+  saveMember(
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: SaveFamilyMemberDto,
+  ) {
+    const token = extractBearerToken(authorization);
+    return this.familyService.saveMember(token, body);
+  }
+
+  @Patch('members/:id/visibility')
+  setVisibility(
+    @Headers('authorization') authorization: string | undefined,
+    @Param('id') id: string,
+    @Body() body: SetVisibilityDto,
+  ) {
+    const token = extractBearerToken(authorization);
+    return this.familyService.setDeceasedHidden(token, id, body.hidden);
+  }
+
+  @Post('portraits')
+  @UseInterceptors(FileInterceptor('file'))
+  uploadPortrait(
+    @Headers('authorization') authorization: string | undefined,
+    @UploadedFile() file?: UploadedPortraitFile,
+  ) {
+    const token = extractBearerToken(authorization);
+    return this.familyService.uploadPortrait(token, file);
+  }
+}

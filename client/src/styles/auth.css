@@ -56,7 +56,13 @@ html.home-is-open { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto
 .auth-field__control button { position: absolute; top: 50%; right: 20px; width: 29px; height: 29px; padding: 3px; border: 0; background: transparent; transform: translateY(-50%); }
 .auth-field__control svg { width: 100%; height: 100%; fill: none; stroke: #344527; stroke-width: 1.6; }
 .auth-forgot { display: block; margin: 17px 0 0 auto; padding: 0; border: 0; border-bottom: 1px solid currentColor; background: transparent; font-family: "Lora", Georgia, serif; font-size: 17px; line-height: 1.25; cursor: pointer; }
-.auth-submit { width: 100%; height: 68px; margin-top: 60px; border: 0; border-radius: 9px; color: #fffdf3; background: linear-gradient(100deg, #3d4c2d, #2f4222); font-family: "Lora", Georgia, serif; font-size: 30px; cursor: pointer; }
+.auth-feedback { min-height: 44px; margin-top: 12px; display: flex; align-items: flex-start; }
+.auth-feedback__error,
+.auth-feedback__notice { margin: 0; font-size: 16px; line-height: 1.38; }
+.auth-feedback__error { color: #8c2d19; }
+.auth-feedback__notice { color: #2f5b34; }
+.auth-submit { width: 100%; height: 68px; margin-top: 16px; border: 0; border-radius: 9px; color: #fffdf3; background: linear-gradient(100deg, #3d4c2d, #2f4222); font-family: "Lora", Georgia, serif; font-size: 30px; cursor: pointer; transition: opacity 150ms ease; }
+.auth-submit:disabled { opacity: 0.72; cursor: wait; }
 .auth-switch { margin: 35px 0 0; text-align: center; font-size: 18px; }
 .auth-switch button { padding: 0; border: 0; border-bottom: 1px solid currentColor; color: #344527; background: transparent; font-family: inherit; font-size: inherit; font-weight: 500; cursor: pointer; }
 
@@ -65,8 +71,8 @@ html.home-is-open { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto
 .auth-page--register .auth-field + .auth-field { margin-top: 18px; }
 .auth-page--register .auth-field > span:first-child { margin-bottom: 7px; }
 .auth-page--register .auth-field input { height: 48px; }
-.auth-page--register .auth-submit { height: 67px; margin-top: 36px; }
+.auth-page--register .auth-submit { height: 67px; margin-top: 14px; }
 .auth-page--register .auth-switch { margin-top: 19px; }
 .auth-page--login .auth-panel__intro { margin-top: 22px; }
 .auth-page--login .auth-panel form { margin-top: 43px; }
-.auth-page--login .auth-submit { margin-top: 69px; }
+.auth-page--login .auth-submit { margin-top: 24px; }
