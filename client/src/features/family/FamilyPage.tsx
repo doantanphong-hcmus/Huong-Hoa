@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
+import { uploadPortrait, validateMemberDates } from '../../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../../data/familyStore'
 import avatarIcon from '../../assets/images/home/icons/avatar-default.svg'
 import treeFrameImage from '../../assets/images/family/tree-frame.webp'
@@ -9,6 +10,7 @@ import rememberRootsCalligraphy from '../../assets/images/family/calligraphy-rem
 import scrollRollerImage from '../../assets/images/family/scroll-roller.webp'
 import phoenixDividerImage from '../../assets/images/family/phoenix-divider.png'
 import type { Navigate } from '../../types/app'
+import DigitalTabletPanel from './DigitalTabletPanel'
 
 interface FamilyMemberProps {
   member: FamilyMemberRecord
@@ -28,19 +30,32 @@ function FamilyMember({ member, highlighted }: FamilyMemberProps) {
 interface FamilyPageProps {
   members: FamilyMemberRecord[]
   error: string
+  isAdmin?: boolean
   onSaveMember: (member: FamilyMemberDraft) => Promise<string>
+  onToggleHidden: (memberId: string, hidden: boolean) => Promise<void>
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function FamilyPage({ members, error, onSaveMember, onNavigate, onLogout }: FamilyPageProps) {
+const HONORIFIC_SUGGESTIONS = ['Ông Cố', 'Bà Cố', 'Ông Nội', 'Bà Nội', 'Ông Hai', 'Bà Hai', 'Bác', 'Chú', 'Cô', 'Cậu', 'Dì']
+
+export default function FamilyPage({
+  members,
+  error,
+  isAdmin = true,
+  onSaveMember,
+  onToggleHidden,
+  onNavigate,
+  onLogout,
+}: FamilyPageProps) {
   const familyName = 'Đoàn'
   const familyTitle = `Gia phả nhà họ ${familyName}`.toLocaleUpperCase('vi')
   const familyTitleSize = Math.max(18, Math.min(30, 920 / familyTitle.length))
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
-  const [tab, setTab] = useState<'tree' | 'members'>('tree')
+  const [tab, setTab] = useState<'tree' | 'members' | 'tablet'>('tree')
   const [query, setQuery] = useState('')
   const [generation, setGeneration] = useState('all')
+  const [showHidden, setShowHidden] = useState(false)
   const [treeOpen, setTreeOpen] = useState(false)
   const treeTimer = useRef(0)
   const [selectedId, setSelectedId] = useState('')
@@ -48,25 +63,112 @@ export default function FamilyPage({ members, error, onSaveMember, onNavigate, o
   const [foodText, setFoodText] = useState('')
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
-  const allMembers = members
-  const visibleMembers = allMembers.filter((member) => (generation === 'all' || member.generation === Number(generation)) && member.name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')))
+  const [uploadingPortrait, setUploadingPortrait] = useState(false)
+  const [togglingHidden, setTogglingHidden] = useState(false)
+
+  const treeMembers = members.filter((member) => !member.is_hidden)
+  const visibleMembers = members.filter(
+    (member) =>
+      (showHidden && isAdmin ? true : !member.is_hidden) &&
+      (generation === 'all' || member.generation === Number(generation)) &&
+      member.name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')),
+  )
   const selectedMember = visibleMembers.find((member) => member.id === selectedId) ?? visibleMembers[0]
-  const familyGenerations = Array.from({ length: Math.max(0, ...members.map((member) => member.generation)) }, (_, index) => ({ label: `ĐỜI THỨ ${index + 1}`, members: members.filter((member) => member.generation === index + 1) })).filter((item) => item.members.length)
+  const familyGenerations = Array.from(
+    { length: Math.max(0, ...treeMembers.map((member) => member.generation)) },
+    (_, index) => ({
+      label: `ĐỜI THỨ ${index + 1}`,
+      members: treeMembers.filter((member) => member.generation === index + 1),
+    }),
+  ).filter((item) => item.members.length)
   const memberName = (id: string | null) => members.find((member) => member.id === id)?.name ?? 'Chưa cập nhật'
+
   const openEditor = (member?: FamilyMemberRecord) => {
+    if (!isAdmin) return
     setFormError('')
     setFoodText(member?.favorite_foods.join(', ') ?? '')
-    setDraft(member ? { ...member } : { name: '', role: 'Thành viên', generation: 1, birth_year: null, death_year: null, southern_rank: null, father_id: null, mother_id: null, spouse_id: null, lunar_day: null, lunar_month: null, default_worship_time: '10:00', favorite_foods: [] })
+    setDraft(
+      member
+        ? { ...member }
+        : {
+            name: '',
+            role: 'Thành viên',
+            generation: 1,
+            birth_year: null,
+            death_year: null,
+            southern_rank: null,
+            father_id: null,
+            mother_id: null,
+            spouse_id: null,
+            lunar_day: null,
+            lunar_month: null,
+            default_worship_time: '10:00',
+            favorite_foods: [],
+            honorific: null,
+            portrait_url: null,
+            biography: '',
+            grave_location: '',
+            grave_map_url: null,
+          },
+    )
   }
-  const setField = <K extends keyof FamilyMemberDraft>(key: K, value: FamilyMemberDraft[K]) => setDraft((current) => current ? { ...current, [key]: value } : null)
+
+  const setField = <K extends keyof FamilyMemberDraft>(key: K, value: FamilyMemberDraft[K]) =>
+    setDraft((current) => (current ? { ...current, [key]: value } : null))
+
+  const handlePortraitUpload = async (file?: File) => {
+    if (!file) return
+    setUploadingPortrait(true)
+    setFormError('')
+    try {
+      const url = await uploadPortrait(file)
+      setField('portrait_url', url)
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : 'Không tải lên được ảnh thờ.')
+    } finally {
+      setUploadingPortrait(false)
+    }
+  }
+
   const saveEditor = async () => {
     if (!draft) return
+    const validationError = validateMemberDates(draft)
+    if (validationError) {
+      setFormError(validationError)
+      return
+    }
     setSaving(true)
     setFormError('')
-    try { const id = await onSaveMember({ ...draft, favorite_foods: foodText.split(',').map((food) => food.trim()).filter(Boolean) }); setSelectedId(id); setTab('members'); setDraft(null) }
-    catch (cause) { setFormError(cause instanceof Error ? cause.message : 'Không lưu được hồ sơ.') }
-    finally { setSaving(false) }
+    try {
+      const id = await onSaveMember({
+        ...draft,
+        favorite_foods: foodText
+          .split(',')
+          .map((food) => food.trim())
+          .filter(Boolean),
+      })
+      setSelectedId(id)
+      setDraft(null)
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : 'Không lưu được hồ sơ.')
+    } finally {
+      setSaving(false)
+    }
   }
+
+  const handleToggleHidden = async (member: FamilyMemberRecord) => {
+    if (!isAdmin) return
+    if (!member.is_hidden && !window.confirm(`Bạn có chắc muốn ẩn hồ sơ "${member.name}" khỏi danh sách và trang Bài vị số?`)) {
+      return
+    }
+    setTogglingHidden(true)
+    try {
+      await onToggleHidden(member.id, !member.is_hidden)
+    } finally {
+      setTogglingHidden(false)
+    }
+  }
+
   const revealTree = () => {
     window.clearTimeout(treeTimer.current)
     setTreeOpen(false)
@@ -105,85 +207,197 @@ export default function FamilyPage({ members, error, onSaveMember, onNavigate, o
             <div className="family-tabs" role="tablist">
               <button className={tab === 'tree' ? 'is-active' : ''} type="button" role="tab" aria-selected={tab === 'tree'} onClick={() => tab === 'tree' ? revealTree() : setTab('tree')}>Gia phả</button>
               <button className={tab === 'members' ? 'is-active' : ''} type="button" role="tab" aria-selected={tab === 'members'} onClick={() => setTab('members')}>Thành viên</button>
+              <button className={tab === 'tablet' ? 'is-active' : ''} type="button" role="tab" aria-selected={tab === 'tablet'} onClick={() => setTab('tablet')}>Bài vị số</button>
             </div>
             {tab === 'tree' && <div className="family-toolbar__actions"><button type="button">⛶&nbsp; Vừa khung</button><button type="button" onClick={() => window.print()}>▣&nbsp; In phả đồ</button></div>}
           </div>
 
           <main className="family-content">
             {error && <p className="family-load-error" role="alert">{error}</p>}
-            {tab === 'tree' ? <section className={`family-scroll${treeOpen ? ' is-open' : ''}`} aria-label="Gia phả nhà họ Đoàn">
-              <div className="family-scroll__sheet">
-                <div className="family-scroll__paper">
-                  <img className="family-scroll__backdrop" src={treeFrameImage} alt="" />
-                  <svg className="family-banner-copy" viewBox="0 0 760 145" role="img" aria-label={familyTitle}>
-                    <defs>
-                      <path id="family-title-curve" d="M 55 80 Q 380 24 705 80" />
-                    </defs>
-                    <text className="family-banner-copy__title" textAnchor="middle" style={{ fontSize: familyTitleSize }}><textPath href="#family-title-curve" startOffset="50%" textAnchor="middle">{familyTitle}</textPath></text>
-                  </svg>
-                  <img className="family-calligraphy family-calligraphy--left" src={preserveTraditionCalligraphy} alt="Giữ nếp nhà" />
-                  <img className="family-calligraphy family-calligraphy--right" src={rememberRootsCalligraphy} alt="Nhớ cội nguồn" />
-                  <div className="family-tree">
-                    {familyGenerations.map((item, index) => (
-                      <div className={`family-generation family-generation--${index + 1}`} key={item.label}>
-                        <p>{item.label}</p>
-                        <div>{item.members.map((member) => <FamilyMember member={member} highlighted={member.id === selectedId} key={member.id} />)}</div>
-                      </div>
-                    ))}
+            {tab === 'tree' ? (
+              <section className={`family-scroll${treeOpen ? ' is-open' : ''}`} aria-label="Gia phả nhà họ Đoàn">
+                <div className="family-scroll__sheet">
+                  <div className="family-scroll__paper">
+                    <img className="family-scroll__backdrop" src={treeFrameImage} alt="" />
+                    <svg className="family-banner-copy" viewBox="0 0 760 145" role="img" aria-label={familyTitle}>
+                      <defs>
+                        <path id="family-title-curve" d="M 55 80 Q 380 24 705 80" />
+                      </defs>
+                      <text className="family-banner-copy__title" textAnchor="middle" style={{ fontSize: familyTitleSize }}><textPath href="#family-title-curve" startOffset="50%" textAnchor="middle">{familyTitle}</textPath></text>
+                    </svg>
+                    <img className="family-calligraphy family-calligraphy--left" src={preserveTraditionCalligraphy} alt="Giữ nếp nhà" />
+                    <img className="family-calligraphy family-calligraphy--right" src={rememberRootsCalligraphy} alt="Nhớ cội nguồn" />
+                    <div className="family-tree">
+                      {familyGenerations.map((item, index) => (
+                        <div className={`family-generation family-generation--${index + 1}`} key={item.label}>
+                          <p>{item.label}</p>
+                          <div>{item.members.map((member) => <FamilyMember member={member} highlighted={member.id === selectedId} key={member.id} />)}</div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <img className="family-scroll__roller family-scroll__roller--left" src={scrollRollerImage} alt="" />
-              <img className="family-scroll__roller family-scroll__roller--right" src={scrollRollerImage} alt="" />
-              <img className="family-scroll__tie" src={scrollKnotImage} alt="" />
-            </section> : <section className="family-members" aria-labelledby="family-members-title">
-              <header className="family-members__heading">
-                <div><h2 id="family-members-title">Thành viên gia phả</h2><p>Danh sách các thành viên trong gia phả để tra cứu và quản lý hồ sơ đầy đủ.</p></div>
-                <img src={phoenixDividerImage} alt="" />
-              </header>
-              <div className="family-members__filters">
-                <label><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên" /></label>
-                <select value={generation} onChange={(event) => setGeneration(event.target.value)} aria-label="Lọc theo đời"><option value="all">Tất cả các đời</option>{familyGenerations.map((item) => <option value={item.members[0].generation} key={item.label}>Đời thứ {item.members[0].generation}</option>)}</select>
-                <button type="button" onClick={() => openEditor()}>＋ Thêm người</button>
-              </div>
-              <div className="family-members__layout">
-                <div className="family-member-table">
-                  <div className="family-member-table__head"><strong>Họ và tên</strong><strong>Đời</strong><strong>Cha mẹ</strong></div>
-                  {visibleMembers.map((member) => <button className={selectedMember?.id === member.id ? 'is-selected' : ''} type="button" key={member.id} onClick={() => setSelectedId(member.id)}><span className="family-avatar"><img src={avatarIcon} alt="" /></span><strong>{member.name}</strong><span>{member.generation}</span><span>{[memberName(member.father_id), memberName(member.mother_id)].filter((name) => name !== 'Chưa cập nhật').join(', ') || '—'}</span></button>)}
-                  {!visibleMembers.length && <p className="family-member-table__empty">Không tìm thấy thành viên phù hợp.</p>}
+                <img className="family-scroll__roller family-scroll__roller--left" src={scrollRollerImage} alt="" />
+                <img className="family-scroll__roller family-scroll__roller--right" src={scrollRollerImage} alt="" />
+                <img className="family-scroll__tie" src={scrollKnotImage} alt="" />
+              </section>
+            ) : tab === 'members' ? (
+              <section className="family-members" aria-labelledby="family-members-title">
+                <header className="family-members__heading">
+                  <div><h2 id="family-members-title">Thành viên gia phả</h2><p>Danh sách các thành viên trong gia phả để tra cứu và quản lý hồ sơ đầy đủ.</p></div>
+                  <img src={phoenixDividerImage} alt="" />
+                </header>
+                <div className="family-members__filters">
+                  <label><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên" /></label>
+                  <select value={generation} onChange={(event) => setGeneration(event.target.value)} aria-label="Lọc theo đời"><option value="all">Tất cả các đời</option>{familyGenerations.map((item) => <option value={item.members[0].generation} key={item.label}>Đời thứ {item.members[0].generation}</option>)}</select>
+                  {isAdmin && (
+                    <label className="family-members__hidden-toggle">
+                      <input type="checkbox" checked={showHidden} onChange={(event) => setShowHidden(event.target.checked)} />
+                      <span>Hiện hồ sơ đã ẩn</span>
+                    </label>
+                  )}
+                  {isAdmin && <button type="button" onClick={() => openEditor()}>＋ Thêm người</button>}
                 </div>
-                {selectedMember && <aside className="family-profile">
-                  <h3>Hồ sơ gia phả</h3>
-                  <div className="family-profile__person"><span className="family-avatar family-avatar--large"><img src={avatarIcon} alt="" /></span><div><strong>{selectedMember.name}</strong><small>Đời {selectedMember.generation}</small></div></div>
-                  <dl><div><dt>Cha mẹ</dt><dd>{[memberName(selectedMember.father_id), memberName(selectedMember.mother_id)].filter((name) => name !== 'Chưa cập nhật').join(', ') || 'Chưa cập nhật'}</dd></div><div><dt>Hôn phối</dt><dd>{memberName(selectedMember.spouse_id)}</dd></div><div><dt>Thứ bậc</dt><dd>{selectedMember.southern_rank || 'Chưa cập nhật'}</dd></div><div><dt>Năm sinh/mất</dt><dd>{selectedMember.birth_year ?? '—'} / {selectedMember.death_year ?? '—'}</dd></div>{selectedMember.death_year && <><div><dt>Ngày giỗ âm</dt><dd>{selectedMember.lunar_day && selectedMember.lunar_month ? `${selectedMember.lunar_day}/${selectedMember.lunar_month}` : 'Chưa cập nhật'}</dd></div><div><dt>Giờ cúng</dt><dd>{selectedMember.default_worship_time?.slice(0, 5) ?? '10:00'}</dd></div></>}<div><dt>Món yêu thích</dt><dd>{selectedMember.favorite_foods.join(', ') || 'Chưa cập nhật'}</dd></div></dl>
-                  <div className="family-profile__actions"><button type="button" onClick={() => openEditor(selectedMember)}>✎&nbsp; Chỉnh sửa hồ sơ</button><button type="button" onClick={() => setTab('tree')}>⌘&nbsp; Xem trên phả đồ</button></div>
-                </aside>}
-              </div>
-            </section>}
+                <div className="family-members__layout">
+                  <div className="family-member-table">
+                    <div className="family-member-table__head"><strong>Họ và tên</strong><strong>Đời</strong><strong>Cha mẹ</strong></div>
+                    {visibleMembers.map((member) => (
+                      <button className={`${selectedMember?.id === member.id ? 'is-selected' : ''}${member.is_hidden ? ' is-hidden-row' : ''}`} type="button" key={member.id} onClick={() => setSelectedId(member.id)}>
+                        <span className="family-avatar">
+                          <img className={member.portrait_url ? 'is-portrait' : ''} src={member.portrait_url || avatarIcon} alt="" />
+                        </span>
+                        <strong>
+                          {member.honorific ? `${member.honorific} — ` : ''}{member.name}
+                          {member.is_hidden && <em className="family-badge-hidden">Đã ẩn</em>}
+                        </strong>
+                        <span>{member.generation}</span>
+                        <span>{[memberName(member.father_id), memberName(member.mother_id)].filter((name) => name !== 'Chưa cập nhật').join(', ') || '—'}</span>
+                      </button>
+                    ))}
+                    {!visibleMembers.length && <p className="family-member-table__empty">Không tìm thấy thành viên phù hợp.</p>}
+                  </div>
+                  {selectedMember && (
+                    <aside className="family-profile">
+                      <h3>Hồ sơ gia phả</h3>
+                      <div className="family-profile__person">
+                        <span className="family-avatar family-avatar--large">
+                          <img className={selectedMember.portrait_url ? 'is-portrait' : ''} src={selectedMember.portrait_url || avatarIcon} alt="" />
+                        </span>
+                        <div>
+                          <strong>{selectedMember.honorific ? `${selectedMember.honorific} — ` : ''}{selectedMember.name}</strong>
+                          <small>Đời {selectedMember.generation}{selectedMember.is_hidden ? ' · Đã ẩn' : ''}</small>
+                        </div>
+                      </div>
+                      <dl>
+                        <div><dt>Cha mẹ</dt><dd>{[memberName(selectedMember.father_id), memberName(selectedMember.mother_id)].filter((name) => name !== 'Chưa cập nhật').join(', ') || 'Chưa cập nhật'}</dd></div>
+                        <div><dt>Hôn phối</dt><dd>{memberName(selectedMember.spouse_id)}</dd></div>
+                        <div><dt>Thứ bậc</dt><dd>{selectedMember.southern_rank || 'Chưa cập nhật'}</dd></div>
+                        <div><dt>Năm sinh/mất</dt><dd>{selectedMember.birth_year ?? '—'} / {selectedMember.death_year ?? '—'}</dd></div>
+                        {selectedMember.death_year && (
+                          <>
+                            <div><dt>Tôn xưng</dt><dd>{selectedMember.honorific || 'Chưa cập nhật'}</dd></div>
+                            <div><dt>Ngày giỗ âm</dt><dd>{selectedMember.lunar_day && selectedMember.lunar_month ? `${selectedMember.lunar_day}/${selectedMember.lunar_month}` : 'Chưa cập nhật'}</dd></div>
+                            <div><dt>Giờ cúng</dt><dd>{selectedMember.default_worship_time?.slice(0, 5) ?? '10:00'}</dd></div>
+                            <div><dt>Vị trí mộ</dt><dd>{selectedMember.grave_location || 'Chưa cập nhật'}</dd></div>
+                          </>
+                        )}
+                        <div><dt>Món yêu thích</dt><dd>{selectedMember.favorite_foods.join(', ') || 'Chưa cập nhật'}</dd></div>
+                      </dl>
+                      <div className="family-profile__actions">
+                        {isAdmin && <button type="button" onClick={() => openEditor(selectedMember)}>✎&nbsp; Chỉnh sửa hồ sơ</button>}
+                        {selectedMember.death_year && !selectedMember.is_hidden && (
+                          <button type="button" onClick={() => { setSelectedId(selectedMember.id); setTab('tablet') }}>❖&nbsp; Xem bài vị số</button>
+                        )}
+                        {isAdmin && selectedMember.death_year && (
+                          <button type="button" className="is-secondary" disabled={togglingHidden} onClick={() => { void handleToggleHidden(selectedMember) }}>
+                            {selectedMember.is_hidden ? '↺ Hiện lại' : '◌ Ẩn hồ sơ'}
+                          </button>
+                        )}
+                        <button type="button" onClick={() => setTab('tree')}>⌘&nbsp; Xem trên phả đồ</button>
+                      </div>
+                    </aside>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <DigitalTabletPanel
+                members={members}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+                isAdmin={isAdmin}
+                onEditMember={openEditor}
+              />
+            )}
           </main>
-          {draft && <div className="family-editor-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}>
-            <form className="family-editor" onSubmit={(event) => { event.preventDefault(); void saveEditor() }}>
-              <h2>{draft.id ? 'Chỉnh sửa hồ sơ' : 'Thêm thành viên'}</h2>
-              <div className="family-editor__fields">
-                <label>Họ và tên<input value={draft.name} onChange={(event) => setField('name', event.target.value)} maxLength={120} required /></label>
-                <label>Vai trò<input value={draft.role} onChange={(event) => setField('role', event.target.value)} maxLength={80} required /></label>
-                <label>Đời thứ<input type="number" min="1" max="20" value={draft.generation} onChange={(event) => setField('generation', Number(event.target.value))} required /></label>
-                <label>Thứ bậc Nam Bộ<select value={draft.southern_rank ?? ''} onChange={(event) => setField('southern_rank', event.target.value || null)}><option value="">Chưa cập nhật</option>{['Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Út'].map((rank) => <option key={rank}>{rank}</option>)}</select></label>
-                <label>Năm sinh<input type="number" min="1800" max="2100" value={draft.birth_year ?? ''} onChange={(event) => setField('birth_year', event.target.value ? Number(event.target.value) : null)} /></label>
-                <label>Năm mất<input type="number" min="1800" max="2100" value={draft.death_year ?? ''} onChange={(event) => setField('death_year', event.target.value ? Number(event.target.value) : null)} /></label>
-                <label>Cha<select value={draft.father_id ?? ''} onChange={(event) => setField('father_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-                <label>Mẹ<select value={draft.mother_id ?? ''} onChange={(event) => setField('mother_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-                <label>Vợ/chồng<select value={draft.spouse_id ?? ''} onChange={(event) => setField('spouse_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-                <label>Món ăn yêu thích<input value={foodText} onChange={(event) => setFoodText(event.target.value)} placeholder="Bánh tét, chè trôi nước" /></label>
-                {draft.death_year !== null && <><label>Ngày giỗ âm<input type="number" min="1" max="30" value={draft.lunar_day ?? ''} onChange={(event) => setField('lunar_day', event.target.value ? Number(event.target.value) : null)} /></label><label>Tháng giỗ âm<input type="number" min="1" max="12" value={draft.lunar_month ?? ''} onChange={(event) => setField('lunar_month', event.target.value ? Number(event.target.value) : null)} /></label><label>Giờ cúng mặc định<input type="time" value={draft.default_worship_time?.slice(0, 5) ?? '10:00'} onChange={(event) => setField('default_worship_time', event.target.value)} /></label></>}
-              </div>
-              {formError && <p role="alert">{formError}</p>}
-              <div className="family-editor__actions"><button type="button" onClick={() => setDraft(null)}>Hủy</button><button type="submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu hồ sơ'}</button></div>
-            </form>
-          </div>}
+
+          {draft && (
+            <div className="family-editor-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}>
+              <form className="family-editor" onSubmit={(event) => { event.preventDefault(); void saveEditor() }}>
+                <h2>{draft.id ? 'Chỉnh sửa hồ sơ' : 'Thêm thành viên'}</h2>
+                <div className="family-editor__fields">
+                  <label>Họ và tên<input value={draft.name} onChange={(event) => setField('name', event.target.value)} maxLength={120} required /></label>
+                  <label>Vai trò<input value={draft.role} onChange={(event) => setField('role', event.target.value)} maxLength={80} required /></label>
+                  <label>Đời thứ<input type="number" min="1" max="20" value={draft.generation} onChange={(event) => setField('generation', Number(event.target.value))} required /></label>
+                  <label>Thứ bậc Nam Bộ<select value={draft.southern_rank ?? ''} onChange={(event) => setField('southern_rank', event.target.value || null)}><option value="">Chưa cập nhật</option>{['Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Út'].map((rank) => <option key={rank}>{rank}</option>)}</select></label>
+                  <label>Năm sinh<input type="number" min="1800" max={new Date().getFullYear()} value={draft.birth_year ?? ''} onChange={(event) => setField('birth_year', event.target.value ? Number(event.target.value) : null)} /></label>
+                  <label>Năm mất<input type="number" min="1800" max={new Date().getFullYear()} value={draft.death_year ?? ''} onChange={(event) => setField('death_year', event.target.value ? Number(event.target.value) : null)} /></label>
+                  <label>Cha<select value={draft.father_id ?? ''} onChange={(event) => setField('father_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                  <label>Mẹ<select value={draft.mother_id ?? ''} onChange={(event) => setField('mother_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                  <label>Vợ/chồng<select value={draft.spouse_id ?? ''} onChange={(event) => setField('spouse_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                  <label>Món ăn yêu thích<input value={foodText} onChange={(event) => setFoodText(event.target.value)} placeholder="Bánh tét, chè trôi nước" /></label>
+                  {draft.death_year !== null && (
+                    <>
+                      <label>
+                        Tôn xưng Nam Bộ
+                        <input
+                          list="honorific-suggestions"
+                          value={draft.honorific ?? ''}
+                          onChange={(event) => setField('honorific', event.target.value || null)}
+                          placeholder="Ông Hai, Bà Cố..."
+                          maxLength={60}
+                        />
+                        <datalist id="honorific-suggestions">
+                          {HONORIFIC_SUGGESTIONS.map((item) => <option key={item} value={item} />)}
+                        </datalist>
+                      </label>
+                      <label>Ngày giỗ âm<input type="number" min="1" max="30" value={draft.lunar_day ?? ''} onChange={(event) => setField('lunar_day', event.target.value ? Number(event.target.value) : null)} /></label>
+                      <label>Tháng giỗ âm<input type="number" min="1" max="12" value={draft.lunar_month ?? ''} onChange={(event) => setField('lunar_month', event.target.value ? Number(event.target.value) : null)} /></label>
+                      <label>Giờ cúng mặc định<input type="time" value={draft.default_worship_time?.slice(0, 5) ?? '10:00'} onChange={(event) => setField('default_worship_time', event.target.value)} /></label>
+                      <label>
+                        Ảnh thờ (URL hoặc tải lên)
+                        <div className="family-editor__portrait-row">
+                          <input
+                            value={draft.portrait_url ?? ''}
+                            onChange={(event) => setField('portrait_url', event.target.value || null)}
+                            placeholder="https://..."
+                          />
+                          <label className="family-editor__upload-btn">
+                            {uploadingPortrait ? 'Đang tải…' : 'Chọn ảnh'}
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp,image/gif"
+                              disabled={uploadingPortrait}
+                              onChange={(event) => {
+                                void handlePortraitUpload(event.target.files?.[0])
+                                event.target.value = ''
+                              }}
+                            />
+                          </label>
+                        </div>
+                      </label>
+                      <label>Vị trí mộ phần<input value={draft.grave_location} onChange={(event) => setField('grave_location', event.target.value)} placeholder="Nghĩa trang Bình Hưng Hòa, Khu A..." maxLength={200} /></label>
+                      <label className="family-editor__full">Link / Tọa độ Google Maps<input value={draft.grave_map_url ?? ''} onChange={(event) => setField('grave_map_url', event.target.value || null)} placeholder="https://maps.google.com/... hoặc 10.795, 106.602" maxLength={300} /></label>
+                      <label className="family-editor__full">Tiểu sử<textarea rows={3} value={draft.biography} onChange={(event) => setField('biography', event.target.value)} placeholder="Tóm tắt cuộc đời, công đức..." maxLength={2000} /></label>
+                    </>
+                  )}
+                </div>
+                {formError && <p role="alert">{formError}</p>}
+                <div className="family-editor__actions"><button type="button" onClick={() => setDraft(null)}>Hủy</button><button type="submit" disabled={saving || uploadingPortrait}>{saving ? 'Đang lưu…' : 'Lưu hồ sơ'}</button></div>
+              </form>
+            </div>
+          )}
         </div>
       </div>
     </div>
   )
 }
-

@@ -13,6 +13,12 @@ if (!app.includes('family-title-curve') || !app.includes('familyTitleSize') || !
 if (app.includes('family-tree__pillar')) throw new Error('Decorative pillar must not obstruct the family tree')
 if (!styles.includes('@media print') || !app.includes('family-scroll__backdrop')) throw new Error('Printable family tree layout is missing')
 if (!styles.includes('.family-scroll__roller { display: none !important; }')) throw new Error('Print layout must hide the decorative rollers')
+const tablet = await readFile(new URL('../src/features/family/DigitalTabletPanel.tsx', import.meta.url), 'utf8')
+const store = await readFile(new URL('../src/data/familyStore.ts', import.meta.url), 'utf8')
+const s204Migration = await readFile(new URL('../../supabase/migrations/202612010001_s2_04_deceased_profiles.sql', import.meta.url), 'utf8')
 if (!root.includes('loadFamily()') || !root.includes('saveFamilyMember(member)') || !migration.includes('seed_mvp_family()')) throw new Error('Family storage is not wired')
+if (!app.includes("setTab('tablet')") || !tablet.includes('buildGraveDirectionsUrl') || !store.includes('validateMemberDates') || !s204Migration.includes('set_deceased_hidden')) {
+  throw new Error('S2-04 deceased profile and digital tablet checks failed')
+}
 
 console.log('family data check passed')
