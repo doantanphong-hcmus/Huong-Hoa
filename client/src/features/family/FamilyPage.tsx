@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../../data/familyStore'
 import avatarIcon from '../../assets/images/home/icons/avatar-default.svg'
@@ -9,21 +9,7 @@ import rememberRootsCalligraphy from '../../assets/images/family/calligraphy-rem
 import scrollRollerImage from '../../assets/images/family/scroll-roller.webp'
 import phoenixDividerImage from '../../assets/images/family/phoenix-divider.png'
 import type { Navigate } from '../../types/app'
-
-interface FamilyMemberProps {
-  member: FamilyMemberRecord
-  highlighted: boolean
-}
-
-function FamilyMember({ member, highlighted }: FamilyMemberProps) {
-  return (
-    <article className={`family-member${highlighted ? ' is-current' : ''}`}>
-      <span>{member.role}</span>
-      <strong>{member.name}</strong>
-      <small>{member.birth_year ? `${member.birth_year} — ${member.death_year ?? 'nay'}` : 'Chưa cập nhật'}</small>
-    </article>
-  )
-}
+import { formatSouthernRankLabel, getKinshipTitle, normalizeText } from './kinship'
 
 interface FamilyPageProps {
   members: FamilyMemberRecord[]
@@ -48,6 +34,72 @@ export default function FamilyPage({ members, error, onSaveMember, onNavigate, o
   const [foodText, setFoodText] = useState('')
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [focusId, setFocusId] = useState('')
+  const [titleFilter, setTitleFilter] = useState('all')
+
+  const focusMember = useMemo(() => {
+    return (
+      members.find((m) => m.id === focusId) ??
+      members.find((m) => m.id === selectedId) ??
+      members[0]   
+    )
+  }, [members, focusId, selectedId])
+  // Gom 3 thế hệ quanh focusMember: 
+  // Tầng 1: Cha, mẹ của tâm điểm 
+  // Tầng 2: Tâm điểm, Vợ/Chồng, Anh/Chị/Em ruột
+  // Tầng 3: Con ruột của tâm điểm (và anh/chị/em nếu muốn mở rộng)
+  const threeGenRows = useMemo(() => {
+    if (!focusMember) return []
+
+    const parents = members.filter(
+      (m) => m.id === focusMember.father_id || m.id === focusMember.mother_id,
+    )
+
+    const sameGenPeers = members.filter((m) => {
+      if (m.id === focusMember.id) return true
+      if (m.id === focusMember.spouse_id) return true
+      const shareFather = focusMember.father_id && m.father_id === focusMember.father_id
+      const shareMother = focusMember.mother_id && m.mother_id === focusMember.mother_id
+      return Boolean(shareFather || shareMother)
+    })
+
+    const children = members.filter(
+      (m) => m.father_id === focusMember.id || m.mother_id === focusMember.id,
+    )
+
+    return [
+      { key: 'upper', label: 'THẾ HỆ CHA MẸ', items: parents },
+      { key: 'current', label: `THẾ HỆ ĐỜI ${focusMember.generation} (TÂM ĐIỂM)`, items: sameGenPeers },
+      { key: 'lower', label: 'THẾ HỆ CON CÁI', items: children },
+    ].filter((row) => row.items.length > 0)
+  }, [members, focusMember])
+
+  const isMemberMatched = (member: FamilyMemberRecord) => {
+    const matchesGen = generation === 'all' || member.generation === Number(generation)
+    const normalizedQuery = normalizeText(query)
+    const matchesName = !normalizedQuery || normalizeText(member.name).includes(normalizedQuery)
+    const kinship = focusMember ? getKinshipTitle(member, focusMember) : ''
+    const matchesTitle =
+      titleFilter === 'all' ||
+      (titleFilter === 'parents' && (kinship === 'Cha' || kinship === 'Mẹ')) ||
+      (titleFilter === 'spouse' && kinship === 'Vợ/Chồng') ||
+      (titleFilter === 'siblings' && (kinship.startsWith('Anh/Chị') || kinship.startsWith('Em'))) ||
+      (titleFilter === 'children' && kinship.startsWith('Con'))
+
+    return matchesGen && matchesName && matchesTitle
+  }
+
+  const searchSuggestions = useMemo(() => {
+    const normalizedQuery = normalizeText(query)
+    if (!normalizedQuery) return []
+    return members.filter((m) => normalizeText(m.name).includes(normalizedQuery)).slice(0, 6)
+  }, [members, query])
+
+  const handleFocusMember = (memberId: string) => {
+    setFocusId(memberId)
+    setSelectedId(memberId)
+  }
+
   const allMembers = members
   const visibleMembers = allMembers.filter((member) => (generation === 'all' || member.generation === Number(generation)) && member.name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')))
   const selectedMember = visibleMembers.find((member) => member.id === selectedId) ?? visibleMembers[0]
@@ -123,11 +175,90 @@ export default function FamilyPage({ members, error, onSaveMember, onNavigate, o
                   </svg>
                   <img className="family-calligraphy family-calligraphy--left" src={preserveTraditionCalligraphy} alt="Giữ nếp nhà" />
                   <img className="family-calligraphy family-calligraphy--right" src={rememberRootsCalligraphy} alt="Nhớ cội nguồn" />
+                  <div className="family-tree-filters">
+                    <div className="family-tree-search">
+                      <input
+                        type="text"
+                        value={query}
+                        onChange={(event) => setQuery(event.target.value)}
+                        placeholder="Tìm theo tên thành viên..."
+                      />
+                      {searchSuggestions.length > 0 && (
+                        <ul className="family-search-dropdown">
+                          {searchSuggestions.map((person) => (
+                            <li key={person.id}>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleFocusMember(person.id)
+                                  setQuery('')
+                                }}
+                              >
+                                <strong>{person.name}</strong>
+                                <span>Đời {person.generation}</span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  
+                    <select
+                      value={titleFilter}
+                      onChange={(event) => setTitleFilter(event.target.value)}
+                      aria-label="Lọc theo tôn xưng"
+                    >
+                      <option value="all">Tất cả tôn xưng</option>
+                      <option value="parents">Cha / Mẹ</option>
+                      <option value="spouse">Vợ / Chồng</option>
+                      <option value="siblings">Anh / Chị / Em</option>
+                      <option value="children">Con</option>
+                    </select>
+                  
+                    <select
+                      value={generation}
+                      onChange={(event) => setGeneration(event.target.value)}
+                      aria-label="Lọc theo đời thứ"
+                    >
+                      <option value="all">Tất cả các đời</option>
+                      {familyGenerations.map((item) => (
+                        <option value={item.members[0].generation} key={item.label}>
+                          Đời thứ {item.members[0].generation}
+                        </option>
+                      ))}
+                    </select>
+                  
+                    {focusMember && (
+                      <span className="family-focus-badge">
+                        Tâm điểm: <strong>{focusMember.name}</strong>
+                      </span>
+                    )}
+                  </div>
+                  
                   <div className="family-tree">
-                    {familyGenerations.map((item, index) => (
-                      <div className={`family-generation family-generation--${index + 1}`} key={item.label}>
-                        <p>{item.label}</p>
-                        <div>{item.members.map((member) => <FamilyMember member={member} highlighted={member.id === selectedId} key={member.id} />)}</div>
+                    {threeGenRows.map((row, index) => (
+                      <div className={`family-generation family-generation--${index + 1}`} key={row.key}>
+                        <p>{row.label}</p>
+                        <div>
+                          {row.items.map((member) => {
+                            const matched = isMemberMatched(member)
+                            const kinship = focusMember ? getKinshipTitle(member, focusMember) : ''
+                            return (
+                              <button
+                                type="button"
+                                key={member.id}
+                                onClick={() => handleFocusMember(member.id)}
+                                className={`family-member${member.id === focusMember?.id ? ' is-current' : ''}${matched ? ' is-matched' : ' is-dimmed'}`}
+                              >
+                                <span>{kinship} · {formatSouthernRankLabel(member)}</span>
+                                <strong>{member.name}</strong>
+                                <small>
+                                  {member.birth_year ? `${member.birth_year} — ${member.death_year ?? 'nay'}` : 'Chưa cập nhật'}
+                                </small>
+                              </button>
+                            )
+                          })}
+                        </div>
                       </div>
                     ))}
                   </div>
