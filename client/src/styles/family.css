@@ -95,3 +95,16 @@
 .family-editor__actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 24px; }
 .family-editor__actions button { min-width: 110px; height: 43px; padding: 0 15px; border: 1px solid #3b512a; border-radius: 7px; background: transparent; cursor: pointer; }
 .family-editor__actions button[type="submit"] { color: #fffaf0; background: #3b512a; }
+.family-member{ cursor: pointer; font: inherit; transition: opacity 180ms ease, tranform 180ms ease, box-shadow 180ms ease;}
+.family-member:hover {  transform: translateY(-2px);}
+.family-member.is-dimmed {opacity: 0.28;}
+.family-member.is-matched:not(.is-current) {box-shadow: inset 0 0 0 2px rgba(59, 84, 39, 0.45), 0 7px 14px rgba(0, 0, 0, 0.3);}
+.family-tree-filters {position: relative;z-index: 8;display: flex;align-items: center;gap: 12px;padding: 14px 190px 0;}
+.family-tree-search {position: relative;width: 260px;}
+.family-tree-filters input,
+.family-tree-filters select {height: 38px;padding: 0 12px;border: 1px solid #c99538;border-radius: 8px;background: rgba(255, 250, 240, 0.95);color: #2d3f22;font-size: 14px;}
+.family-tree-filters input {width: 100%;}
+.family-search-dropdown {position: absolute;top: 42px;left: 0;right: 0;margin: 0;padding: 4px 0;list-style: none;border: 1px solid #c99538;border-radius: 8px;background: #fffaf0;box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);}
+.family-search-dropdown button {width: 100%;padding: 8px 12px;border: 0;background: transparent;display: flex;justify-content: space-between;align-items: center;cursor: pointer;color: #2d3f22;}
+.family-search-dropdown button:hover {background: rgba(201, 149, 56, 0.18);}
+.family-focus-badge {margin-left: auto;padding: 6px 14px;border-radius: 999px;background: #6f160f;color: #f8d47f;font-size: 13px;border: 1px solid #c99538;}
