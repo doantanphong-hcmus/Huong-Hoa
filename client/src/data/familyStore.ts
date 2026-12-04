@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase'
+import { apiRequest } from '../lib/api'
 
 export interface FamilyMemberRecord {
   id: string
@@ -15,54 +15,100 @@ export interface FamilyMemberRecord {
   lunar_month: number | null
   default_worship_time: string | null
   favorite_foods: string[]
+  honorific: string | null
+  portrait_url: string | null
+  biography: string
+  grave_location: string
+  grave_map_url: string | null
+  is_hidden: boolean
 }
 
-export type FamilyMemberDraft = Omit<FamilyMemberRecord, 'id'> & { id?: string }
+export type FamilyMemberDraft = Omit<FamilyMemberRecord, 'id' | 'is_hidden'> & {
+  id?: string
+  is_hidden?: boolean
+}
 
-export async function loadFamily(): Promise<FamilyMemberRecord[]> {
-  if (!supabase) throw new Error('Chưa cấu hình Supabase cho frontend.')
-  const seeded = await supabase.rpc('seed_mvp_family')
-  if (seeded.error) throw seeded.error
+export function validateMemberDates(member: FamilyMemberDraft): string | null {
+  const currentYear = new Date().getFullYear()
+  if (member.birth_year !== null && (member.birth_year < 1800 || member.birth_year > currentYear)) {
+    return `Năm sinh phải nằm trong khoảng 1800 – ${currentYear}.`
+  }
+  if (member.death_year !== null && (member.death_year < 1800 || member.death_year > currentYear)) {
+    return `Năm mất phải nằm trong khoảng 1800 – ${currentYear}.`
+  }
+  if (member.birth_year !== null && member.death_year !== null && member.death_year < member.birth_year) {
+    return 'Năm mất phải lớn hơn hoặc bằng năm sinh.'
+  }
+  if (member.death_year === null && (member.lunar_day !== null || member.lunar_month !== null)) {
+    return 'Chỉ nhập ngày giỗ âm lịch khi đã có năm mất.'
+  }
+  return null
+}
 
-  const [members, profiles, foods] = await Promise.all([
-    supabase.from('family_members').select('id,name,role,generation,birth_year,death_year,southern_rank,father_id,mother_id,spouse_id').order('generation').order('birth_year'),
-    supabase.from('deceased_profiles').select('member_id,lunar_day,lunar_month,default_worship_time'),
-    supabase.from('favorite_foods').select('member_id,name').order('name'),
-  ])
-  if (members.error) throw members.error
-  if (profiles.error) throw profiles.error
-  if (foods.error) throw foods.error
+export function buildGraveDirectionsUrl(
+  member: Pick<FamilyMemberRecord, 'grave_map_url' | 'grave_location'>,
+): string | null {
+  const mapInput = member.grave_map_url?.trim() ?? ''
+  if (/^https?:\/\//i.test(mapInput)) {
+    return mapInput
+  }
+  const destination = mapInput || member.grave_location.trim()
+  if (!destination) return null
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
+}
 
-  return members.data.map((member) => {
-    const profile = profiles.data.find((item) => item.member_id === member.id)
-    return {
-      ...member,
-      lunar_day: profile?.lunar_day ?? null,
-      lunar_month: profile?.lunar_month ?? null,
-      default_worship_time: profile?.default_worship_time ?? null,
-      favorite_foods: foods.data.filter((item) => item.member_id === member.id).map((item) => item.name),
-    }
-  })
+export function buildGraveSearchUrl(
+  member: Pick<FamilyMemberRecord, 'grave_map_url' | 'grave_location'>,
+): string | null {
+  const mapInput = member.grave_map_url?.trim() ?? ''
+  if (/^https?:\/\//i.test(mapInput)) {
+    return mapInput
+  }
+  const query = mapInput || member.grave_location.trim()
+  if (!query) return null
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
+}
+
+export function buildGraveEmbedUrl(
+  member: Pick<FamilyMemberRecord, 'grave_map_url' | 'grave_location'>,
+): string | null {
+  const mapInput = member.grave_map_url?.trim() ?? ''
+  const coordMatch = mapInput.match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/)
+  if (coordMatch) {
+    return `https://maps.google.com/maps?q=${coordMatch[1]},${coordMatch[2]}&z=16&output=embed`
+  }
+  const address = member.grave_location.trim()
+  if (address) {
+    return `https://maps.google.com/maps?q=${encodeURIComponent(address)}&z=15&output=embed`
+  }
+  return null
+}
+
+export function loadFamily(): Promise<FamilyMemberRecord[]> {
+  return apiRequest<FamilyMemberRecord[]>('/api/family')
 }
 
 export async function saveFamilyMember(member: FamilyMemberDraft): Promise<string> {
-  if (!supabase) throw new Error('Chưa cấu hình Supabase cho frontend.')
-  const { data, error } = await supabase.rpc('save_family_member', {
-    p_id: member.id ?? null,
-    p_name: member.name,
-    p_role: member.role,
-    p_generation: member.generation,
-    p_birth_year: member.birth_year,
-    p_death_year: member.death_year,
-    p_southern_rank: member.southern_rank,
-    p_father_id: member.father_id,
-    p_mother_id: member.mother_id,
-    p_spouse_id: member.spouse_id,
-    p_lunar_day: member.lunar_day,
-    p_lunar_month: member.lunar_month,
-    p_worship_time: member.default_worship_time,
-    p_favorite_foods: member.favorite_foods,
+  const { id } = await apiRequest<{ id: string }>('/api/family/members', {
+    method: 'POST',
+    body: JSON.stringify(member),
   })
-  if (error) throw error
-  return data as string
+  return id
+}
+
+export function setMemberHidden(memberId: string, hidden: boolean): Promise<{ ok: boolean }> {
+  return apiRequest<{ ok: boolean }>(`/api/family/members/${encodeURIComponent(memberId)}/visibility`, {
+    method: 'PATCH',
+    body: JSON.stringify({ hidden }),
+  })
+}
+
+export async function uploadPortrait(file: File): Promise<string> {
+  const formData = new FormData()
+  formData.append('file', file)
+  const { url } = await apiRequest<{ url: string }>('/api/family/portraits', {
+    method: 'POST',
+    body: formData,
+  })
+  return url
 }

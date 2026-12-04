@@ -1,0 +1,252 @@
+import {
+  BadRequestException,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { SupabaseService } from '../supabase/supabase.service.js';
+import type {
+  FamilyMemberRecord,
+  SaveFamilyMemberDto,
+} from './dto/save-family-member.dto.js';
+
+interface MemberRow {
+  id: string;
+  name: string;
+  role: string;
+  generation: number;
+  birth_year: number | null;
+  death_year: number | null;
+  southern_rank: string | null;
+  father_id: string | null;
+  mother_id: string | null;
+  spouse_id: string | null;
+}
+
+interface DeceasedProfileRow {
+  member_id: string;
+  lunar_day: number | null;
+  lunar_month: number | null;
+  default_worship_time: string | null;
+  honorific: string | null;
+  portrait_url: string | null;
+  biography: string | null;
+  grave_location: string | null;
+  grave_map_url: string | null;
+  is_hidden: boolean | null;
+}
+
+interface FavoriteFoodRow {
+  member_id: string;
+  name: string;
+}
+
+export interface UploadedPortraitFile {
+  buffer: Buffer;
+  mimetype: string;
+  originalname: string;
+  size: number;
+}
+
+const ALLOWED_IMAGE_TYPES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
+
+@Injectable()
+export class FamilyService {
+  constructor(private readonly supabaseService: SupabaseService) {}
+
+  private validateMemberDates(member: SaveFamilyMemberDto): void {
+    const currentYear = new Date().getFullYear();
+    if (
+      member.birth_year !== null &&
+      (member.birth_year < 1800 || member.birth_year > currentYear)
+    ) {
+      throw new BadRequestException(
+        `Năm sinh phải nằm trong khoảng 1800 – ${currentYear}.`,
+      );
+    }
+    if (
+      member.death_year !== null &&
+      (member.death_year < 1800 || member.death_year > currentYear)
+    ) {
+      throw new BadRequestException(
+        `Năm mất phải nằm trong khoảng 1800 – ${currentYear}.`,
+      );
+    }
+    if (
+      member.birth_year !== null &&
+      member.death_year !== null &&
+      member.death_year < member.birth_year
+    ) {
+      throw new BadRequestException(
+        'Năm mất phải lớn hơn hoặc bằng năm sinh.',
+      );
+    }
+    if (
+      member.death_year === null &&
+      (member.lunar_day !== null || member.lunar_month !== null)
+    ) {
+      throw new BadRequestException(
+        'Chỉ nhập ngày giỗ âm lịch khi đã có năm mất.',
+      );
+    }
+  }
+
+  async loadFamily(accessToken: string): Promise<FamilyMemberRecord[]> {
+    const client = this.supabaseService.createUserClient(accessToken);
+
+    const seeded = await client.rpc('seed_mvp_family');
+    if (seeded.error) {
+      throw new BadRequestException(seeded.error.message);
+    }
+
+    const [members, profiles, foods] = await Promise.all([
+      client
+        .from('family_members')
+        .select(
+          'id,name,role,generation,birth_year,death_year,southern_rank,father_id,mother_id,spouse_id',
+        )
+        .order('generation')
+        .order('birth_year'),
+      client
+        .from('deceased_profiles')
+        .select(
+          'member_id,lunar_day,lunar_month,default_worship_time,honorific,portrait_url,biography,grave_location,grave_map_url,is_hidden',
+        ),
+      client.from('favorite_foods').select('member_id,name').order('name'),
+    ]);
+
+    if (members.error) throw new BadRequestException(members.error.message);
+    if (profiles.error) throw new BadRequestException(profiles.error.message);
+    if (foods.error) throw new BadRequestException(foods.error.message);
+
+    const memberRows = (members.data ?? []) as MemberRow[];
+    const profileRows = (profiles.data ?? []) as DeceasedProfileRow[];
+    const foodRows = (foods.data ?? []) as FavoriteFoodRow[];
+
+    return memberRows.map((member) => {
+      const profile = profileRows.find((item) => item.member_id === member.id);
+      return {
+        ...member,
+        lunar_day: profile?.lunar_day ?? null,
+        lunar_month: profile?.lunar_month ?? null,
+        default_worship_time: profile?.default_worship_time ?? null,
+        honorific: profile?.honorific ?? null,
+        portrait_url: profile?.portrait_url ?? null,
+        biography: profile?.biography ?? '',
+        grave_location: profile?.grave_location ?? '',
+        grave_map_url: profile?.grave_map_url ?? null,
+        is_hidden: profile?.is_hidden ?? false,
+        favorite_foods: foodRows
+          .filter((item) => item.member_id === member.id)
+          .map((item) => item.name),
+      };
+    });
+  }
+
+  async saveMember(
+    accessToken: string,
+    member: SaveFamilyMemberDto,
+  ): Promise<{ id: string }> {
+    this.validateMemberDates(member);
+
+    const client = this.supabaseService.createUserClient(accessToken);
+    const { data, error } = await client.rpc('save_family_member', {
+      p_id: member.id ?? null,
+      p_name: member.name,
+      p_role: member.role,
+      p_generation: member.generation,
+      p_birth_year: member.birth_year,
+      p_death_year: member.death_year,
+      p_southern_rank: member.southern_rank,
+      p_father_id: member.father_id,
+      p_mother_id: member.mother_id,
+      p_spouse_id: member.spouse_id,
+      p_lunar_day: member.lunar_day,
+      p_lunar_month: member.lunar_month,
+      p_worship_time: member.default_worship_time,
+      p_favorite_foods: member.favorite_foods,
+      p_honorific: member.honorific ?? null,
+      p_portrait_url: member.portrait_url ?? null,
+      p_biography: member.biography ?? '',
+      p_grave_location: member.grave_location ?? '',
+      p_grave_map_url: member.grave_map_url ?? null,
+    });
+
+    if (error) {
+      throw new BadRequestException(error.message);
+    }
+
+    return { id: data as string };
+  }
+
+  async setDeceasedHidden(
+    accessToken: string,
+    memberId: string,
+    hidden: boolean,
+  ): Promise<{ ok: boolean }> {
+    if (!memberId?.trim()) {
+      throw new BadRequestException('Thiếu mã hồ sơ thành viên.');
+    }
+    const client = this.supabaseService.createUserClient(accessToken);
+    const { error } = await client.rpc('set_deceased_hidden', {
+      p_member_id: memberId.trim(),
+      p_hidden: Boolean(hidden),
+    });
+
+    if (error) {
+      throw new BadRequestException(error.message);
+    }
+
+    return { ok: true };
+  }
+
+  async uploadPortrait(
+    accessToken: string,
+    file?: UploadedPortraitFile,
+  ): Promise<{ url: string }> {
+    if (!file) {
+      throw new BadRequestException('Vui lòng chọn tệp ảnh thờ.');
+    }
+    if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
+      throw new BadRequestException(
+        'Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc GIF.',
+      );
+    }
+    if (file.size > MAX_PORTRAIT_BYTES) {
+      throw new BadRequestException('Ảnh thờ không được vượt quá 5MB.');
+    }
+
+    const client = this.supabaseService.createUserClient(accessToken);
+    const { data: userData, error: userError } =
+      await client.auth.getUser(accessToken);
+    if (userError || !userData.user) {
+      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ.');
+    }
+
+    const ext = file.originalname.split('.').pop()?.toLowerCase() || 'jpg';
+    const safeExt = ext.replace(/[^a-z0-9]/g, '') || 'jpg';
+    const path = `${userData.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+
+    const { error: uploadError } = await client.storage
+      .from('portraits')
+      .upload(path, file.buffer, {
+        contentType: file.mimetype,
+        upsert: true,
+      });
+
+    if (uploadError) {
+      throw new BadRequestException(uploadError.message);
+    }
+
+    const { data: publicData } = client.storage
+      .from('portraits')
+      .getPublicUrl(path);
+
+    return { url: publicData.publicUrl };
+  }
+}

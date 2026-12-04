@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import type { Session } from '@supabase/supabase-js'
 import AuthPage from '../features/auth/AuthPage'
 import CalendarPage from '../features/calendar/CalendarPage'
 import FamilyPage from '../features/family/FamilyPage'
@@ -7,15 +6,16 @@ import HomePage from '../features/home/HomePage'
 import LandingPage from '../features/landing/LandingPage'
 import PreparationPage from '../features/preparation/PreparationPage'
 import { memorialEvents } from '../data/calendar'
-import { loadFamily, saveFamilyMember } from '../data/familyStore'
+import { loadFamily, saveFamilyMember, setMemberHidden } from '../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../data/familyStore'
-import { supabase } from '../lib/supabase'
+import { authApi } from '../lib/api'
+import type { AuthSession } from '../lib/api'
 import type { AppView, UpdateOccasion } from '../types/app'
 
 export default function App() {
   const [view, setView] = useState<AppView>('landing')
-  const [session, setSession] = useState<Session | null>(null)
-  const [checkingSession, setCheckingSession] = useState(Boolean(supabase))
+  const [session, setSession] = useState<AuthSession | null>(null)
+  const [checkingSession, setCheckingSession] = useState(true)
   const [authError, setAuthError] = useState('')
   const [authNotice, setAuthNotice] = useState('')
   const [family, setFamily] = useState<FamilyMemberRecord[]>([])
@@ -25,25 +25,18 @@ export default function App() {
   const updateOccasion: UpdateOccasion = (date, updater) => setOccasions((items) => items.map((item) => item.date === date ? updater(item) : item))
 
   useEffect(() => {
-    if (!supabase) return
     let active = true
-    void supabase.auth.getSession().then(({ data, error }) => {
+    void authApi.restoreSession().then((restored) => {
       if (!active) return
-      if (error) setAuthError(error.message)
-      setSession(data.session)
-      if (data.session) setView('home')
+      setSession(restored)
+      if (restored) setView('home')
       setCheckingSession(false)
     }).catch((error: unknown) => {
       if (!active) return
       setAuthError(error instanceof Error ? error.message : 'Không kiểm tra được phiên đăng nhập.')
       setCheckingSession(false)
     })
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      if (!active) return
-      setSession(nextSession)
-      if (!nextSession) setView((current) => current === 'landing' ? current : 'login')
-    })
-    return () => { active = false; subscription.unsubscribe() }
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -60,28 +53,30 @@ export default function App() {
   const submitAuth = async (email: string, password: string, name: string) => {
     setAuthError('')
     setAuthNotice('')
-    if (!supabase) { setAuthError('Chưa cấu hình Supabase. Xem client/.env.example.'); return }
     try {
-      const result = view === 'register'
-        ? await supabase.auth.signUp({ email, password, options: { data: { full_name: name.trim() } } })
-        : await supabase.auth.signInWithPassword({ email, password })
-      if (result.error) { setAuthError(result.error.message); return }
-      if (result.data.session) { setSession(result.data.session); setView('home') }
-      else setAuthNotice('Hãy kiểm tra email để xác nhận tài khoản, rồi đăng nhập.')
+      if (view === 'register') {
+        const result = await authApi.register(email, password, name)
+        if (result.session) { setSession(result.session); setView('home') }
+        else setAuthNotice('Hãy kiểm tra email để xác nhận tài khoản, rồi đăng nhập.')
+        return
+      }
+      const result = await authApi.login(email, password)
+      setSession(result)
+      setView('home')
     } catch (error) {
-      setAuthError(error instanceof Error && error.message === 'Failed to fetch'
-        ? 'Không kết nối được Supabase. Kiểm tra Project URL trong client/.env.local rồi khởi động lại frontend.'
-        : error instanceof Error ? error.message : 'Không kết nối được Supabase.')
+      setAuthError(error instanceof Error ? error.message : 'Không kết nối được tới máy chủ backend.')
     }
   }
 
   const logout = async () => {
-    if (supabase) {
-      const { error } = await supabase.auth.signOut()
-      if (error) { setFamilyError(error.message); return }
+    try {
+      await authApi.logout()
+    } catch (error) {
+      setFamilyError(error instanceof Error ? error.message : 'Không thể đăng xuất.')
+    } finally {
+      setSession(null)
+      setView('landing')
     }
-    setSession(null)
-    setView('landing')
   }
 
   const saveMember = async (member: FamilyMemberDraft) => {
@@ -89,6 +84,12 @@ export default function App() {
     try { setFamily(await loadFamily()); setFamilyError('') }
     catch (error) { setFamilyError(error instanceof Error ? error.message : 'Đã lưu hồ sơ nhưng chưa tải lại được dữ liệu.') }
     return id
+  }
+
+  const toggleMemberHidden = async (memberId: string, hidden: boolean) => {
+    await setMemberHidden(memberId, hidden)
+    try { setFamily(await loadFamily()); setFamilyError('') }
+    catch (error) { setFamilyError(error instanceof Error ? error.message : 'Đã cập nhật trạng thái ẩn nhưng chưa tải lại được dữ liệu.') }
   }
 
   if (checkingSession) return <main style={{ padding: 32 }}>Đang kiểm tra phiên đăng nhập…</main>
@@ -99,6 +100,6 @@ export default function App() {
   if (view === 'home') return <HomePage occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'calendar') return <CalendarPage occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'preparation') return <PreparationPage occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'family') return <FamilyPage members={family} error={familyError} onSaveMember={saveMember} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'family') return <FamilyPage members={family} error={familyError} isAdmin onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
   return <LandingPage onLogin={() => setView('login')} />
 }
