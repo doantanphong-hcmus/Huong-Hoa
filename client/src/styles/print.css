@@ -4,7 +4,7 @@
   html, body, #root { width: 297mm; height: 210mm; margin: 0 !important; overflow: hidden !important; background: #fff !important; }
   body * { visibility: hidden !important; }
   .family-scroll, .family-scroll * { visibility: visible !important; }
-  .home-header, .family-toolbar { display: none !important; }
+  .home-header, .family-toolbar, .family-tree-filters { display: none !important; }
   .family-page, .family-stage, .family-canvas {
     position: absolute !important;
     inset: 0 !important;
