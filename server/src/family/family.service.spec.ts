@@ -1,10 +1,79 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseService } from '../supabase/supabase.service.js';
 import { FamilyService } from './family.service.js';
 
 describe('FamilyService', () => {
-  it('loads and maps family members with deceased profiles and favorite foods', async () => {
+  it('rejects invalid lunar settings before writing and passes valid settings to RPC', async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: 'saved', error: null });
+    const service = new FamilyService({
+      createUserClient: () => ({ rpc }),
+    } as unknown as SupabaseService);
+    const member = {
+      name: 'Test',
+      role: 'Member',
+      generation: 1,
+      birth_year: 1950,
+      death_year: 2025,
+      southern_rank: null,
+      father_id: null,
+      mother_id: null,
+      spouse_id: null,
+      lunar_day: 1,
+      lunar_month: 6,
+      default_worship_time: '09:30',
+      favorite_foods: [],
+      honorific: null,
+      portrait_url: null,
+      biography: '',
+      grave_location: '',
+      grave_map_url: null,
+      death_lunar_year: 2025,
+      death_lunar_leap: true,
+      leap_policy: 'both' as const,
+      eve_worship_time: '16:15',
+    };
+    for (const invalid of [
+      { lunar_day: 30 }, // 2025 leap month 6 has 29 days
+      { lunar_month: 8 },
+      { death_year: 2024 },
+      { eve_worship_time: '25:00' },
+      { lunar_day: null },
+      { death_lunar_year: null },
+    ])
+      await expect(
+        service.saveMember('token', { ...member, ...invalid }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    expect(rpc).not.toHaveBeenCalled();
+    await expect(service.saveMember('token', member)).resolves.toEqual({
+      id: 'saved',
+    });
+    expect(rpc).toHaveBeenCalledWith(
+      'save_family_member',
+      expect.objectContaining({
+        p_death_lunar_year: 2025,
+        p_death_lunar_leap: true,
+        p_leap_policy: 'both',
+        p_eve_worship_time: '16:15',
+      }),
+    );
+  });
+
+  it('validates the viewing year before loading data', async () => {
+    const service = new FamilyService({} as SupabaseService);
+    const load = vi.spyOn(service, 'loadFamily').mockResolvedValue([]);
+    await expect(service.loadMemorials('token', 2025.5)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(load).not.toHaveBeenCalled();
+    await expect(service.loadMemorials('token', 2025)).resolves.toEqual({
+      events: [],
+      warnings: [],
+    });
+    expect(load).toHaveBeenCalledWith('token');
+  });
+
+  it.each([false, true])('reads profiles without requiring S2-03 columns (upgraded=%s)', async (upgraded) => {
     const rpc = vi.fn().mockResolvedValue({ error: null });
     const from = vi.fn((table: string) => {
       if (table === 'family_members') {
@@ -34,7 +103,7 @@ describe('FamilyService', () => {
       }
       if (table === 'deceased_profiles') {
         return {
-          select: async () => ({
+          select: async (columns: string) => ({
             data: [
               {
                 member_id: 'm1',
@@ -47,9 +116,12 @@ describe('FamilyService', () => {
                 grave_location: 'Nghĩa trang Bình Hưng Hòa',
                 grave_map_url: 'https://maps.google.com/?q=10.79,106.60',
                 is_hidden: false,
+                ...(upgraded ? { death_lunar_year: 1996, death_lunar_leap: false, leap_policy: 'both', eve_worship_time: '16:15' } : {}),
               },
             ],
-            error: null,
+            error: !upgraded && columns.includes('death_lunar_year')
+              ? { code: '42703', message: 'column deceased_profiles.death_lunar_year does not exist' }
+              : null,
           }),
         };
       }
@@ -85,6 +157,10 @@ describe('FamilyService', () => {
         spouse_id: null,
         lunar_day: 12,
         lunar_month: 5,
+        death_lunar_year: upgraded ? 1996 : null,
+        death_lunar_leap: false,
+        leap_policy: upgraded ? 'both' : 'regular',
+        eve_worship_time: upgraded ? '16:15' : '17:00',
         default_worship_time: '10:00:00',
         honorific: 'Ông Cố',
         portrait_url: 'https://example.com/an.jpg',
@@ -130,10 +206,13 @@ describe('FamilyService', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('throws BadRequestException when save_family_member RPC fails', async () => {
+  it.each([
+    { code: 'P0001', expected: BadRequestException },
+    { code: 'PGRST202', expected: ServiceUnavailableException },
+  ])('reports save RPC errors without losing existing data ($code)', async ({ code, expected }) => {
     const rpc = vi
       .fn()
-      .mockResolvedValue({ data: null, error: { message: 'Invalid name' } });
+      .mockResolvedValue({ data: null, error: { code, message: 'RPC error' } });
     const supabaseService = {
       createUserClient: () => ({ rpc }),
     } as unknown as SupabaseService;
@@ -161,7 +240,7 @@ describe('FamilyService', () => {
         grave_location: '',
         grave_map_url: null,
       }),
-    ).rejects.toBeInstanceOf(BadRequestException);
+    ).rejects.toBeInstanceOf(expected);
   });
 
   it('toggles deceased profile visibility via set_deceased_hidden RPC', async () => {

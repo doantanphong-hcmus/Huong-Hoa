@@ -4,6 +4,7 @@ import {
   Get,
   Headers,
   Param,
+  Query,
   Patch,
   Post,
   UploadedFile,
@@ -15,10 +16,7 @@ import type {
   SaveFamilyMemberDto,
   SetVisibilityDto,
 } from './dto/save-family-member.dto.js';
-import {
-  FamilyService,
-  type UploadedPortraitFile,
-} from './family.service.js';
+import { FamilyService, type UploadedPortraitFile } from './family.service.js';
 
 @Controller('api/family')
 export class FamilyController {
@@ -28,6 +26,17 @@ export class FamilyController {
   loadFamily(@Headers('authorization') authorization?: string) {
     const token = extractBearerToken(authorization);
     return this.familyService.loadFamily(token);
+  }
+
+  @Get('memorials')
+  loadMemorials(
+    @Headers('authorization') authorization: string | undefined,
+    @Query('year') year: string,
+  ) {
+    return this.familyService.loadMemorials(
+      extractBearerToken(authorization),
+      Number(year),
+    );
   }
 
   @Post('members')
