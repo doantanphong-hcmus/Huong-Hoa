@@ -9,15 +9,17 @@ const monthNames = ['THÁNG MỘT', 'THÁNG HAI', 'THÁNG BA', 'THÁNG TƯ', 'TH
 const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
 interface CalendarPageProps {
+  onPlan: (id: string) => void
   occasions: MemorialEvent[]
+  onYearChange: (year: number) => void
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function CalendarPage({ occasions, onNavigate, onLogout }: CalendarPageProps) {
+export default function CalendarPage({ onPlan, occasions, onYearChange, onNavigate, onLogout }: CalendarPageProps) {
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
-  const [visibleMonth, setVisibleMonth] = useState(() => new Date(2026, 10, 1))
-  const [selectedDate, setSelectedDate] = useState('2026-11-29')
+  const [visibleMonth, setVisibleMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
+  const [selectedDate, setSelectedDate] = useState('')
 
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
@@ -33,16 +35,23 @@ export default function CalendarPage({ occasions, onNavigate, onLogout }: Calend
   const year = visibleMonth.getFullYear()
   const month = visibleMonth.getMonth()
   const days = getCalendarDays(year, month)
-  const eventsByDate = new Map(occasions.map((event) => [event.date, event]))
-  const monthEvents = occasions.filter((event) => {
+  const displayEvents = occasions.flatMap((event) => [
+    { ...event, id: event.id ?? event.date, ceremony: 'Chính giỗ', ceremonyTime: event.time },
+    ...(event.eve_date ? [{ ...event, id: (event.id ?? event.date) + ':eve', date: event.eve_date, lunar: event.eve_lunar ?? event.lunar, ceremony: 'Tiên thường', ceremonyTime: event.eve_time }] : []),
+  ]).sort((a, b) => a.date.localeCompare(b.date))
+  const eventsByDate = new Map(displayEvents.map((event) => [event.date, event]))
+  const monthEvents = displayEvents.filter((event) => {
     const date = new Date(`${event.date}T00:00:00`)
     return date.getFullYear() === year && date.getMonth() === month
   })
-  const selectedEvent = eventsByDate.get(selectedDate) ?? monthEvents[0]
+  const selectedEvents = monthEvents.filter((event) => event.date === selectedDate)
+  const details = selectedEvents.length ? selectedEvents : monthEvents.slice(0, 1)
 
   const moveMonth = (amount: number) => {
     const next = new Date(year, month + amount, 1)
+    if (next.getFullYear() < 1801 || next.getFullYear() > 2198) return
     setVisibleMonth(next)
+    onYearChange(next.getFullYear())
     const prefix = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`
     setSelectedDate(occasions.find((event) => event.date.startsWith(prefix))?.date ?? '')
   }
@@ -55,7 +64,7 @@ export default function CalendarPage({ occasions, onNavigate, onLogout }: Calend
           <main className="calendar-content">
             <div className="calendar-heading">
               <div><p>GÌN GIỮ NGÀY ĐOÀN VIÊN</p><h1>Lịch giỗ gia đình</h1></div>
-              <button type="button">+ Thêm ngày giỗ</button>
+              <button type="button" onClick={() => onNavigate('family')}>Cấu hình ngày giỗ</button>
             </div>
 
             <section className="calendar-layout">
@@ -64,7 +73,7 @@ export default function CalendarPage({ occasions, onNavigate, onLogout }: Calend
                 <div className="calendar-sheet">
                   <div className="calendar-month-switcher">
                     <button type="button" onClick={() => moveMonth(-1)} aria-label="Tháng trước">‹</button>
-                    <div><strong>{monthNames[month]}</strong><span>{year}</span></div>
+                    <div><strong>{monthNames[month]}</strong><label>Năm <input aria-label="Năm dương lịch đang xem" type="number" min="1801" max="2198" value={year} onChange={(event) => { const y = Number(event.target.value); if (y >= 1801 && y <= 2198) { setVisibleMonth(new Date(y, month, 1)); setSelectedDate(''); onYearChange(y) } }} style={{ width: 90 }} /></label></div>
                     <button type="button" onClick={() => moveMonth(1)} aria-label="Tháng sau">›</button>
                   </div>
                   <div className="calendar-weekdays">{weekDays.map((day) => <span key={day}>{day}</span>)}</div>
@@ -96,22 +105,25 @@ export default function CalendarPage({ occasions, onNavigate, onLogout }: Calend
                   {monthEvents.length ? monthEvents.map((event) => {
                     const date = new Date(`${event.date}T00:00:00`)
                     return (
-                      <button className={selectedDate === event.date ? 'is-active' : ''} type="button" key={event.date} onClick={() => setSelectedDate(event.date)}>
+                      <button className={selectedDate === event.date ? 'is-active' : ''} type="button" key={event.id} onClick={() => setSelectedDate(event.date)}>
                         <span className="calendar-event-date"><strong>{date.getDate()}</strong><small>THÁNG {date.getMonth() + 1}</small></span>
-                        <span className="calendar-event-copy"><strong>{event.title}</strong><small>{event.lunar}</small></span>
+                        <span className="calendar-event-copy"><strong>{event.title}</strong><small>{event.ceremony} · {event.ceremonyTime} · {event.lunar}</small></span>
                       </button>
                     )
                   }) : <p className="calendar-events__empty">Tháng này chưa có ngày giỗ.</p>}
                 </div>
-                {selectedEvent && (
-                  <div className="calendar-event-detail">
+                {details.map((selectedEvent) => (
+                  <div className="calendar-event-detail" key={selectedEvent.id}>
                     <span>NGÀY ĐƯỢC CHỌN</span>
                     <h3>{selectedEvent.title}</h3>
                     <p>{selectedEvent.lunar}</p>
+                    <p>{selectedEvent.ceremony} · {selectedEvent.ceremonyTime} (giờ Việt Nam)</p>
+                    <p>{selectedEvent.kind}</p>
+                    {selectedEvent.note && <p role="note">{selectedEvent.note}</p>}
                     <p>Địa điểm: {selectedEvent.place}</p>
-                    <button type="button">Xem kế hoạch <img src={arrowRightIcon} alt="" /></button>
+                    <button type="button" onClick={() => onPlan(selectedEvent.id.replace(/:eve$/, ''))}>Xem kế hoạch <img src={arrowRightIcon} alt="" /></button>
                   </div>
-                )}
+                ))}
               </aside>
             </section>
           </main>

@@ -125,9 +125,10 @@ export default function DigitalTabletPanel({
                     </strong>
                   </span>
                   <span>
-                    Giờ cúng:{' '}
+                    Chính giỗ:{' '}
                     <strong>{activeMember.default_worship_time?.slice(0, 5) ?? '10:00'}</strong>
                   </span>
+                  <span>Tiên thường: <strong>{activeMember.eve_worship_time?.slice(0, 5) ?? '17:00'}</strong> ngày trước Chính giỗ</span>
                 </div>
               </div>
             </div>
