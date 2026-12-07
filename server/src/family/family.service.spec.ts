@@ -70,7 +70,7 @@ describe('FamilyService', () => {
     const service = new FamilyService(supabaseService);
     const result = await service.loadFamily('token-123');
 
-    expect(rpc).toHaveBeenCalledWith('seed_mvp_family');
+    expect(rpc).not.toHaveBeenCalled();
     expect(result).toEqual([
       {
         id: 'm1',
@@ -178,5 +178,63 @@ describe('FamilyService', () => {
       p_hidden: true,
     });
     expect(result).toEqual({ ok: true });
+  });
+
+  it('previews a private upload and saves its stable object URL without the signature', async () => {
+    const base =
+      'https://project.supabase.co/storage/v1/object/public/portraits/';
+    const signedUrl =
+      'https://project.supabase.co/storage/v1/object/sign/portraits/admin/photo.png?token=temporary';
+    const bucket = {
+      upload: vi.fn().mockResolvedValue({ error: null }),
+      createSignedUrl: vi
+        .fn()
+        .mockResolvedValue({ data: { signedUrl }, error: null }),
+      getPublicUrl: () => ({ data: { publicUrl: base } }),
+    };
+    const rpc = vi.fn().mockResolvedValue({ data: 'm1', error: null });
+    const service = new FamilyService({
+      createUserClient: () => ({
+        rpc,
+        storage: { from: () => bucket },
+        auth: {
+          getUser: async () => ({
+            data: { user: { id: 'admin' } },
+            error: null,
+          }),
+        },
+      }),
+    } as unknown as SupabaseService);
+    const result = await service.uploadPortrait('token', {
+      buffer: Buffer.from('fixture'),
+      mimetype: 'image/png',
+      originalname: 'photo.png',
+      size: 7,
+    });
+    expect(result.url).toBe(signedUrl);
+    expect(bucket.createSignedUrl).toHaveBeenCalledWith(
+      expect.stringMatching(/^admin\/.+\.png$/),
+      300,
+    );
+    await service.saveMember('token', {
+      name: 'Existing member',
+      role: 'Member',
+      generation: 1,
+      birth_year: null,
+      death_year: 2000,
+      southern_rank: null,
+      father_id: null,
+      mother_id: null,
+      spouse_id: null,
+      lunar_day: null,
+      lunar_month: null,
+      default_worship_time: '10:00',
+      favorite_foods: [],
+      portrait_url: result.url,
+    });
+    expect(rpc).toHaveBeenCalledWith(
+      'save_family_member',
+      expect.objectContaining({ p_portrait_url: base + 'admin/photo.png' }),
+    );
   });
 });
