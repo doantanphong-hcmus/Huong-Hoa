@@ -54,12 +54,13 @@ export default function AppHeader({ active, onNavigate, onLogout }: AppHeaderPro
   }, [menuOpen])
 
   return (
-    <header className="home-header">
+    <header className={`home-header${storedUser?.role === 'Admin' ? ' home-header--admin' : ''}`}>
       <HomeBrand />
       <nav className="home-nav" aria-label="Điều hướng chính">
         {appNavigation.map(([view, label]) => (
           <button className={active === view ? 'is-active' : ''} type="button" key={view} onClick={() => view !== 'memories' && onNavigate(view)}>{label}</button>
         ))}
+        {storedUser?.role === 'Admin' && <button className={active === 'accounts' ? 'is-active' : ''} type="button" onClick={() => onNavigate('accounts')}>Quản trị tài khoản</button>}
       </nav>
       <div className="home-account" ref={accountRef}>
         <button className="home-account__bell" type="button" aria-label="Thông báo"><img src={bellIcon} alt="" /></button>
@@ -80,7 +81,7 @@ export default function AppHeader({ active, onNavigate, onLogout }: AppHeaderPro
           <div className="home-account__dropdown" role="menu">
             <div className="home-account__meta">
               <strong>{displayName}</strong>
-              {storedUser?.email && <span>{storedUser.email}</span>}
+              {storedUser?.email && <span>{storedUser.email}</span>}<span>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</span>
             </div>
             <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Hồ sơ tài khoản</button>
             <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Cài đặt gia đình</button>

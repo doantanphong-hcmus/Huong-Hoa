@@ -28,7 +28,7 @@ const HONORIFIC_SUGGESTIONS = ['Ông Cố', 'Bà Cố', 'Ông Nội', 'Bà Nội
 export default function FamilyPage({
   members,
   error,
-  isAdmin = true,
+  isAdmin = false,
   onSaveMember,
   onToggleHidden,
   onNavigate,
