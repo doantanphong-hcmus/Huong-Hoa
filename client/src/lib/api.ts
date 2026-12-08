@@ -131,12 +131,13 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, authRe
   return readApiJson<T>(response)
 }
 
-export function getStoredUser(): AuthUser | null {
-  return readStoredSession()?.user ?? null
-}
-
 export const authApi = {
-  async activate(body: { token_hash?: string; access_token?: string; refresh_token?: string; password: string }): Promise<AuthSession> {
+  clearSession() { writeStoredSession(null) },
+  async openInvitation(invitation: Invitation): Promise<AuthSession> {
+    const { session } = await apiRequest<{ session: AuthSession }>('/api/auth/invitation', { method: 'POST', body: JSON.stringify(invitation) }, false)
+    return session
+  },
+  async activate(body: { access_token: string; refresh_token: string; password: string }): Promise<AuthSession> {
     const { session } = await apiRequest<{ session: AuthSession }>('/api/auth/activate', { method: 'POST', body: JSON.stringify(body) }, false)
     writeStoredSession(session)
     return session
@@ -165,16 +166,6 @@ export const authApi = {
     )
     writeStoredSession(session)
     return session
-  },
-
-  async register(email: string, password: string, name: string): Promise<{ session: AuthSession | null }> {
-    const data = await apiRequest<{ session: AuthSession | null }>(
-      '/api/auth/register',
-      { method: 'POST', body: JSON.stringify({ email, password, name }) },
-      false,
-    )
-    if (data.session) writeStoredSession(data.session)
-    return { session: data.session }
   },
 
   async logout(): Promise<void> {

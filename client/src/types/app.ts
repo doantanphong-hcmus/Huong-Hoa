@@ -1,6 +1,5 @@
-export type AppView = 'landing' | 'login' | 'register' | 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'
+export type AppView = 'landing' | 'login' | 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'
 export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'>
-export type AuthMode = Extract<AppView, 'login' | 'register'>
 
 export interface MemorialTask {
   id: string | number

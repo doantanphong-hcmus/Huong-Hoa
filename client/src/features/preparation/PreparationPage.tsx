@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import AppHeader from '../../components/AppHeader'
+import type { AuthUser } from '../../lib/api'
 import { splitByStatus } from '../../data/preparation'
 import type { Household, MemorialEvent, MemorialTask, Navigate, UpdateOccasion } from '../../types/app'
 
@@ -54,13 +55,14 @@ function PreparationModal({ modal, draft, setDraft, onClose, onSave }: Preparati
 }
 
 interface PreparationPageProps {
+  user: AuthUser
   occasions: MemorialEvent[]
   onUpdateOccasion: UpdateOccasion
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function PreparationPage({ occasions, onUpdateOccasion, onNavigate, onLogout }: PreparationPageProps) {
+export default function PreparationPage({ user, occasions, onUpdateOccasion, onNavigate, onLogout }: PreparationPageProps) {
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
   const [tab, setTab] = useState<'tasks' | 'guests'>('tasks')
   const [occasionDate, setOccasionDate] = useState(() => occasions.find((item) => new Date(`${item.date}T00:00:00`) >= new Date())?.date ?? occasions.at(-1)!.date)
@@ -116,7 +118,7 @@ export default function PreparationPage({ occasions, onUpdateOccasion, onNavigat
     <div className="prep-page">
       <div className="prep-stage" style={{ width: 1672 * scale, height: 1044 * scale }}>
         <div className="prep-canvas" style={{ transform: `scale(${scale})` }}>
-          <AppHeader active="preparation" onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader user={user} active="preparation" onNavigate={onNavigate} onLogout={onLogout} />
           <main className="prep-content">
             <button className="prep-back" type="button" onClick={() => onNavigate('calendar')}>← <span>Lịch giỗ</span></button>
             <div className="prep-title-row">
