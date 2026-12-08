@@ -153,6 +153,10 @@ export default function FamilyPage({
             father_id: null,
             mother_id: null,
             spouse_id: null,
+            death_lunar_year: null,
+            death_lunar_leap: false,
+            leap_policy: 'regular',
+            eve_worship_time: '17:00',
             lunar_day: null,
             lunar_month: null,
             default_worship_time: '10:00',
@@ -536,9 +540,14 @@ export default function FamilyPage({
                           {HONORIFIC_SUGGESTIONS.map((item) => <option key={item} value={item} />)}
                         </datalist>
                       </label>
+                      <label>Năm mất âm lịch<input type="number" min="1800" max={new Date().getFullYear()} value={draft.death_lunar_year ?? ''} onChange={(event) => setField('death_lunar_year', event.target.value ? Number(event.target.value) : null)} /></label>
+                      <label>Tháng mất<select value={draft.death_lunar_leap ? 'leap' : 'regular'} onChange={(event) => setField('death_lunar_leap', event.target.value === 'leap')}><option value="regular">Tháng thường</option><option value="leap">Tháng nhuận</option></select></label>
+                      <label>Cúng khi có hai tháng cùng số<select value={draft.leap_policy ?? 'regular'} onChange={(event) => setField('leap_policy', event.target.value as 'regular' | 'leap' | 'both')}><option value="regular">Tháng chính (tháng thường)</option><option value="leap">Tháng nhuận; không có thì dùng tháng thường</option><option value="both">Cả tháng chính và tháng nhuận</option></select></label>
+                      <label>Giờ Tiên thường<input type="time" value={draft.eve_worship_time?.slice(0, 5) ?? '17:00'} onChange={(event) => setField('eve_worship_time', event.target.value)} required /></label>
+                      <p className="family-editor__full">Tiên thường trước Chính giỗ một ngày. Giỗ đầu và giỗ hết tính theo năm âm kế tiếp, không đếm đủ 12/24 tháng. Bổ sung năm mất âm lịch để phân loại giỗ.</p>
                       <label>Ngày giỗ âm<input type="number" min="1" max="30" value={draft.lunar_day ?? ''} onChange={(event) => setField('lunar_day', event.target.value ? Number(event.target.value) : null)} /></label>
                       <label>Tháng giỗ âm<input type="number" min="1" max="12" value={draft.lunar_month ?? ''} onChange={(event) => setField('lunar_month', event.target.value ? Number(event.target.value) : null)} /></label>
-                      <label>Giờ cúng mặc định<input type="time" value={draft.default_worship_time?.slice(0, 5) ?? '10:00'} onChange={(event) => setField('default_worship_time', event.target.value)} /></label>
+                      <label>Giờ Chính giỗ<input type="time" value={draft.default_worship_time?.slice(0, 5) ?? '10:00'} onChange={(event) => setField('default_worship_time', event.target.value)} required /></label>
                       <label>
                         Ảnh thờ (URL hoặc tải lên)
                         <div className="family-editor__portrait-row">

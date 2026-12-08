@@ -11,6 +11,10 @@ export interface FamilyMemberRecord {
   father_id: string | null
   mother_id: string | null
   spouse_id: string | null
+  death_lunar_year?: number | null
+  death_lunar_leap?: boolean
+  leap_policy?: 'regular' | 'leap' | 'both'
+  eve_worship_time?: string
   lunar_day: number | null
   lunar_month: number | null
   default_worship_time: string | null
