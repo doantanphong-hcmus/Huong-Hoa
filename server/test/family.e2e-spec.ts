@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FamilyController } from '../src/family/family.controller.js';
 import { FamilyService } from '../src/family/family.service.js';
+import { AuthService } from '../src/auth/auth.service.js';
 import type { SupabaseService } from '../src/supabase/supabase.service.js';
 import type { FamilyMemberRecord } from '../src/family/dto/save-family-member.dto.js';
 
@@ -25,7 +26,10 @@ describe('Memorial API (HTTP, family data mocked)', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [FamilyController],
-      providers: [{ provide: FamilyService, useValue: service }],
+      providers: [
+        { provide: FamilyService, useValue: service },
+        { provide: AuthService, useValue: { getSessionUser: vi.fn().mockResolvedValue({ user: { id: 'member', role: 'Member' } }) } },
+      ],
     }).compile();
     app = module.createNestApplication();
     await app.init();

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import bellIcon from '../assets/images/home/icons/bell.svg'
 import avatarIcon from '../assets/images/home/icons/avatar-default.svg'
 import chevronDownIcon from '../assets/images/home/icons/chevron-down.svg'
-import { getStoredUser } from '../lib/api'
+import type { AuthUser } from '../lib/api'
 import type { AppSection, Navigate } from '../types/app'
 
 function HomeBrand() {
@@ -24,15 +24,16 @@ const appNavigation = [
 ] as const satisfies ReadonlyArray<readonly [AppSection | 'memories', string]>
 
 interface AppHeaderProps {
+  user: AuthUser
   active: AppSection
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function AppHeader({ active, onNavigate, onLogout }: AppHeaderProps) {
+export default function AppHeader({ user, active, onNavigate, onLogout }: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const accountRef = useRef<HTMLDivElement>(null)
-  const storedUser = getStoredUser()
+  const storedUser = user
   const displayName = storedUser?.full_name?.trim() || storedUser?.email || 'Tấn Phong'
 
   useEffect(() => {
@@ -54,12 +55,13 @@ export default function AppHeader({ active, onNavigate, onLogout }: AppHeaderPro
   }, [menuOpen])
 
   return (
-    <header className="home-header">
+    <header className={`home-header${storedUser?.role === 'Admin' ? ' home-header--admin' : ''}`}>
       <HomeBrand />
       <nav className="home-nav" aria-label="Điều hướng chính">
         {appNavigation.map(([view, label]) => (
           <button className={active === view ? 'is-active' : ''} type="button" key={view} onClick={() => view !== 'memories' && onNavigate(view)}>{label}</button>
         ))}
+        {storedUser?.role === 'Admin' && <button className={active === 'accounts' ? 'is-active' : ''} type="button" onClick={() => onNavigate('accounts')}>Quản trị tài khoản</button>}
       </nav>
       <div className="home-account" ref={accountRef}>
         <button className="home-account__bell" type="button" aria-label="Thông báo"><img src={bellIcon} alt="" /></button>
@@ -80,7 +82,7 @@ export default function AppHeader({ active, onNavigate, onLogout }: AppHeaderPro
           <div className="home-account__dropdown" role="menu">
             <div className="home-account__meta">
               <strong>{displayName}</strong>
-              {storedUser?.email && <span>{storedUser.email}</span>}
+              {storedUser?.email && <span>{storedUser.email}</span>}<span>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</span>
             </div>
             <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Hồ sơ tài khoản</button>
             <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Cài đặt gia đình</button>

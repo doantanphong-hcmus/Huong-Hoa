@@ -38,6 +38,9 @@ npm.cmd --prefix server test
 npm.cmd --prefix server run test:e2e
 npm.cmd --prefix server run test:migrations
 npm.cmd --prefix server run test:migrations:upgrade
+npm.cmd --prefix server run test:db
+npm.cmd --prefix server run test:db:memorials
+npm.cmd --prefix server run test:db:upgrade
 npm.cmd --prefix server run build
 npm.cmd --prefix server run lint
 npm.cmd --prefix client ci
@@ -46,7 +49,7 @@ npm.cmd --prefix client run check
 
 `memorial.spec.ts` chạy trực tiếp trong Vitest, không cần `client/node_modules` hoặc biên dịch thủ công sang data URL. `npm run test:memorial` vẫn là lệnh tắt cho nhóm này. PGlite là devDependency trong server và lockfile; script SQL không dùng thư mục tạm.
 
-Đã kiểm tra 21 unit test (gồm 8 nhóm nghiệm thu lịch), 9 kiểm tra HTTP, hai chế độ migration và các thao tác trong bảng trên bằng Edge với API giả lập. FE typecheck/lint/verify/build và BE build đạt; backend lint có hai cảnh báo tham số chưa dùng ở scaffold members có từ trước. Kiểm tra trình duyệt đã xác nhận số request tải lịch, cache, payload khi xóa năm mất và việc dọn trạng thái giữa hai tài khoản.
+Sau khi giải quyết conflict với Develop có S2-02, đã kiểm tra 38 unit test (gồm 8 nhóm nghiệm thu lịch), 19 kiểm tra HTTP, hai chế độ migration lịch và ba chế độ kiểm tra phân quyền SQL. `test:db:memorials` dùng migration S2-03 thực tế, sau đó S2-02 001/002/003 và S2-03 004. FE typecheck/lint/verify/build và BE build đạt; backend lint có hai cảnh báo tham số chưa dùng ở scaffold members có từ trước. Edge với API giả lập đã xác nhận các thao tác trong bảng, số request tải lịch, cache, payload khi xóa năm mất, dọn trạng thái giữa hai tài khoản, quyền Member và cập nhật menu/quyền sửa/cache lịch khi đổi vai trò.
 
 Chưa benchmark tải production. Các kiểm tra SQL chạy trên PostgreSQL/PGlite độc lập, không sửa dữ liệu Supabase của người dùng.
 

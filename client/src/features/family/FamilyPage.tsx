@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
+import type { AuthUser } from '../../lib/api'
 import { buildGraveSearchUrl, uploadPortrait, validateMemberDates } from '../../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../../data/familyStore'
 import avatarIcon from '../../assets/images/home/icons/avatar-default.svg'
@@ -16,7 +17,7 @@ import { formatSouthernRankLabel, getKinshipTitle, normalizeText } from './kinsh
 interface FamilyPageProps {
   members: FamilyMemberRecord[]
   error: string
-  isAdmin?: boolean
+  user: AuthUser
   onSaveMember: (member: FamilyMemberDraft) => Promise<string>
   onToggleHidden: (memberId: string, hidden: boolean) => Promise<void>
   onNavigate: Navigate
@@ -28,12 +29,13 @@ const HONORIFIC_SUGGESTIONS = ['Ông Cố', 'Bà Cố', 'Ông Nội', 'Bà Nội
 export default function FamilyPage({
   members,
   error,
-  isAdmin = true,
+  user,
   onSaveMember,
   onToggleHidden,
   onNavigate,
   onLogout,
 }: FamilyPageProps) {
+  const isAdmin = user.role === 'Admin'
   const familyName = 'Đoàn'
   const familyTitle = `Gia phả nhà họ ${familyName}`.toLocaleUpperCase('vi')
   const familyTitleSize = Math.max(18, Math.min(30, 920 / familyTitle.length))
@@ -302,7 +304,7 @@ export default function FamilyPage({
     <div className="family-page">
       <div className="family-stage" style={{ width: 1672 * scale, height: 1109 * scale }}>
         <div className="family-canvas" style={{ transform: `scale(${scale})` }}>
-          <AppHeader active="family" onNavigate={(next) => next === 'family' ? revealTree() : onNavigate(next)} onLogout={onLogout} />
+          <AppHeader user={user} active="family" onNavigate={(next) => next === 'family' ? revealTree() : onNavigate(next)} onLogout={onLogout} />
           <div className="family-toolbar">
             <h1>Nhà họ {familyName}</h1><span />
             <div className="family-tabs" role="tablist">

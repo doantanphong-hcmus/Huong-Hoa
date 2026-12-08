@@ -1,25 +1,38 @@
 # Kết nối Supabase
 
-Frontend gọi NestJS; backend kết nối Supabase cho đăng nhập và dữ liệu gia phả.
+Ứng dụng gọi NestJS backend; backend xác thực Supabase và truy vấn dữ liệu bằng JWT của người đăng nhập. FE không nhận khóa quản trị.
 
-1. Tạo `server/.env` từ `server/.env.example`, điền `SUPABASE_URL` và `SUPABASE_PUBLISHABLE_KEY` của project.
-2. Có thể dùng `.env` ở thư mục gốc thay thế. Backend ưu tiên `server/.env`, sau đó đọc `.env` ở gốc cho các biến còn thiếu. Biến môi trường của tiến trình có ưu tiên cao nhất.
-3. Để tương thích cấu hình đã chia sẻ trong team, backend cũng nhận `VITE_SUPABASE_URL` và `VITE_SUPABASE_PUBLISHABLE_KEY`. Frontend hiện không cần hai biến này vì gọi qua backend.
-4. Khởi động lại backend sau khi sửa `.env`:
+1. Tạo `server/.env` từ `server/.env.example`, hoặc cấu hình `.env` ở gốc. Backend ưu tiên biến môi trường của tiến trình, sau đó `server/.env`, rồi `.env` gốc:
 
-   ```powershell
-   npm.cmd --prefix server run start:dev
+   ```dotenv
+   SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+   SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+   SUPABASE_SECRET_KEY=YOUR_BACKEND_SECRET_KEY
+   CLIENT_ORIGIN=http://localhost:5173
+   APP_URL=http://localhost:5173
    ```
 
-5. Chạy frontend trong terminal khác:
+   Backend cũng nhận tên cũ `SUPABASE_SERVICE_ROLE_KEY` thay cho secret key; URL và publishable key có thể dùng các tên `VITE_SUPABASE_*` sẵn có ở `.env` gốc. Secret key chỉ dùng ở backend để tạo tài khoản/gửi lời mời. Không đặt tên bắt đầu bằng `VITE_` cho khóa này.
+
+2. FE dùng proxy `/api` tới `localhost:3000` khi chạy Vite. Nếu cần backend khác, đặt `VITE_API_URL` trong `client/.env` theo `client/.env.example`.
+3. Với database mới, chạy migration trong `supabase/migrations` theo thứ tự tên file. Khi ghép S2-03, `202612070001` phải chạy trước các migration S2-02. Database chưa cài S2-02 003 thì bổ sung `202612080003_s2_02_review_hardening.sql`; không chạy lại setup/seed hoặc migration cũ vì có thể thay thế các hàm kiểm tra quyền mới.
+4. Chạy hai terminal:
 
    ```powershell
-   npm.cmd --prefix client run dev
+   cd server
+   npm.cmd install
+   npm.cmd run start:dev
    ```
 
-Khi chạy Vite dev, `/api` tự proxy sang backend ở cổng 3000. Chỉ đặt `VITE_API_URL` trong `client/.env` nếu cần gọi một địa chỉ backend khác. Không đặt service role key hoặc secret trong biến frontend `VITE_*` vì chúng có thể xuất hiện trong bản build.
+   ```powershell
+   cd client
+   npm.cmd install
+   npm.cmd run dev
+   ```
 
-Các tệp `.env` đã được bỏ qua trong Git; không commit khóa cấu hình.
+Dừng và chạy lại backend sau khi đổi `.env`; chạy lại Vite nếu đổi cấu hình FE. `.env` được Git bỏ qua và không được commit.
+
+Thiết lập quyền, tài khoản Member cùng gia phả và các bước kiểm tra nằm trong [nghiệm thu S2-02](s2-02-acceptance.md). Không chạy lại seed gia phả để tạo tài khoản đăng nhập.
 
 ## Cập nhật dữ liệu cho S2-03
 

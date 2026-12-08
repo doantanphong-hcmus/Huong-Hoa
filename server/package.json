@@ -22,7 +22,10 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:memorial": "vitest run src/family/memorial.spec.ts",
     "test:migrations": "node test/migration-check.mjs",
-    "test:migrations:upgrade": "node test/migration-check.mjs --upgrade"
+    "test:migrations:upgrade": "node test/migration-check.mjs --upgrade",
+    "test:db": "node test/permissions-db.mjs",
+    "test:db:memorials": "node test/permissions-db.mjs ../supabase/migrations/202612070001_s2_03_memorial_calendar.sql",
+    "test:db:upgrade": "node test/permissions-db.mjs test/fixtures/s2-03-memorial-calendar.sql --upgrade"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

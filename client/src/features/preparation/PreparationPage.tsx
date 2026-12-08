@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import AppHeader from '../../components/AppHeader'
+import type { AuthUser } from '../../lib/api'
 import { splitByStatus } from '../../data/preparation'
 import type { Household, MemorialEvent, MemorialTask, Navigate, UpdateOccasion } from '../../types/app'
 
@@ -55,13 +56,14 @@ function PreparationModal({ modal, draft, setDraft, onClose, onSave }: Preparati
 
 interface PreparationPageProps {
   initialId: string
+  user: AuthUser
   occasions: MemorialEvent[]
   onUpdateOccasion: UpdateOccasion
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function PreparationPage({ initialId, occasions, onUpdateOccasion, onNavigate, onLogout }: PreparationPageProps) {
+export default function PreparationPage({ user, initialId, occasions, onUpdateOccasion, onNavigate, onLogout }: PreparationPageProps) {
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
   const [tab, setTab] = useState<'tasks' | 'guests'>('tasks')
   const [occasionDate, setOccasionDate] = useState(() => {
@@ -120,7 +122,7 @@ export default function PreparationPage({ initialId, occasions, onUpdateOccasion
     <div className="prep-page">
       <div className="prep-stage" style={{ width: 1672 * scale, height: 1044 * scale }}>
         <div className="prep-canvas" style={{ transform: `scale(${scale})` }}>
-          <AppHeader active="preparation" onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader user={user} active="preparation" onNavigate={onNavigate} onLogout={onLogout} />
           <main className="prep-content">
             <button className="prep-back" type="button" onClick={() => onNavigate('calendar')}>← <span>Lịch giỗ</span></button>
             {!occasion && <p>Chưa có dịp giỗ. Hãy cập nhật ngày giỗ trong hồ sơ gia phả.</p>}

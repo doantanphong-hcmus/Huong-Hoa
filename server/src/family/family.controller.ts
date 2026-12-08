@@ -10,9 +10,11 @@ import {
   Post,
   UploadedFile,
   UseInterceptors,
+  UseGuards,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { extractBearerToken } from '../auth/bearer-token.js';
+import { FamilyAccessGuard } from '../auth/family-access.guard.js';
 import type {
   SaveFamilyMemberDto,
   SetVisibilityDto,
@@ -20,6 +22,7 @@ import type {
 import { FamilyService, type UploadedPortraitFile } from './family.service.js';
 
 @Controller('api/family')
+@UseGuards(FamilyAccessGuard)
 export class FamilyController {
   constructor(private readonly familyService: FamilyService) {}
 
@@ -69,7 +72,7 @@ export class FamilyController {
   }
 
   @Post('portraits')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
   uploadPortrait(
     @Headers('authorization') authorization: string | undefined,
     @UploadedFile() file?: UploadedPortraitFile,

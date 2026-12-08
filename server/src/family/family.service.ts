@@ -2,6 +2,8 @@ import {
   BadRequestException,
   Injectable,
   ServiceUnavailableException,
+  Logger,
+  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { buildMemorials } from './memorial.js';
@@ -64,7 +66,33 @@ const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
 
 @Injectable()
 export class FamilyService {
+  private readonly logger = new Logger(FamilyService.name);
   constructor(private readonly supabaseService: SupabaseService) {}
+
+  private fail(error: { code?: string; message: string }): never {
+    if (error.code === '42501') throw new ForbiddenException(error.message);
+    throw new BadRequestException(error.message);
+  }
+  private portraitPath(url: string, base?: string): string | null {
+    if (!base) return null;
+    try {
+      const value = new URL(url),
+        root = new URL(base);
+      if (value.origin !== root.origin) return null;
+      const match = value.pathname.match(
+        /^\/storage\/v1\/object\/(?:public|sign)\/portraits\/(.+)$/,
+      );
+      return match ? decodeURIComponent(match[1]) : null;
+    } catch {
+      return null;
+    }
+  }
+  private canonicalPortrait(url: string, base?: string): string {
+    const path = this.portraitPath(url, base);
+    return path && base
+      ? base + path.split('/').map(encodeURIComponent).join('/')
+      : url;
+  }
 
   private validateMemberDates(member: SaveFamilyMemberDto): void {
     const currentYear = new Date().getFullYear();
@@ -122,14 +150,42 @@ export class FamilyService {
       client.from('favorite_foods').select('member_id,name').order('name'),
     ]);
 
-    if (members.error) throw new BadRequestException(members.error.message);
-    if (profiles.error) throw new BadRequestException(profiles.error.message);
-    if (foods.error) throw new BadRequestException(foods.error.message);
+    if (members.error) this.fail(members.error);
+    if (profiles.error) this.fail(profiles.error);
+    if (foods.error) this.fail(foods.error);
 
     const memberRows = (members.data ?? []) as MemberRow[];
     const profileRows = (profiles.data ?? []) as DeceasedProfileRow[];
     const foodRows = (foods.data ?? []) as FavoriteFoodRow[];
 
+    const bucket = client.storage?.from('portraits');
+    const base = bucket?.getPublicUrl('').data.publicUrl;
+    const paths = profileRows
+      .map((p) => p.portrait_url && this.portraitPath(p.portrait_url, base))
+      .filter((p): p is string => Boolean(p));
+    const urls = new Map<string, string>();
+    if (paths.length) {
+      try {
+        const signed = await bucket!.createSignedUrls(paths, 300);
+        if (signed.error)
+          this.logger.warn(
+            'Không ký được URL ảnh thờ; trả hồ sơ với ảnh mặc định.',
+          );
+        else
+          for (const item of signed.data ?? []) {
+            if (item.path && item.signedUrl && !item.error)
+              urls.set(item.path, item.signedUrl);
+            else
+              this.logger.warn(
+                'Một ảnh thờ không có bản xem được; dùng ảnh mặc định.',
+              );
+          }
+      } catch {
+        this.logger.warn(
+          'Dịch vụ ảnh thờ không phản hồi; vẫn trả danh sách gia phả.',
+        );
+      }
+    }
     return memberRows.map((member) => {
       const profile = profileRows.find((item) => item.member_id === member.id);
       return {
@@ -142,7 +198,11 @@ export class FamilyService {
         lunar_month: profile?.lunar_month ?? null,
         default_worship_time: profile?.default_worship_time ?? null,
         honorific: profile?.honorific ?? null,
-        portrait_url: profile?.portrait_url ?? null,
+        portrait_url: profile?.portrait_url
+          ? this.portraitPath(profile.portrait_url, base)
+            ? (urls.get(this.portraitPath(profile.portrait_url, base)!) ?? null)
+            : profile.portrait_url
+          : null,
         biography: profile?.biography ?? '',
         grave_location: profile?.grave_location ?? '',
         grave_map_url: profile?.grave_map_url ?? null,
@@ -265,7 +325,12 @@ export class FamilyService {
       p_worship_time: member.default_worship_time,
       p_favorite_foods: member.favorite_foods,
       p_honorific: member.honorific ?? null,
-      p_portrait_url: member.portrait_url ?? null,
+      p_portrait_url: member.portrait_url
+        ? this.canonicalPortrait(
+            member.portrait_url,
+            client.storage?.from('portraits').getPublicUrl('').data.publicUrl,
+          )
+        : null,
       p_biography: member.biography ?? '',
       p_grave_location: member.grave_location ?? '',
       p_grave_map_url: member.grave_map_url ?? null,
@@ -277,7 +342,7 @@ export class FamilyService {
           'Cơ sở dữ liệu chưa cập nhật S2-03. Cần chạy migration 202612070001_s2_03_memorial_calendar.sql trước khi lưu cấu hình lịch giỗ. Hồ sơ hiện có vẫn được giữ nguyên.',
         );
       }
-      throw new BadRequestException(error.message);
+      this.fail(error);
     }
 
     return { id: data as string };
@@ -298,7 +363,7 @@ export class FamilyService {
     });
 
     if (error) {
-      throw new BadRequestException(error.message);
+      this.fail(error);
     }
 
     return { ok: true };
@@ -340,10 +405,14 @@ export class FamilyService {
       throw new BadRequestException(uploadError.message);
     }
 
-    const { data: publicData } = client.storage
+    const { data: preview, error: previewError } = await client.storage
       .from('portraits')
-      .getPublicUrl(path);
-
-    return { url: publicData.publicUrl };
+      .createSignedUrl(path, 300);
+    if (previewError || !preview)
+      throw new BadRequestException(
+        'Ảnh đã tải lên nhưng chưa tạo được bản xem trước.',
+      );
+    // saveMember removes the temporary signature before persisting this URL.
+    return { url: preview.signedUrl };
   }
 }

@@ -12,7 +12,8 @@
     "verify:calendar": "node scripts/verify-calendar.mjs",
     "verify:family": "node scripts/verify-family.mjs",
     "verify:preparation": "node scripts/verify-preparation.mjs",
-    "verify": "npm run verify:calendar && npm run verify:family && npm run verify:preparation",
+    "verify:api": "node scripts/verify-api.mjs",
+    "verify": "npm run verify:calendar && npm run verify:family && npm run verify:preparation && npm run verify:api",
     "check": "npm run typecheck && npm run lint && npm run verify && npm run build"
   },
   "dependencies": {

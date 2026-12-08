@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import AppHeader from '../../components/AppHeader'
+import type { AuthUser } from '../../lib/api'
 import { getCalendarDays } from '../../data/calendar'
 import calendarScrollImage from '../../assets/images/calendar/calendar-scroll.webp'
 import arrowRightIcon from '../../assets/images/home/icons/arrow-right.svg'
@@ -12,13 +13,14 @@ const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 interface CalendarPageProps {
   status?: ReactNode
   onPlan: (id: string) => void
+  user: AuthUser
   occasions: MemorialEvent[]
   onYearChange: (year: number) => void
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function CalendarPage({ status, onPlan, occasions, onYearChange, onNavigate, onLogout }: CalendarPageProps) {
+export default function CalendarPage({ user, status, onPlan, occasions, onYearChange, onNavigate, onLogout }: CalendarPageProps) {
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
   const [visibleMonth, setVisibleMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [selectedDate, setSelectedDate] = useState('')
@@ -71,7 +73,7 @@ export default function CalendarPage({ status, onPlan, occasions, onYearChange, 
     <div className="calendar-page">
       <div className="calendar-stage" style={{ width: 1672 * scale, height: (status ? 1400 : 1200) * scale }}>
         <div className="calendar-canvas" style={{ height: status ? 1400 : 1200, transform: `scale(${scale})` }}>
-          <AppHeader active="calendar" onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader user={user} active="calendar" onNavigate={onNavigate} onLogout={onLogout} />
           <main className="calendar-content">
             <div className="calendar-heading">
               <div><p>GÌN GIỮ NGÀY ĐOÀN VIÊN</p><h1>Lịch giỗ gia đình</h1></div>
