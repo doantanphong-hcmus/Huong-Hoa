@@ -64,7 +64,10 @@ interface PreparationPageProps {
 export default function PreparationPage({ initialId, occasions, onUpdateOccasion, onNavigate, onLogout }: PreparationPageProps) {
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
   const [tab, setTab] = useState<'tasks' | 'guests'>('tasks')
-  const [occasionDate, setOccasionDate] = useState(() => initialId || (occasions.find((item) => new Date(`${item.date}T00:00:00`) >= new Date())?.id ?? occasions[0]?.id ?? ''))
+  const [occasionDate, setOccasionDate] = useState(() => {
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    return initialId || (occasions.find((item) => new Date(`${item.date}T00:00:00`) >= today)?.id ?? occasions[0]?.id ?? '')
+  })
   const [doneOpen, setDoneOpen] = useState(false)
   const [modal, setModal] = useState<PreparationModalState | null>(null)
   const [draft, setDraft] = useState<PreparationDraft>({})
