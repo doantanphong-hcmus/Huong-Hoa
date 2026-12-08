@@ -19,10 +19,15 @@ export interface AuthUser {
   full_name: string | null;
 }
 
-export interface ActivateDto {
+export interface InvitationDto {
   token_hash?: string;
   access_token?: string;
   refresh_token?: string;
+}
+
+export interface ActivateDto {
+  access_token: string;
+  refresh_token: string;
   password: string;
 }
 
@@ -32,4 +37,3 @@ export interface AuthSessionResponse {
   expires_at: number | null;
   user: AuthUser;
 }
-
