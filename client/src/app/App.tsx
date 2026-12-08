@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import AuthPage from '../features/auth/AuthPage'
 import CalendarPage from '../features/calendar/CalendarPage'
 import FamilyPage from '../features/family/FamilyPage'
@@ -7,11 +7,13 @@ import LandingPage from '../features/landing/LandingPage'
 import PreparationPage from '../features/preparation/PreparationPage'
 import type { MemorialEvent } from '../types/app'
 import { apiRequest } from '../lib/api'
-import { loadFamily, saveFamilyMember, setMemberHidden } from '../data/familyStore'
+import { saveFamilyMember, setMemberHidden } from '../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../data/familyStore'
 import { authApi } from '../lib/api'
 import type { AuthSession } from '../lib/api'
 import type { AppView, UpdateOccasion } from '../types/app'
+
+interface CalendarResult { year: number; events: MemorialEvent[]; warnings: string[] }
 
 export default function App() {
   const [view, setView] = useState<AppView>('landing')
@@ -29,6 +31,8 @@ export default function App() {
   const [calendarWarnings, setCalendarWarnings] = useState<string[]>([])
   const [calendarLoading, setCalendarLoading] = useState(false)
   const [calendarFailed, setCalendarFailed] = useState(false)
+  const [familyRevision, setFamilyRevision] = useState(0)
+  const calendarCache = useRef<{ userId: string; revision: number; years: Map<number, CalendarResult> } | null>(null)
   const userId = session?.user.id
   const updateOccasion: UpdateOccasion = (id, updater) => setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
 
@@ -48,31 +52,34 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!userId) { setFamily([]); return }
+    const accountChanged = calendarCache.current?.userId !== userId
+    if (accountChanged || !userId) {
+      setFamily([]); setFamilyError(''); setOccasions([]); setPreparationId('')
+      setCalendarWarnings([]); setCalendarError(''); setCalendarFailed(false); setCalendarLoading(false)
+    }
+    if (!userId) { calendarCache.current = null; return }
+    const invalidated = accountChanged || calendarCache.current?.revision !== familyRevision
+    const cache = !invalidated && calendarCache.current ? calendarCache.current : { userId, revision: familyRevision, years: new Map<number, CalendarResult>() }
+    calendarCache.current = cache
     let active = true
-    void loadFamily().then((members) => {
-      if (active) { setFamily(members); setFamilyError('') }
-    }).catch((error: unknown) => {
-      if (active) setFamilyError(error instanceof Error ? error.message : 'Không tải được dữ liệu gia phả.')
-    })
-    return () => { active = false }
-  }, [userId])
-
-  useEffect(() => {
-    if (!userId) { setOccasions([]); return }
-    let active = true
-    setCalendarLoading(true)
     setCalendarFailed(false)
     setCalendarError('')
     const years = Array.from(new Set([calendarYear, new Date().getFullYear(), new Date().getFullYear() + 1]))
-    void Promise.all(years.map((year) => apiRequest<{ events: MemorialEvent[], warnings: string[] }>(`/api/family/memorials?year=${year}`))).then((results) => {
-      if (!active) return
-      const events = Array.from(new Map(results.flatMap((r) => r.events).map((e) => [e.id, e])).values()).sort((a, b) => a.date.localeCompare(b.date))
+    const missing = years.filter(year => !cache.years.has(year))
+    setCalendarLoading(missing.length > 0)
+    const request = missing.length ? apiRequest<{ members: FamilyMemberRecord[]; calendars: CalendarResult[] }>(`/api/family/memorials?years=${missing.join(',')}`) : Promise.resolve(null)
+    void request.then((result) => {
+      if (!active || calendarCache.current !== cache) return
+      if (result) {
+        setFamily(result.members); setFamilyError('')
+        for (const calendar of result.calendars) cache.years.set(calendar.year, calendar)
+      }
+      const events = Array.from(new Map([...cache.years.values()].flatMap((r) => r.events).map((e) => [e.id, e])).values()).sort((a, b) => a.date.localeCompare(b.date))
       setOccasions((old) => events.map((e) => { const previous = old.find((p) => p.id === e.id); return previous ? { ...e, tasks: previous.tasks, households: previous.households } : e }))
-      setCalendarWarnings(Array.from(new Set(results.flatMap((r) => r.warnings))))
-    }).catch((error: unknown) => { if (active) { setCalendarFailed(true); setCalendarError(error instanceof Error ? error.message : 'Không tải được lịch giỗ.') } }).finally(() => { if (active) setCalendarLoading(false) })
+      setCalendarWarnings(Array.from(new Set(years.flatMap(year => cache.years.get(year)?.warnings ?? []))))
+    }).catch((error: unknown) => { if (active && calendarCache.current === cache) { setCalendarFailed(true); setCalendarError(error instanceof Error ? error.message : 'Không tải được lịch giỗ.'); if (invalidated) setFamilyError('Chưa tải được gia phả và lịch giỗ mới nhất. Vui lòng tải lại trang.') } }).finally(() => { if (active && calendarCache.current === cache) setCalendarLoading(false) })
     return () => { active = false }
-  }, [userId, family, calendarYear])
+  }, [userId, familyRevision, calendarYear])
 
   const submitAuth = async (email: string, password: string, name: string) => {
     setAuthError('')
@@ -100,6 +107,9 @@ export default function App() {
     } finally {
       setOccasions([])
       setFamily([])
+      setFamilyError(''); setPreparationId(''); calendarCache.current = null
+      setCalendarWarnings([]); setCalendarError(''); setCalendarFailed(false); setCalendarLoading(false)
+      setCalendarYear(new Date().getFullYear())
       setSession(null)
       setView('landing')
     }
@@ -107,15 +117,13 @@ export default function App() {
 
   const saveMember = async (member: FamilyMemberDraft) => {
     const id = await saveFamilyMember(member)
-    try { setFamily(await loadFamily()); setFamilyError('') }
-    catch (error) { setFamilyError(error instanceof Error ? error.message : 'Đã lưu hồ sơ nhưng chưa tải lại được dữ liệu.') }
+    setFamilyRevision(revision => revision + 1)
     return id
   }
 
   const toggleMemberHidden = async (memberId: string, hidden: boolean) => {
     await setMemberHidden(memberId, hidden)
-    try { setFamily(await loadFamily()); setFamilyError('') }
-    catch (error) { setFamilyError(error instanceof Error ? error.message : 'Đã cập nhật trạng thái ẩn nhưng chưa tải lại được dữ liệu.') }
+    setFamilyRevision(revision => revision + 1)
   }
 
   if (checkingSession) return <main style={{ padding: 32 }}>Đang kiểm tra phiên đăng nhập…</main>
@@ -123,16 +131,16 @@ export default function App() {
   if (view === 'login' || view === 'register') {
     return <AuthPage mode={view} onHome={() => setView('landing')} onSwitch={() => { setAuthError(''); setAuthNotice(''); setView(view === 'login' ? 'register' : 'login') }} onSubmit={submitAuth} error={authError} notice={authNotice} />
   }
-  const calendarStatus = (calendarLoading || calendarError || calendarWarnings.length > 0) && <aside style={{ position: 'fixed', bottom: 16, left: 16, right: 16, zIndex: 1000, maxHeight: 180, overflow: 'auto', padding: '12px 24px', background: '#fff9ed', color: '#563b24', border: '1px solid #c8b994', borderRadius: 8 }}>
+  const calendarStatus = (calendarLoading || calendarError || calendarWarnings.length > 0) && <aside aria-label="Thông báo lịch giỗ">
     {calendarLoading ? <span role="status">Đang tải lịch giỗ…</span> : calendarError ? <span role="alert">{calendarError}</span> : <details>
       <summary>{calendarWarnings.length} hồ sơ cần bổ sung thông tin lịch giỗ — xem chi tiết</summary>
       <ul>{calendarWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
       <button type="button" onClick={() => setView('family')}>Mở gia phả để bổ sung</button>
     </details>}
   </aside>
-  if (view === 'home') return <>{calendarStatus}<HomePage calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} /></>
-  if (view === 'calendar') return <>{calendarStatus}<CalendarPage onPlan={openPlan} onYearChange={setCalendarYear} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} /></>
-  if (view === 'preparation') return <>{calendarStatus}<PreparationPage initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} /></>
+  if (view === 'home') return <HomePage calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'calendar') return <CalendarPage status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'preparation') return <PreparationPage initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'family') return <FamilyPage members={family} error={familyError} isAdmin onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
   return <LandingPage onLogin={() => setView('login')} />
 }

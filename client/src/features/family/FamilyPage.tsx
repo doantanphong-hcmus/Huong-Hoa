@@ -172,7 +172,9 @@ export default function FamilyPage({
 
   const setField = <K extends keyof FamilyMemberDraft>(key: K, value: FamilyMemberDraft[K]) => {
     setFormError('')
-    setDraft((current) => (current ? { ...current, [key]: value } : null))
+    setDraft((current) => current ? key === 'death_year' && value === null
+      ? { ...current, death_year: null, lunar_day: null, lunar_month: null, death_lunar_year: null, death_lunar_leap: false }
+      : { ...current, [key]: value } : null)
   }
 
   const handlePortraitUpload = async (file?: File) => {

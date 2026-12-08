@@ -1,4 +1,7 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseService } from '../supabase/supabase.service.js';
 import { FamilyService } from './family.service.js';
@@ -38,6 +41,14 @@ describe('FamilyService', () => {
       { lunar_month: 8 },
       { death_year: 2024 },
       { eve_worship_time: '25:00' },
+      { default_worship_time: '24:00' },
+      { default_worship_time: '09:60' },
+      {
+        death_year: null,
+        lunar_day: null,
+        lunar_month: null,
+        death_lunar_leap: false,
+      },
       { lunar_day: null },
       { death_lunar_year: null },
     ])
@@ -73,105 +84,120 @@ describe('FamilyService', () => {
     expect(load).toHaveBeenCalledWith('token');
   });
 
-  it.each([false, true])('reads profiles without requiring S2-03 columns (upgraded=%s)', async (upgraded) => {
-    const rpc = vi.fn().mockResolvedValue({ error: null });
-    const from = vi.fn((table: string) => {
-      if (table === 'family_members') {
+  it.each([false, true])(
+    'reads profiles without requiring S2-03 columns (upgraded=%s)',
+    async (upgraded) => {
+      const rpc = vi.fn().mockResolvedValue({ error: null });
+      const from = vi.fn((table: string) => {
+        if (table === 'family_members') {
+          return {
+            select: () => ({
+              order: () => ({
+                order: async () => ({
+                  data: [
+                    {
+                      id: 'm1',
+                      name: 'Đoàn Văn An',
+                      role: 'Thủy tổ',
+                      generation: 1,
+                      birth_year: 1918,
+                      death_year: 1996,
+                      southern_rank: null,
+                      father_id: null,
+                      mother_id: null,
+                      spouse_id: null,
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'deceased_profiles') {
+          return {
+            select: async (columns: string) => ({
+              data: [
+                {
+                  member_id: 'm1',
+                  lunar_day: 12,
+                  lunar_month: 5,
+                  default_worship_time: '10:00:00',
+                  honorific: 'Ông Cố',
+                  portrait_url: 'https://example.com/an.jpg',
+                  biography: 'Người lập nghiệp tại đất phương Nam.',
+                  grave_location: 'Nghĩa trang Bình Hưng Hòa',
+                  grave_map_url: 'https://maps.google.com/?q=10.79,106.60',
+                  is_hidden: false,
+                  ...(upgraded
+                    ? {
+                        death_lunar_year: 1996,
+                        death_lunar_leap: false,
+                        leap_policy: 'both',
+                        eve_worship_time: '16:15',
+                      }
+                    : {}),
+                },
+              ],
+              error:
+                !upgraded && columns.includes('death_lunar_year')
+                  ? {
+                      code: '42703',
+                      message:
+                        'column deceased_profiles.death_lunar_year does not exist',
+                    }
+                  : null,
+            }),
+          };
+        }
         return {
           select: () => ({
-            order: () => ({
-              order: async () => ({
-                data: [
-                  {
-                    id: 'm1',
-                    name: 'Đoàn Văn An',
-                    role: 'Thủy tổ',
-                    generation: 1,
-                    birth_year: 1918,
-                    death_year: 1996,
-                    southern_rank: null,
-                    father_id: null,
-                    mother_id: null,
-                    spouse_id: null,
-                  },
-                ],
-                error: null,
-              }),
+            order: async () => ({
+              data: [{ member_id: 'm1', name: 'Bánh tét' }],
+              error: null,
             }),
           }),
         };
-      }
-      if (table === 'deceased_profiles') {
-        return {
-          select: async (columns: string) => ({
-            data: [
-              {
-                member_id: 'm1',
-                lunar_day: 12,
-                lunar_month: 5,
-                default_worship_time: '10:00:00',
-                honorific: 'Ông Cố',
-                portrait_url: 'https://example.com/an.jpg',
-                biography: 'Người lập nghiệp tại đất phương Nam.',
-                grave_location: 'Nghĩa trang Bình Hưng Hòa',
-                grave_map_url: 'https://maps.google.com/?q=10.79,106.60',
-                is_hidden: false,
-                ...(upgraded ? { death_lunar_year: 1996, death_lunar_leap: false, leap_policy: 'both', eve_worship_time: '16:15' } : {}),
-              },
-            ],
-            error: !upgraded && columns.includes('death_lunar_year')
-              ? { code: '42703', message: 'column deceased_profiles.death_lunar_year does not exist' }
-              : null,
-          }),
-        };
-      }
-      return {
-        select: () => ({
-          order: async () => ({
-            data: [{ member_id: 'm1', name: 'Bánh tét' }],
-            error: null,
-          }),
-        }),
-      };
-    });
+      });
 
-    const supabaseService = {
-      createUserClient: () => ({ rpc, from }),
-    } as unknown as SupabaseService;
+      const supabaseService = {
+        createUserClient: () => ({ rpc, from }),
+      } as unknown as SupabaseService;
 
-    const service = new FamilyService(supabaseService);
-    const result = await service.loadFamily('token-123');
+      const service = new FamilyService(supabaseService);
+      const result = await service.loadFamily('token-123');
 
-    expect(rpc).toHaveBeenCalledWith('seed_mvp_family');
-    expect(result).toEqual([
-      {
-        id: 'm1',
-        name: 'Đoàn Văn An',
-        role: 'Thủy tổ',
-        generation: 1,
-        birth_year: 1918,
-        death_year: 1996,
-        southern_rank: null,
-        father_id: null,
-        mother_id: null,
-        spouse_id: null,
-        lunar_day: 12,
-        lunar_month: 5,
-        death_lunar_year: upgraded ? 1996 : null,
-        death_lunar_leap: false,
-        leap_policy: upgraded ? 'both' : 'regular',
-        eve_worship_time: upgraded ? '16:15' : '17:00',
-        default_worship_time: '10:00:00',
-        honorific: 'Ông Cố',
-        portrait_url: 'https://example.com/an.jpg',
-        biography: 'Người lập nghiệp tại đất phương Nam.',
-        grave_location: 'Nghĩa trang Bình Hưng Hòa',
-        grave_map_url: 'https://maps.google.com/?q=10.79,106.60',
-        is_hidden: false,
-        favorite_foods: ['Bánh tét'],
-      },
-    ]);
-  });
+      expect(rpc).not.toHaveBeenCalled();
+      expect(result).toEqual([
+        {
+          id: 'm1',
+          name: 'Đoàn Văn An',
+          role: 'Thủy tổ',
+          generation: 1,
+          birth_year: 1918,
+          death_year: 1996,
+          southern_rank: null,
+          father_id: null,
+          mother_id: null,
+          spouse_id: null,
+          lunar_day: 12,
+          lunar_month: 5,
+          death_lunar_year: upgraded ? 1996 : null,
+          death_lunar_leap: false,
+          leap_policy: upgraded ? 'both' : 'regular',
+          eve_worship_time: upgraded ? '16:15' : '17:00',
+          default_worship_time: '10:00:00',
+          honorific: 'Ông Cố',
+          portrait_url: 'https://example.com/an.jpg',
+          biography: 'Người lập nghiệp tại đất phương Nam.',
+          grave_location: 'Nghĩa trang Bình Hưng Hòa',
+          grave_map_url: 'https://maps.google.com/?q=10.79,106.60',
+          is_hidden: false,
+          favorite_foods: ['Bánh tét'],
+        },
+      ]);
+    },
+  );
 
   it('rejects save when death_year is earlier than birth_year', async () => {
     const rpc = vi.fn();
@@ -209,39 +235,45 @@ describe('FamilyService', () => {
   it.each([
     { code: 'P0001', expected: BadRequestException },
     { code: 'PGRST202', expected: ServiceUnavailableException },
-  ])('reports save RPC errors without losing existing data ($code)', async ({ code, expected }) => {
-    const rpc = vi
-      .fn()
-      .mockResolvedValue({ data: null, error: { code, message: 'RPC error' } });
-    const supabaseService = {
-      createUserClient: () => ({ rpc }),
-    } as unknown as SupabaseService;
+  ])(
+    'reports save RPC errors without losing existing data ($code)',
+    async ({ code, expected }) => {
+      const rpc = vi
+        .fn()
+        .mockResolvedValue({
+          data: null,
+          error: { code, message: 'RPC error' },
+        });
+      const supabaseService = {
+        createUserClient: () => ({ rpc }),
+      } as unknown as SupabaseService;
 
-    const service = new FamilyService(supabaseService);
+      const service = new FamilyService(supabaseService);
 
-    await expect(
-      service.saveMember('token-123', {
-        name: '',
-        role: 'Thành viên',
-        generation: 1,
-        birth_year: null,
-        death_year: null,
-        southern_rank: null,
-        father_id: null,
-        mother_id: null,
-        spouse_id: null,
-        lunar_day: null,
-        lunar_month: null,
-        default_worship_time: '10:00',
-        favorite_foods: [],
-        honorific: null,
-        portrait_url: null,
-        biography: '',
-        grave_location: '',
-        grave_map_url: null,
-      }),
-    ).rejects.toBeInstanceOf(expected);
-  });
+      await expect(
+        service.saveMember('token-123', {
+          name: '',
+          role: 'Thành viên',
+          generation: 1,
+          birth_year: null,
+          death_year: null,
+          southern_rank: null,
+          father_id: null,
+          mother_id: null,
+          spouse_id: null,
+          lunar_day: null,
+          lunar_month: null,
+          default_worship_time: '10:00',
+          favorite_foods: [],
+          honorific: null,
+          portrait_url: null,
+          biography: '',
+          grave_location: '',
+          grave_map_url: null,
+        }),
+      ).rejects.toBeInstanceOf(expected);
+    },
+  );
 
   it('toggles deceased profile visibility via set_deceased_hidden RPC', async () => {
     const rpc = vi.fn().mockResolvedValue({ error: null });

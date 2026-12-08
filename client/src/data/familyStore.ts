@@ -43,7 +43,7 @@ export function validateMemberDates(member: FamilyMemberDraft): string | null {
   if (member.birth_year !== null && member.death_year !== null && member.death_year < member.birth_year) {
     return 'Năm mất phải lớn hơn hoặc bằng năm sinh.'
   }
-  if (member.death_year === null && (member.lunar_day !== null || member.lunar_month !== null)) {
+  if (member.death_year === null && (member.lunar_day !== null || member.lunar_month !== null || member.death_lunar_year != null || member.death_lunar_leap)) {
     return 'Chỉ nhập ngày giỗ âm lịch khi đã có năm mất.'
   }
   return null

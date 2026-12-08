@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -32,7 +33,16 @@ export class FamilyController {
   loadMemorials(
     @Headers('authorization') authorization: string | undefined,
     @Query('year') year: string,
+    @Query('years') years?: string,
   ) {
+    if (years !== undefined) {
+      if (typeof years !== 'string' || year !== undefined)
+        throw new BadRequestException('Chỉ truyền year hoặc danh sách years.');
+      return this.familyService.loadMemorialCalendars(
+        extractBearerToken(authorization),
+        years.split(',').map(Number),
+      );
+    }
     return this.familyService.loadMemorials(
       extractBearerToken(authorization),
       Number(year),

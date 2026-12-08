@@ -55,4 +55,35 @@ describe('Memorial API (HTTP, family data mocked)', () => {
     expect(response.body.events[1].kind).toBe('Cát kỵ');
     expect(load).toHaveBeenCalledWith('test-token');
   });
+
+  it('loads the family once for multiple years and returns the bootstrap members', async () => {
+    load.mockClear();
+    const response = await request(app.getHttpServer())
+      .get('/api/family/memorials?years=2025,2026,2025')
+      .set('Authorization', 'Bearer test-token')
+      .expect(200);
+    expect(
+      response.body.calendars.map(
+        (calendar: { year: number }) => calendar.year,
+      ),
+    ).toEqual([2025, 2026]);
+    expect(response.body.members).toHaveLength(1);
+    expect(response.body.calendars[0].events).toHaveLength(2);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'years=2025,2026,2027,2028',
+    'years=2025,nope',
+    'years=',
+    'years=2025&year=2026',
+    'years=2025.5',
+  ])('rejects an invalid batch before reading data: %s', async (query) => {
+    load.mockClear();
+    await request(app.getHttpServer())
+      .get('/api/family/memorials?' + query)
+      .set('Authorization', 'Bearer test-token')
+      .expect(400);
+    expect(load).not.toHaveBeenCalled();
+  });
 });

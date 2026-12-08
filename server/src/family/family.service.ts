@@ -93,7 +93,10 @@ export class FamilyService {
     }
     if (
       member.death_year === null &&
-      (member.lunar_day !== null || member.lunar_month !== null)
+      (member.lunar_day !== null ||
+        member.lunar_month !== null ||
+        member.death_lunar_year != null ||
+        member.death_lunar_leap)
     ) {
       throw new BadRequestException(
         'Chỉ nhập ngày giỗ âm lịch khi đã có năm mất.',
@@ -103,11 +106,6 @@ export class FamilyService {
 
   async loadFamily(accessToken: string): Promise<FamilyMemberRecord[]> {
     const client = this.supabaseService.createUserClient(accessToken);
-
-    const seeded = await client.rpc('seed_mvp_family');
-    if (seeded.error) {
-      throw new BadRequestException(seeded.error.message);
-    }
 
     const [members, profiles, foods] = await Promise.all([
       client
@@ -157,9 +155,30 @@ export class FamilyService {
   }
 
   async loadMemorials(accessToken: string, year: number) {
-    if (!Number.isInteger(year) || year < 1801 || year > 2198)
-      throw new BadRequestException('Năm xem phải từ 1801 đến 2198.');
-    return buildMemorials(await this.loadFamily(accessToken), year);
+    const { calendars } = await this.loadMemorialCalendars(accessToken, [year]);
+    const { events, warnings } = calendars[0];
+    return { events, warnings };
+  }
+
+  async loadMemorialCalendars(accessToken: string, years: number[]) {
+    if (
+      !years.length ||
+      years.length > 3 ||
+      years.some(
+        (year) => !Number.isInteger(year) || year < 1801 || year > 2198,
+      )
+    )
+      throw new BadRequestException(
+        'Chọn từ 1 đến 3 năm nguyên trong khoảng 1801–2198.',
+      );
+    const members = await this.loadFamily(accessToken);
+    return {
+      members,
+      calendars: [...new Set(years)].map((year) => ({
+        year,
+        ...buildMemorials(members, year),
+      })),
+    };
   }
 
   async saveMember(
@@ -189,6 +208,9 @@ export class FamilyService {
         typeof member.death_lunar_leap !== 'boolean') ||
       !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(
         member.eve_worship_time ?? '17:00',
+      ) ||
+      !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(
+        member.default_worship_time ?? '10:00',
       )
     ) {
       throw new BadRequestException('Cấu hình lịch giỗ không hợp lệ.');
