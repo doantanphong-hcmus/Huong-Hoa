@@ -52,7 +52,7 @@ interface AuthPageProps {
   notice: string
 }
 
-export default function AuthPage({ mode, onHome, onSwitch, onSubmit, error, notice }: AuthPageProps) {
+export default function AuthPage({ mode, onHome, onSubmit, error, notice }: AuthPageProps) {
   const isLogin = mode === 'login'
   const [scale, setScale] = useState(() => Math.min(window.innerWidth / 1672, window.innerHeight / 941))
   const [name, setName] = useState('')
@@ -101,10 +101,7 @@ export default function AuthPage({ mode, onHome, onSwitch, onSubmit, error, noti
               </div>
               <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Đang xử lý…' : isLogin ? 'Đăng nhập' : 'Đăng ký'}</button>
             </form>
-            <p className="auth-switch">
-              {isLogin ? 'Chưa có tài khoản?' : 'Đã có tài khoản?'}{' '}
-              <button type="button" onClick={onSwitch}>{isLogin ? 'Đăng ký' : 'Đăng nhập'}</button>
-            </p>
+            <p className="auth-switch">Tài khoản do Admin gia đình cấp. Liên hệ Admin để được mời.</p>
           </section>
         </main>
         </div>

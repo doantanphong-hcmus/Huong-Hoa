@@ -12,9 +12,18 @@ export interface RefreshTokenDto {
 }
 
 export interface AuthUser {
+  role: 'Admin' | 'Member';
+  family_owner_id: string;
   id: string;
   email: string | null;
   full_name: string | null;
+}
+
+export interface ActivateDto {
+  token_hash?: string;
+  access_token?: string;
+  refresh_token?: string;
+  password: string;
 }
 
 export interface AuthSessionResponse {

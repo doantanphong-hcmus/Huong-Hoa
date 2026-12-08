@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
-import type { LoginDto, RefreshTokenDto, RegisterDto } from './auth.dto.js';
+import type { ActivateDto, LoginDto, RefreshTokenDto, RegisterDto } from './auth.dto.js';
 import { AuthService } from './auth.service.js';
 import { extractBearerToken } from './bearer-token.js';
 
@@ -11,6 +11,9 @@ export class AuthController {
   register(@Body() body: RegisterDto) {
     return this.authService.register(body);
   }
+
+  @Post('activate')
+  activate(@Body() body: ActivateDto) { return this.authService.activate(body); }
 
   @Post('login')
   login(@Body() body: LoginDto) {

@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react'
+import AccountsPage from '../features/accounts/AccountsPage'
+import ActivateAccountPage from '../features/accounts/ActivateAccountPage'
+import '../styles/accounts.css'
 import AuthPage from '../features/auth/AuthPage'
 import CalendarPage from '../features/calendar/CalendarPage'
 import FamilyPage from '../features/family/FamilyPage'
@@ -9,11 +12,12 @@ import type { MemorialEvent } from '../types/app'
 import { apiRequest } from '../lib/api'
 import { loadFamily, saveFamilyMember, setMemberHidden } from '../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../data/familyStore'
-import { authApi } from '../lib/api'
+import { authApi, readInvitation } from '../lib/api'
 import type { AuthSession } from '../lib/api'
 import type { AppView, UpdateOccasion } from '../types/app'
 
 export default function App() {
+  const [invitation, setInvitation] = useState(readInvitation)
   const [view, setView] = useState<AppView>('landing')
   const [session, setSession] = useState<AuthSession | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
@@ -33,6 +37,7 @@ export default function App() {
   const updateOccasion: UpdateOccasion = (id, updater) => setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
 
   useEffect(() => {
+    if (invitation) { window.history.replaceState(null, '', window.location.pathname); setCheckingSession(false); return }
     let active = true
     void authApi.restoreSession().then((restored) => {
       if (!active) return
@@ -42,10 +47,11 @@ export default function App() {
     }).catch((error: unknown) => {
       if (!active) return
       setAuthError(error instanceof Error ? error.message : 'Không kiểm tra được phiên đăng nhập.')
+      setView('login')
       setCheckingSession(false)
     })
     return () => { active = false }
-  }, [])
+  }, [invitation])
 
   useEffect(() => {
     if (!userId) { setFamily([]); return }
@@ -73,6 +79,27 @@ export default function App() {
     }).catch((error: unknown) => { if (active) { setCalendarFailed(true); setCalendarError(error instanceof Error ? error.message : 'Không tải được lịch giỗ.') } }).finally(() => { if (active) setCalendarLoading(false) })
     return () => { active = false }
   }, [userId, family, calendarYear])
+
+  const refreshPermissions = async () => {
+    const restored = await authApi.restoreSession()
+    setSession(restored)
+    if (restored?.user.role !== 'Admin') setView((current) => current === 'accounts' ? 'home' : current)
+  }
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    const refresh = () => { void authApi.restoreSession().then((restored) => {
+      if (!active) return
+      setSession(restored)
+      if (restored?.user.role !== 'Admin') setView((current) => current === 'accounts' ? 'home' : current)
+      if (restored) void loadFamily().then((data) => { if (active) setFamily(data) }).catch(() => {})
+    }).catch(() => {}) }
+    const ended = (event: Event) => { setSession(null); setFamily([]); setOccasions([]); setView('login'); setAuthError((event as CustomEvent<string>).detail) }
+    window.addEventListener('focus', refresh)
+    window.addEventListener('huong-hoa-session-ended', ended)
+    const timer = window.setInterval(refresh, 30000)
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('huong-hoa-session-ended', ended) }
+  }, [userId])
 
   const submitAuth = async (email: string, password: string, name: string) => {
     setAuthError('')
@@ -118,6 +145,7 @@ export default function App() {
     catch (error) { setFamilyError(error instanceof Error ? error.message : 'Đã cập nhật trạng thái ẩn nhưng chưa tải lại được dữ liệu.') }
   }
 
+  if (invitation) return <ActivateAccountPage invitation={invitation} onComplete={(result) => { setSession(result); setInvitation(null); setView('home') }} onCancel={() => { setInvitation(null); setView('login') }} />
   if (checkingSession) return <main style={{ padding: 32 }}>Đang kiểm tra phiên đăng nhập…</main>
   if (!session && view !== 'login' && view !== 'register') return <LandingPage onLogin={() => { setAuthError(''); setAuthNotice(''); setView('login') }} />
   if (view === 'login' || view === 'register') {
@@ -130,9 +158,10 @@ export default function App() {
       <button type="button" onClick={() => setView('family')}>Mở gia phả để bổ sung</button>
     </details>}
   </aside>
+  if (view === 'accounts') return session?.user.role === 'Admin' ? <AccountsPage onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} /> : <main>Bạn không có quyền quản trị tài khoản. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
   if (view === 'home') return <>{calendarStatus}<HomePage calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} /></>
   if (view === 'calendar') return <>{calendarStatus}<CalendarPage onPlan={openPlan} onYearChange={setCalendarYear} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} /></>
   if (view === 'preparation') return <>{calendarStatus}<PreparationPage initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} /></>
-  if (view === 'family') return <FamilyPage members={family} error={familyError} isAdmin onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'family') return <FamilyPage members={family} error={familyError} isAdmin={session?.user.role === 'Admin'} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
   return <LandingPage onLogin={() => setView('login')} />
 }

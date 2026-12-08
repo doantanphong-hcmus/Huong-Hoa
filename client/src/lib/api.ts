@@ -1,4 +1,15 @@
+export interface Invitation { token_hash?: string; access_token?: string; refresh_token?: string }
+export function readInvitation(): Invitation | null {
+  const query = new URLSearchParams(window.location.search)
+  const hash = new URLSearchParams(window.location.hash.slice(1))
+  if (query.get('token_hash') && query.get('type') === 'invite') return { token_hash: query.get('token_hash')! }
+  if (hash.get('type') === 'invite' && hash.get('access_token')) return { access_token: hash.get('access_token')!, refresh_token: hash.get('refresh_token') ?? '' }
+  return null
+}
+
 export interface AuthUser {
+  role: 'Admin' | 'Member'
+  family_owner_id: string
   id: string
   email: string | null
   full_name: string | null
@@ -46,6 +57,14 @@ async function parseErrorMessage(response: Response): Promise<string> {
   return `Yêu cầu thất bại (${response.status}).`
 }
 
+async function readApiJson<T>(response: Response): Promise<T> {
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('Không kết nối đúng máy chủ dữ liệu. Vui lòng tải lại trang và thử lại.')
+  }
+  try { return await response.json() as T }
+  catch { throw new Error('Máy chủ trả về dữ liệu không hợp lệ. Vui lòng thử lại.') }
+}
+
 async function refreshStoredSession(refreshToken: string): Promise<AuthSession | null> {
   const response = await fetch(`${API_BASE}/api/auth/refresh`, {
     method: 'POST',
@@ -53,14 +72,23 @@ async function refreshStoredSession(refreshToken: string): Promise<AuthSession |
     body: JSON.stringify({ refresh_token: refreshToken }),
   })
   if (!response.ok) {
-    writeStoredSession(null)
-    return null
+    const payload = await response.clone().json().catch(() => ({})) as { code?: string }
+    const message = await parseErrorMessage(response)
+    if (response.status === 401 || payload.code === 'ACCESS_REVOKED') expireSession(message)
+    throw new ApiError(message, response.status, payload.code)
   }
-  const data = (await response.json()) as { session: AuthSession }
+  const data = await readApiJson<{ session: AuthSession }>(response)
+  if (readStoredSession()?.refresh_token !== refreshToken) return readStoredSession()
   writeStoredSession(data.session)
   return data.session
 }
 
+export class ApiError extends Error { constructor(message: string, public status: number, public code?: string) { super(message) } }
+function expireSession(message: string) {
+  writeStoredSession(null)
+  window.dispatchEvent(new CustomEvent('huong-hoa-session-ended', { detail: message }))
+}
+let refreshInFlight: Promise<AuthSession | null> | null = null
 export async function apiRequest<T>(path: string, init: RequestInit = {}, authRequired = true): Promise<T> {
   const send = (token?: string) => {
     const headers = new Headers(init.headers)
@@ -86,18 +114,21 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, authRe
   }
 
   if (response.status === 401 && authRequired && session?.refresh_token) {
-    const refreshed = await refreshStoredSession(session.refresh_token)
+    refreshInFlight ??= refreshStoredSession(session.refresh_token).finally(() => { refreshInFlight = null })
+    const refreshed = await refreshInFlight
     if (refreshed) {
       response = await send(refreshed.access_token)
     }
   }
 
   if (!response.ok) {
-    if (response.status === 401 && authRequired) writeStoredSession(null)
-    throw new Error(await parseErrorMessage(response))
+    const payload = await response.clone().json().catch(() => ({})) as { code?: string }
+    const message = await parseErrorMessage(response)
+    if (authRequired && (response.status === 401 || payload.code === 'ACCESS_REVOKED')) expireSession(message)
+    throw new ApiError(message, response.status, payload.code)
   }
 
-  return (await response.json()) as T
+  return readApiJson<T>(response)
 }
 
 export function getStoredUser(): AuthUser | null {
@@ -105,17 +136,24 @@ export function getStoredUser(): AuthUser | null {
 }
 
 export const authApi = {
+  async activate(body: { token_hash?: string; access_token?: string; refresh_token?: string; password: string }): Promise<AuthSession> {
+    const { session } = await apiRequest<{ session: AuthSession }>('/api/auth/activate', { method: 'POST', body: JSON.stringify(body) }, false)
+    writeStoredSession(session)
+    return session
+  },
   async restoreSession(): Promise<AuthSession | null> {
     const stored = readStoredSession()
     if (!stored) return null
     try {
       const { user } = await apiRequest<{ user: AuthUser }>('/api/auth/session')
-      const updated = { ...readStoredSession()!, user }
+      const current = readStoredSession()
+      if (!current || current.user.id !== stored.user.id) return current
+      const updated = { ...current, user }
       writeStoredSession(updated)
       return updated
-    } catch {
-      writeStoredSession(null)
-      return null
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.code === 'ACCESS_REVOKED')) writeStoredSession(null)
+      throw error
     }
   },
 

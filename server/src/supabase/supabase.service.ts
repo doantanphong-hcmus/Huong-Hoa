@@ -5,8 +5,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 export class SupabaseService {
   private getConfig(): { url: string; key: string } {
     const url =
-      process.env.SUPABASE_URL?.trim() ||
-      process.env.VITE_SUPABASE_URL?.trim();
+      process.env.SUPABASE_URL?.trim() || process.env.VITE_SUPABASE_URL?.trim();
     const key =
       process.env.SUPABASE_PUBLISHABLE_KEY?.trim() ||
       process.env.SUPABASE_ANON_KEY?.trim() ||
@@ -19,6 +18,20 @@ export class SupabaseService {
     }
 
     return { url, key };
+  }
+
+  createAdminClient(): SupabaseClient {
+    const { url } = this.getConfig();
+    const key =
+      process.env.SUPABASE_SECRET_KEY?.trim() ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    if (!key)
+      throw new ServiceUnavailableException(
+        'Backend chưa cấu hình SUPABASE_SECRET_KEY để mời tài khoản.',
+      );
+    return createClient(url, key, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
   }
 
   /** Creates an anonymous Supabase client for auth operations. */
@@ -48,4 +61,3 @@ export class SupabaseService {
     });
   }
 }
-
