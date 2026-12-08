@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -58,6 +59,7 @@ const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
 
 @Injectable()
 export class FamilyService {
+  private readonly logger = new Logger(FamilyService.name);
   constructor(private readonly supabaseService: SupabaseService) {}
 
   private fail(error: { code?: string; message: string }): never {
@@ -152,11 +154,29 @@ export class FamilyService {
     const paths = profileRows
       .map((p) => p.portrait_url && this.portraitPath(p.portrait_url, base))
       .filter((p): p is string => Boolean(p));
-    const signed = paths.length
-      ? await bucket!.createSignedUrls(paths, 300)
-      : null;
-    if (signed?.error) throw new BadRequestException('Không tải được ảnh thờ.');
-    const urls = new Map(signed?.data?.map((p) => [p.path, p.signedUrl]) ?? []);
+    const urls = new Map<string, string>();
+    if (paths.length) {
+      try {
+        const signed = await bucket!.createSignedUrls(paths, 300);
+        if (signed.error)
+          this.logger.warn(
+            'Không ký được URL ảnh thờ; trả hồ sơ với ảnh mặc định.',
+          );
+        else
+          for (const item of signed.data ?? []) {
+            if (item.path && item.signedUrl && !item.error)
+              urls.set(item.path, item.signedUrl);
+            else
+              this.logger.warn(
+                'Một ảnh thờ không có bản xem được; dùng ảnh mặc định.',
+              );
+          }
+      } catch {
+        this.logger.warn(
+          'Dịch vụ ảnh thờ không phản hồi; vẫn trả danh sách gia phả.',
+        );
+      }
+    }
     return memberRows.map((member) => {
       const profile = profileRows.find((item) => item.member_id === member.id);
       return {
@@ -166,8 +186,9 @@ export class FamilyService {
         default_worship_time: profile?.default_worship_time ?? null,
         honorific: profile?.honorific ?? null,
         portrait_url: profile?.portrait_url
-          ? (urls.get(this.portraitPath(profile.portrait_url, base) ?? '') ??
-            profile.portrait_url)
+          ? this.portraitPath(profile.portrait_url, base)
+            ? (urls.get(this.portraitPath(profile.portrait_url, base)!) ?? null)
+            : profile.portrait_url
           : null,
         biography: profile?.biography ?? '',
         grave_location: profile?.grave_location ?? '',

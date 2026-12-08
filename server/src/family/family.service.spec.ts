@@ -1,9 +1,81 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseService } from '../supabase/supabase.service.js';
 import { FamilyService } from './family.service.js';
 
 describe('FamilyService', () => {
+  it.each(['batch-error', 'missing-object', 'network-error'])(
+    'keeps family data and external photos when signing private portraits fails (%s)',
+    async (failure) => {
+      const base =
+        'https://project.supabase.co/storage/v1/object/public/portraits/';
+      const members = ['private', 'external'].map((id) => ({
+        id,
+        name: id,
+        generation: 1,
+      }));
+      const profiles = [
+        { member_id: 'private', portrait_url: base + 'owner/photo.png' },
+        {
+          member_id: 'external',
+          portrait_url: 'https://example.com/photo.png',
+        },
+      ];
+      const rows = (table: string) =>
+        table === 'family_members'
+          ? members
+          : table === 'deceased_profiles'
+            ? profiles
+            : [];
+      const createSignedUrls = vi
+        .fn()
+        .mockResolvedValue(
+          failure === 'batch-error'
+            ? { error: { message: 'Unavailable' }, data: null }
+            : {
+                error: null,
+                data: [
+                  {
+                    path: 'owner/photo.png',
+                    signedUrl: null,
+                    error: 'Not found',
+                  },
+                ],
+              },
+        );
+      if (failure === 'network-error')
+        createSignedUrls.mockRejectedValue(new Error('Offline'));
+      const from = (table: string) => {
+        const response = { data: rows(table), error: null };
+        const chain = { ...response, order: () => chain };
+        return { select: () => chain };
+      };
+      const warning = vi
+        .spyOn(Logger.prototype, 'warn')
+        .mockImplementation(() => {});
+      try {
+        const service = new FamilyService({
+          createUserClient: () => ({
+            from,
+            storage: {
+              from: () => ({
+                getPublicUrl: () => ({ data: { publicUrl: base } }),
+                createSignedUrls,
+              }),
+            },
+          }),
+        } as unknown as SupabaseService);
+        const result = await service.loadFamily('member');
+        expect(result).toHaveLength(2);
+        expect(result[0].portrait_url).toBeNull();
+        expect(result[1].portrait_url).toBe('https://example.com/photo.png');
+        expect(warning).toHaveBeenCalled();
+      } finally {
+        warning.mockRestore();
+      }
+    },
+  );
+
   it('loads and maps family members with deceased profiles and favorite foods', async () => {
     const rpc = vi.fn().mockResolvedValue({ error: null });
     const from = vi.fn((table: string) => {
