@@ -3,7 +3,9 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import type { User } from '@supabase/supabase-js';
 import { SupabaseService } from '../supabase/supabase.service.js';
 export interface InviteAccountDto {
   email: string;
@@ -49,33 +51,82 @@ export class AccountsService {
       );
     const client = this.supabase.createUserClient(token);
     // Re-check in SQL before using the elevated Auth client.
-    const { error: accessError } = await client.rpc('list_family_accounts');
+    const { data: access, error: accessError } =
+      await client.rpc('get_family_access');
     if (accessError) this.fail(accessError);
+    if (access?.role !== 'Admin')
+      throw new ForbiddenException('Chỉ Admin được thêm tài khoản.');
     const admin = this.supabase.createAdminClient().auth.admin;
-    const { data, error } = body.password
-      ? await admin.createUser({
-          email: body.email.trim(),
-          password: body.password,
-          email_confirm: true,
-          user_metadata: { full_name: body.full_name.trim() },
-        })
-      : await admin.inviteUserByEmail(body.email.trim(), {
-          data: { full_name: body.full_name.trim() },
-          redirectTo:
-            process.env.APP_URL?.trim() ||
-            process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() ||
-            'http://localhost:5173',
-        });
-    if (error || !data.user)
-      throw new BadRequestException(
-        'Không gửi được lời mời. Kiểm tra email đã được sử dụng hoặc cấu hình gửi thư Supabase.',
-      );
+    const { data, error } = await admin.createUser({
+      email: body.email.trim(),
+      password: body.password,
+      email_confirm: Boolean(body.password),
+      user_metadata: { full_name: body.full_name.trim() },
+      // Only the Auth admin can set this recovery marker. It grants no family role.
+      app_metadata: {
+        hh_setup_family: access.family_owner_id,
+        hh_setup_mode: body.password ? 'password' : 'invite',
+      },
+    });
+    let account: User | null = data.user;
+    const recovered = Boolean(error || !account);
+    if (recovered) {
+      // Retry only accounts created by this app for this family; never reset a password.
+      account = null;
+      if (
+        error?.code === 'email_exists' ||
+        error?.code === 'user_already_exists'
+      ) {
+        for (let page = 1; ; page++) {
+          const result = await admin.listUsers({ page, perPage: 100 });
+          if (result.error)
+            throw new ServiceUnavailableException(
+              'Chưa kiểm tra được tài khoản đã tạo. Vui lòng thử lại.',
+            );
+          account =
+            result.data.users.find(
+              (user) =>
+                user.email?.toLowerCase() === body.email.trim().toLowerCase() &&
+                user.app_metadata.hh_setup_family === access.family_owner_id,
+            ) ?? null;
+          if (account || result.data.users.length < 100) break;
+        }
+      }
+      if (!account)
+        throw new BadRequestException(
+          'Không tạo được tài khoản. Email có thể đã được sử dụng hoặc mật khẩu không đạt yêu cầu.',
+        );
+    }
+    if (!account) throw new BadRequestException('Không tạo được tài khoản.');
     const { error: grantError } = await client.rpc('add_family_account', {
-      p_user_id: data.user.id,
+      p_user_id: account.id,
       p_role: body.role ?? 'Member',
     });
-    if (grantError) this.fail(grantError);
-    return { ok: true, invited: !body.password };
+    if (grantError)
+      throw new ServiceUnavailableException({
+        code: 'ACCOUNT_SETUP_PENDING',
+        message:
+          'Tài khoản đã tạo nhưng chưa hoàn tất cấp quyền gia đình. Giữ nguyên thông tin và thử lại; hệ thống sẽ tiếp tục tài khoản này.',
+      });
+    const invited =
+      account.app_metadata.hh_setup_mode === 'invite' &&
+      !account.email_confirmed_at;
+    if (invited) {
+      // Grant membership before sending a link that may be opened immediately.
+      const invitation = await admin.inviteUserByEmail(body.email.trim(), {
+        redirectTo:
+          process.env.APP_URL?.trim() ||
+          process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() ||
+          'http://localhost:5173',
+      });
+      if (invitation.error)
+        throw new ServiceUnavailableException({
+          code: 'INVITATION_PENDING',
+          message:
+            'Tài khoản đã được cấp quyền nhưng chưa xác nhận gửi được lời mời. Giữ nguyên thông tin và thử lại để gửi lại lời mời.',
+        });
+    }
+    return { ok: true, invited, recovered };
   }
   async change(token: string, id: string, body: ChangeAccountDto) {
     if (

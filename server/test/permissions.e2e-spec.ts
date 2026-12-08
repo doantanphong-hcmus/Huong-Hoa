@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import type { INestApplication } from '@nestjs/common';
+import { Controller, Get, type INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import request from 'supertest';
 import {
@@ -19,6 +19,15 @@ import { AccountsService } from '../src/accounts/accounts.service.js';
 import { FamilyController } from '../src/family/family.controller.js';
 import { FamilyService } from '../src/family/family.service.js';
 import { SupabaseService } from '../src/supabase/supabase.service.js';
+
+// Simulate the additional S2-03 GET route without repeating its inherited guard.
+@Controller('api/family')
+class MemorialIntegrationController extends FamilyController {
+  @Get('memorials')
+  memorials() {
+    return [];
+  }
+}
 describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () => {
   let app: INestApplication;
   const memberId = '00000000-0000-4000-8000-000000000002';
@@ -27,7 +36,19 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
     revoked = false;
   const createUser = vi
     .fn()
-    .mockResolvedValue({ data: { user: { id: memberId } }, error: null });
+    .mockImplementation(async (body: { app_metadata: object }) => ({
+      data: {
+        user: {
+          id: memberId,
+          app_metadata: body.app_metadata,
+          email_confirmed_at:
+            body.app_metadata['hh_setup_mode'] === 'password'
+              ? '2026-12-08'
+              : null,
+        },
+      },
+      error: null,
+    }));
   const inviteUserByEmail = vi
     .fn()
     .mockResolvedValue({ data: { user: { id: memberId } }, error: null });
@@ -89,13 +110,20 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
       }),
       createUserClient: (token: string) => ({
         rpc: (name: string) => rpc(name, token),
+        auth: {
+          admin: { signOut: vi.fn().mockResolvedValue({ error: null }) },
+        },
       }),
       createAdminClient: () => ({
         auth: { admin: { createUser, inviteUserByEmail } },
       }),
     };
     const module = await Test.createTestingModule({
-      controllers: [FamilyController, AccountsController, AuthController],
+      controllers: [
+        MemorialIntegrationController,
+        AccountsController,
+        AuthController,
+      ],
       providers: [
         AuthService,
         FamilyAccessGuard,
@@ -144,6 +172,21 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
     expect(writes.saveMember).not.toHaveBeenCalled();
     expect(writes.setDeceasedHidden).not.toHaveBeenCalled();
   });
+  it('keeps a future memorial GET protected by the family controller guard', async () => {
+    await request(app.getHttpServer())
+      .get('/api/family/memorials?year=2026')
+      .expect(401);
+    await request(app.getHttpServer())
+      .get('/api/family/memorials?year=2026')
+      .set('Authorization', 'Bearer member')
+      .expect(200);
+    locked = true;
+    await request(app.getHttpServer())
+      .get('/api/family/memorials?year=2026')
+      .set('Authorization', 'Bearer member')
+      .expect(403);
+  });
+
   it('allows Admin writes and account list', async () => {
     await request(app.getHttpServer())
       .post('/api/family/members')
@@ -202,7 +245,7 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
         password: 'unit-test-password',
       }),
     );
-    expect(result.body).toEqual({ ok: true, invited: false });
+    expect(result.body).toEqual({ ok: true, invited: false, recovered: false });
   });
   it('supports invitation and blocks Member from creating an Auth user', async () => {
     await request(app.getHttpServer())
