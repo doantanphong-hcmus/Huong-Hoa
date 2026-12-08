@@ -1,7 +1,10 @@
+import { UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AuthService } from '../src/auth/auth.service.js';
 import { FamilyController } from '../src/family/family.controller.js';
 import { FamilyService } from '../src/family/family.service.js';
 import type { SupabaseService } from '../src/supabase/supabase.service.js';
@@ -25,7 +28,19 @@ describe('Memorial API (HTTP, family data mocked)', () => {
   beforeAll(async () => {
     const module = await Test.createTestingModule({
       controllers: [FamilyController],
-      providers: [{ provide: FamilyService, useValue: service }],
+      providers: [
+        Reflector,
+        {
+          provide: AuthService,
+          useValue: {
+            getSessionUser: async (token: string) => {
+              if (!token) throw new UnauthorizedException();
+              return { user: { role: 'Member' } };
+            },
+          },
+        },
+        { provide: FamilyService, useValue: service },
+      ],
     }).compile();
     app = module.createNestApplication();
     await app.init();
