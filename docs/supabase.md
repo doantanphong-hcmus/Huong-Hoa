@@ -15,7 +15,7 @@
    Backend cũng nhận tên cũ `SUPABASE_SERVICE_ROLE_KEY` thay cho secret key; URL và publishable key có thể dùng các tên `VITE_SUPABASE_*` sẵn có ở `.env` gốc. Secret key chỉ dùng ở backend để tạo tài khoản/gửi lời mời. Không đặt tên bắt đầu bằng `VITE_` cho khóa này.
 
 2. FE dùng proxy `/api` tới `localhost:3000` khi chạy Vite. Nếu cần backend khác, đặt `VITE_API_URL` trong `client/.env` theo `client/.env.example`.
-3. Với database mới, chạy migration trong `supabase/migrations` theo thứ tự tên file. Với database đã có dữ liệu, chỉ chạy migration chưa áp dụng. S2-02 chạy sau S2-03 nếu database đã cài S2-03; không chạy lại migration cũ vì có thể thay thế các hàm kiểm tra quyền mới.
+3. Với database mới, chạy migration trong `supabase/migrations` theo thứ tự tên file. Khi ghép S2-03, `202612070001` phải chạy trước các migration S2-02. Database đã cài S2-02 001/002 chỉ cần bổ sung `202612080003_s2_02_review_hardening.sql`; không chạy lại setup/seed hoặc migration cũ vì có thể thay thế các hàm kiểm tra quyền mới.
 4. Chạy hai terminal:
 
    ```powershell
