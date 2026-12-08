@@ -1,9 +1,9 @@
-// From repo root: npm install --prefix .tmp/db --no-save @electric-sql/pglite
-// Then: node server/test/permissions-db.mjs
-import { PGlite } from '../../.tmp/db/node_modules/@electric-sql/pglite/dist/index.js';
+// npm run test:db, or npm run test:db:memorials for the S2-03 compatibility fixture.
+import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const db = new PGlite();
+const memorialPath = process.argv.slice(2).find(arg => !arg.startsWith('--'));
 const A='00000000-0000-4000-8000-000000000001', B='00000000-0000-4000-8000-000000000002', C='00000000-0000-4000-8000-000000000003', O='00000000-0000-4000-8000-000000000004';
 const S='00000000-0000-4000-8000-000000000010', S2='00000000-0000-4000-8000-000000000011';
 await db.exec(`create role anon; create role authenticated; create schema auth; create schema storage;
@@ -21,14 +21,17 @@ insert into auth.users(id,email) values ('${A}','admin@example.com'),('${B}','me
 for (const name of ['202611280001_mvp_family.sql','202612010001_s2_04_deceased_profiles.sql','202612030001_s2_05_family_rules.sql']) await db.exec(await readFile(new URL(`../../supabase/migrations/${name}`,import.meta.url),'utf8'));
 await db.exec(`set role authenticated; set request.jwt.claim.sub='${A}'; select seed_mvp_family(); set request.jwt.claim.sub='${O}'; select seed_mvp_family(); reset role;`);
 // Also exercise the deployed S2-03 signature when supplied by the integration check.
-if (process.argv[2]) await db.exec((await readFile(process.argv[2],'utf8')).replace(/^\uFEFF/,''));
-await db.exec(await readFile(new URL('../../supabase/migrations/202612080001_s2_02_family_permissions.sql',import.meta.url),'utf8'));
+if (memorialPath) await db.exec((await readFile(memorialPath,'utf8')).replace(/^\uFEFF/,''));
+const initialMigration = process.argv.includes('--upgrade') ? './fixtures/s2-02-before-review.sql' : '../../supabase/migrations/202612080001_s2_02_family_permissions.sql';
+await db.exec(await readFile(new URL(initialMigration,import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../../supabase/migrations/202612080002_s2_02_portrait_scope.sql',import.meta.url),'utf8'));
+await db.exec(await readFile(new URL('../../supabase/migrations/202612080003_s2_02_review_hardening.sql',import.meta.url),'utf8'));
 const act = async (id, session=S) => db.exec(`reset role; set role authenticated; set request.jwt.claim.sub='${id}'; set request.jwt.claim.session_id='${session}';`);
 const query = async (sql,args=[]) => (await db.query(sql,args)).rows;
 const denied = async (sql,pattern=/permission denied|Admin|khóa|kết thúc|cấp quyền/) => assert.rejects(db.query(sql),pattern);
 await act(A);
 assert.equal((await query('select get_family_access() as access'))[0].access.role,'Admin');
+await db.exec(`select add_family_account('${B}','Member')`);
 await db.exec(`select add_family_account('${B}','Member')`);
 assert.equal((await query('select * from list_family_accounts()')).length,2);
 await denied(`select change_family_account('${A}',null,true)`,/ít nhất một Admin/);
@@ -42,6 +45,11 @@ await act(B);
 const visible=await query('select * from family_members');
 assert.equal(visible.length,members.length-1);
 assert.ok(visible.every((m)=>m.owner_id===A));
+await db.exec('set enable_seqscan=off');
+const plan = (await query('explain (costs off) select * from family_members')).map(row => row['QUERY PLAN']).join('\n');
+assert.match(plan,/Index Cond:.*owner_id/);
+assert.match(plan,/InitPlan/);
+await db.exec('reset enable_seqscan');
 await denied('select * from list_family_accounts()');
 await denied(`select change_family_account('${B}','Admin',null)`);
 await denied(`select seed_mvp_family()`);
@@ -53,8 +61,19 @@ console.log('PASS Member reads shared family, hidden profiles excluded, writes a
 
 await act(A);
 await db.exec(`select change_family_account('${B}','Admin',null)`);
+await db.exec(`select add_family_account('${B}','Member')`);
 await act(B);
 assert.equal((await query('select get_family_access() as access'))[0].access.role,'Admin');
+const legacyValues = [hidden.id,hidden.name,hidden.role,hidden.generation,hidden.birth_year,hidden.death_year,hidden.southern_rank,hidden.father_id,hidden.mother_id,hidden.spouse_id,null,null,'10:00',[],null,null,'','',null];
+if (memorialPath) await db.exec(`reset role; update deceased_profiles set death_lunar_year=${hidden.death_year},leap_policy='both' where member_id='${hidden.id}';`);
+await act(B);
+await query(`select save_family_member(${legacyValues.map((_,i)=>'$'+(i+1)).join(',')})`,legacyValues);
+if (memorialPath) {
+  assert.equal((await query('select death_lunar_year,leap_policy from deceased_profiles where member_id=$1',[hidden.id]))[0].leap_policy,'both');
+  const calendarValues=[...legacyValues,hidden.death_year,false,'regular','19:00'];
+  await query(`select save_family_member(${calendarValues.map((_,i)=>'$'+(i+1)).join(',')})`,calendarValues);
+  assert.equal((await query('select eve_worship_time from deceased_profiles where member_id=$1',[hidden.id]))[0].eve_worship_time,'19:00:00');
+}
 await db.exec(`select change_family_account('${A}','Member',null)`);
 await denied(`select change_family_account('${B}',null,true)`,/ít nhất một Admin/);
 await act(A);
@@ -63,6 +82,9 @@ await act(B);
 await db.exec(`select change_family_account('${A}','Admin',null); select change_family_account('${B}','Member',null);`);
 await act(A);
 await db.exec(`select change_family_account('${B}',null,true)`);
+await db.exec(`select add_family_account('${B}','Admin')`);
+const stillLocked = (await query('select * from list_family_accounts()')).find(a => a.user_id === B);
+assert.equal(stillLocked.role,'Member'); assert.equal(stillLocked.is_locked,true);
 await act(B);
 await denied('select * from family_members');
 await denied('select get_family_access()');
@@ -82,6 +104,7 @@ await act(O);
 assert.ok((await query('select * from family_members')).every((m)=>m.owner_id===O));
 await act(A);
 await denied(`select change_family_account('${O}',null,true)`,/Không tìm thấy/);
+await denied(`select add_family_account('${O}','Member')`,/đã được cấp quyền/);
 await db.exec('reset role; set role anon');
 await denied('select * from family_members');
 await denied('select get_family_access()');
