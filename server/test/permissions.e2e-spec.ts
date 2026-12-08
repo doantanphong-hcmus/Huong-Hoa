@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { Controller, Get, type INestApplication } from '@nestjs/common';
+import type { INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import request from 'supertest';
 import {
@@ -20,14 +20,6 @@ import { FamilyController } from '../src/family/family.controller.js';
 import { FamilyService } from '../src/family/family.service.js';
 import { SupabaseService } from '../src/supabase/supabase.service.js';
 
-// Simulate the additional S2-03 GET route without repeating its inherited guard.
-@Controller('api/family')
-class MemorialIntegrationController extends FamilyController {
-  @Get('memorials')
-  memorials() {
-    return [];
-  }
-}
 describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () => {
   let app: INestApplication;
   const memberId = '00000000-0000-4000-8000-000000000002';
@@ -87,6 +79,8 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
     saveMember: vi.fn().mockResolvedValue({ id: 'saved' }),
     setDeceasedHidden: vi.fn().mockResolvedValue({ ok: true }),
     loadFamily: vi.fn().mockResolvedValue([{ id: 'same-family' }]),
+    loadMemorials: vi.fn().mockResolvedValue({ events: [], warnings: [] }),
+    loadMemorialCalendars: vi.fn().mockResolvedValue({ members: [], calendars: [] }),
     uploadPortrait: vi.fn(),
   };
   beforeAll(async () => {
@@ -120,7 +114,7 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
     };
     const module = await Test.createTestingModule({
       controllers: [
-        MemorialIntegrationController,
+        FamilyController,
         AccountsController,
         AuthController,
       ],
@@ -172,17 +166,17 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
     expect(writes.saveMember).not.toHaveBeenCalled();
     expect(writes.setDeceasedHidden).not.toHaveBeenCalled();
   });
-  it('keeps a future memorial GET protected by the family controller guard', async () => {
+  it.each(['year=2026', 'years=2026,2027'])('protects the memorial GET with the family controller guard (%s)', async (query) => {
     await request(app.getHttpServer())
-      .get('/api/family/memorials?year=2026')
+      .get('/api/family/memorials?' + query)
       .expect(401);
     await request(app.getHttpServer())
-      .get('/api/family/memorials?year=2026')
+      .get('/api/family/memorials?' + query)
       .set('Authorization', 'Bearer member')
       .expect(200);
     locked = true;
     await request(app.getHttpServer())
-      .get('/api/family/memorials?year=2026')
+      .get('/api/family/memorials?' + query)
       .set('Authorization', 'Bearer member')
       .expect(403);
   });

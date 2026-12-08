@@ -55,6 +55,7 @@ function PreparationModal({ modal, draft, setDraft, onClose, onSave }: Preparati
 }
 
 interface PreparationPageProps {
+  initialId: string
   user: AuthUser
   occasions: MemorialEvent[]
   onUpdateOccasion: UpdateOccasion
@@ -62,17 +63,20 @@ interface PreparationPageProps {
   onLogout: () => void
 }
 
-export default function PreparationPage({ user, occasions, onUpdateOccasion, onNavigate, onLogout }: PreparationPageProps) {
+export default function PreparationPage({ user, initialId, occasions, onUpdateOccasion, onNavigate, onLogout }: PreparationPageProps) {
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
   const [tab, setTab] = useState<'tasks' | 'guests'>('tasks')
-  const [occasionDate, setOccasionDate] = useState(() => occasions.find((item) => new Date(`${item.date}T00:00:00`) >= new Date())?.date ?? occasions.at(-1)!.date)
+  const [occasionDate, setOccasionDate] = useState(() => {
+    const today = new Date(); today.setHours(0, 0, 0, 0)
+    return initialId || (occasions.find((item) => new Date(`${item.date}T00:00:00`) >= today)?.id ?? occasions[0]?.id ?? '')
+  })
   const [doneOpen, setDoneOpen] = useState(false)
   const [modal, setModal] = useState<PreparationModalState | null>(null)
   const [draft, setDraft] = useState<PreparationDraft>({})
   const [toast, setToast] = useState<MemorialTask | null>(null)
-  const occasion = occasions.find((item) => item.date === occasionDate) ?? occasions[0]
-  const tasks = occasion.tasks
-  const households = occasion.households
+  const occasion = occasions.find((item) => (item.id ?? item.date) === occasionDate) ?? occasions[0]
+  const tasks = occasion?.tasks ?? []
+  const households = occasion?.households ?? []
   const [pendingTasks, doneTasks] = splitByStatus(tasks)
   const [pendingHomes, invitedHomes] = splitByStatus(households, 'invited')
 
@@ -92,7 +96,7 @@ export default function PreparationPage({ user, occasions, onUpdateOccasion, onN
     setDraft(type === 'task' ? { title: '', due: '' } : type === 'household' ? { name: '' } : { response: household?.response || 'Chưa trả lời', people: household?.people || '' })
   }
 
-  const updateItems = <K extends 'tasks' | 'households'>(key: K, updater: (items: MemorialEvent[K]) => MemorialEvent[K]) => onUpdateOccasion(occasion.date, (item) => ({ ...item, [key]: updater(item[key]) }))
+  const updateItems = <K extends 'tasks' | 'households'>(key: K, updater: (items: MemorialEvent[K]) => MemorialEvent[K]) => occasion && onUpdateOccasion(occasion.id ?? occasion.date, (item) => ({ ...item, [key]: updater(item[key]) }))
 
   const saveModal = () => {
     if (!modal) return
@@ -121,9 +125,10 @@ export default function PreparationPage({ user, occasions, onUpdateOccasion, onN
           <AppHeader user={user} active="preparation" onNavigate={onNavigate} onLogout={onLogout} />
           <main className="prep-content">
             <button className="prep-back" type="button" onClick={() => onNavigate('calendar')}>← <span>Lịch giỗ</span></button>
+            {!occasion && <p>Chưa có dịp giỗ. Hãy cập nhật ngày giỗ trong hồ sơ gia phả.</p>}
             <div className="prep-title-row">
               <h1>Chuẩn bị</h1>
-              <label>Dịp giỗ<select value={occasionDate} onChange={(event) => { setOccasionDate(event.target.value); setToast(null); setDoneOpen(false) }}>{occasions.map((item) => { const date = new Date(`${item.date}T00:00:00`); return <option value={item.date} key={item.date}>{item.title} · {date.getDate()}/{date.getMonth() + 1}</option> })}</select></label>
+              <label>Dịp giỗ<select value={occasion?.id ?? occasion?.date ?? ''} onChange={(event) => { setOccasionDate(event.target.value); setToast(null); setDoneOpen(false) }}>{occasions.map((item) => { const date = new Date(`${item.date}T00:00:00`); return <option value={item.id ?? item.date} key={item.id ?? item.date}>{item.title} · {date.getDate()}/{date.getMonth() + 1}</option> })}</select></label>
             </div>
             <div className="prep-tabs" role="tablist">
               <button className={tab === 'tasks' ? 'is-active' : ''} type="button" onClick={() => setTab('tasks')}>Việc cần lo</button>
@@ -131,14 +136,14 @@ export default function PreparationPage({ user, occasions, onUpdateOccasion, onN
             </div>
 
             {tab === 'tasks' ? <section className="prep-panel">
-              <div className="prep-panel-heading"><h2>Còn {pendingTasks.length} việc</h2><button type="button" onClick={() => openModal('task')}>+ Thêm việc</button></div>
+              <div className="prep-panel-heading"><h2>Còn {pendingTasks.length} việc</h2><button type="button" disabled={!occasion} onClick={() => openModal('task')}>+ Thêm việc</button></div>
               <div className="prep-task-list">
                 {pendingTasks.map((task) => <button type="button" className="prep-task" key={task.id} onClick={() => completeTask(task)}><i /><span><strong>{task.title}</strong>{task.due && <small>Hạn {task.due}</small>}</span><b>›</b></button>)}
               </div>
               <button className="prep-done-toggle" type="button" onClick={() => setDoneOpen(!doneOpen)}>Đã xong · {doneTasks.length} <span>{doneOpen ? '⌄' : '›'}</span></button>
               {doneOpen && <div className="prep-done-list">{doneTasks.map((task) => <div key={task.id}><i>✓</i><span>{task.title}</span></div>)}</div>}
             </section> : <section className="prep-panel prep-guests">
-              <div className="prep-panel-heading"><h2>Còn {pendingHomes.length} nhà chưa mời</h2><button type="button" onClick={() => openModal('household')}>+ Thêm nhà</button></div>
+              <div className="prep-panel-heading"><h2>Còn {pendingHomes.length} nhà chưa mời</h2><button type="button" disabled={!occasion} onClick={() => openModal('household')}>+ Thêm nhà</button></div>
               <div className="prep-home-list">{pendingHomes.map((household) => <div key={household.id}><strong>{household.name}</strong><button type="button" onClick={() => openModal('invite', household)}>Ghi đã mời</button></div>)}</div>
               <h3>Đã mời</h3>
               <div className="prep-invited-list">{invitedHomes.map((household) => <div key={household.id}><strong>{household.name}</strong><span>{household.response}{household.people ? ` · ${household.people} người` : ''}</span><button type="button" onClick={() => openModal('feedback', household)}>{household.response ? 'Sửa' : 'Ghi phản hồi'}</button></div>)}</div>

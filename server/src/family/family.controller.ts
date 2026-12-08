@@ -1,9 +1,11 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   Headers,
   Param,
+  Query,
   Patch,
   Post,
   UploadedFile,
@@ -17,10 +19,7 @@ import type {
   SaveFamilyMemberDto,
   SetVisibilityDto,
 } from './dto/save-family-member.dto.js';
-import {
-  FamilyService,
-  type UploadedPortraitFile,
-} from './family.service.js';
+import { FamilyService, type UploadedPortraitFile } from './family.service.js';
 
 @Controller('api/family')
 @UseGuards(FamilyAccessGuard)
@@ -31,6 +30,26 @@ export class FamilyController {
   loadFamily(@Headers('authorization') authorization?: string) {
     const token = extractBearerToken(authorization);
     return this.familyService.loadFamily(token);
+  }
+
+  @Get('memorials')
+  loadMemorials(
+    @Headers('authorization') authorization: string | undefined,
+    @Query('year') year: string,
+    @Query('years') years?: string,
+  ) {
+    if (years !== undefined) {
+      if (typeof years !== 'string' || year !== undefined)
+        throw new BadRequestException('Chỉ truyền year hoặc danh sách years.');
+      return this.familyService.loadMemorialCalendars(
+        extractBearerToken(authorization),
+        years.split(',').map(Number),
+      );
+    }
+    return this.familyService.loadMemorials(
+      extractBearerToken(authorization),
+      Number(year),
+    );
   }
 
   @Post('members')

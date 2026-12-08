@@ -8,12 +8,15 @@ import FamilyPage from '../features/family/FamilyPage'
 import HomePage from '../features/home/HomePage'
 import LandingPage from '../features/landing/LandingPage'
 import PreparationPage from '../features/preparation/PreparationPage'
-import { memorialEvents } from '../data/calendar'
-import { loadFamily, saveFamilyMember, setMemberHidden } from '../data/familyStore'
+import type { MemorialEvent } from '../types/app'
+import { apiRequest } from '../lib/api'
+import { saveFamilyMember, setMemberHidden } from '../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../data/familyStore'
 import { authApi, readInvitation } from '../lib/api'
 import type { AuthSession } from '../lib/api'
 import type { AppView, UpdateOccasion } from '../types/app'
+
+interface CalendarResult { year: number; events: MemorialEvent[]; warnings: string[] }
 
 export default function App() {
   const [invitation, setInvitation] = useState(readInvitation)
@@ -23,7 +26,16 @@ export default function App() {
   const [authError, setAuthError] = useState('')
   const [family, setFamily] = useState<FamilyMemberRecord[]>([])
   const [familyError, setFamilyError] = useState('')
-  const [occasions, setOccasions] = useState(memorialEvents)
+  const [occasions, setOccasions] = useState<MemorialEvent[]>([])
+  const [preparationId, setPreparationId] = useState('')
+  const openPlan = (id: string) => { setPreparationId(id); setView('preparation') }
+  const [calendarYear, setCalendarYear] = useState(new Date().getFullYear())
+  const [calendarError, setCalendarError] = useState('')
+  const [calendarWarnings, setCalendarWarnings] = useState<string[]>([])
+  const [calendarLoading, setCalendarLoading] = useState(false)
+  const [calendarFailed, setCalendarFailed] = useState(false)
+  const [familyRevision, setFamilyRevision] = useState(0)
+  const calendarCache = useRef<{ userId: string; revision: number; years: Map<number, CalendarResult> } | null>(null)
   const userId = session?.user.id
   const initialInvitation = useRef(invitation)
   const currentSession = useRef(session)
@@ -31,7 +43,7 @@ export default function App() {
   const familyLoadedAt = useRef(0)
   currentSession.current = session
   currentView.current = view
-  const updateOccasion: UpdateOccasion = (date, updater) => setOccasions((items) => items.map((item) => item.date === date ? updater(item) : item))
+  const updateOccasion: UpdateOccasion = (id, updater) => setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
 
   useEffect(() => {
     if (initialInvitation.current) { window.history.replaceState(null, '', window.location.pathname); setCheckingSession(false); return }
@@ -50,27 +62,44 @@ export default function App() {
     return () => { active = false }
   }, [])
 
-  const refreshFamily = useCallback(async () => {
-    if (!userId) return
-    const members = await loadFamily()
-    if (currentSession.current?.user.id === userId) {
-      setFamily(members); setFamilyError(''); familyLoadedAt.current = Date.now()
-    }
+  const refreshFamily = useCallback(() => {
+    if (userId) setFamilyRevision(revision => revision + 1)
   }, [userId])
 
   useEffect(() => {
-    if (!userId) { setFamily([]); return }
+    const accountChanged = calendarCache.current?.userId !== userId
+    if (accountChanged || !userId) {
+      setFamily([]); setFamilyError(''); setOccasions([]); setPreparationId('')
+      setCalendarWarnings([]); setCalendarError(''); setCalendarFailed(false); setCalendarLoading(false)
+      familyLoadedAt.current = 0
+    }
+    if (!userId) { calendarCache.current = null; return }
+    const invalidated = accountChanged || calendarCache.current?.revision !== familyRevision
+    const cache = !invalidated && calendarCache.current ? calendarCache.current : { userId, revision: familyRevision, years: new Map<number, CalendarResult>() }
+    calendarCache.current = cache
     let active = true
-    familyLoadedAt.current = 0
-    void refreshFamily().catch((error: unknown) => {
-      if (active) setFamilyError(error instanceof Error ? error.message : 'Không tải được dữ liệu gia phả.')
-    })
+    setCalendarFailed(false)
+    setCalendarError('')
+    const years = Array.from(new Set([calendarYear, new Date().getFullYear(), new Date().getFullYear() + 1]))
+    const missing = years.filter(year => !cache.years.has(year))
+    setCalendarLoading(missing.length > 0)
+    const request = missing.length ? apiRequest<{ members: FamilyMemberRecord[]; calendars: CalendarResult[] }>(`/api/family/memorials?years=${missing.join(',')}`) : Promise.resolve(null)
+    void request.then((result) => {
+      if (!active || calendarCache.current !== cache) return
+      if (result) {
+        setFamily(result.members); setFamilyError(''); familyLoadedAt.current = Date.now()
+        for (const calendar of result.calendars) cache.years.set(calendar.year, calendar)
+      }
+      const events = Array.from(new Map([...cache.years.values()].flatMap((r) => r.events).map((e) => [e.id, e])).values()).sort((a, b) => a.date.localeCompare(b.date))
+      setOccasions((old) => events.map((e) => { const previous = old.find((p) => p.id === e.id); return previous ? { ...e, tasks: previous.tasks, households: previous.households } : e }))
+      setCalendarWarnings(Array.from(new Set(years.flatMap(year => cache.years.get(year)?.warnings ?? []))))
+    }).catch((error: unknown) => { if (active && calendarCache.current === cache) { setCalendarFailed(true); setCalendarError(error instanceof Error ? error.message : 'Không tải được lịch giỗ.'); if (invalidated) setFamilyError('Chưa tải được gia phả và lịch giỗ mới nhất. Vui lòng tải lại trang.') } }).finally(() => { if (active && calendarCache.current === cache) setCalendarLoading(false) })
     return () => { active = false }
-  }, [userId, refreshFamily])
+  }, [userId, familyRevision, calendarYear])
 
   useEffect(() => {
-    if (userId && view === 'family' && Date.now() - familyLoadedAt.current >= 120000) {
-      void refreshFamily().catch((error: unknown) => setFamilyError(error instanceof Error ? error.message : 'Không tải được gia phả.'))
+    if (userId && view === 'family' && familyLoadedAt.current > 0 && Date.now() - familyLoadedAt.current >= 120000) {
+      refreshFamily()
     }
   }, [userId, view, refreshFamily])
 
@@ -79,7 +108,7 @@ export default function App() {
     const roleChanged = restored?.user.role !== currentSession.current?.user.role
     setSession(restored)
     if (restored?.user.role !== 'Admin') setView((current) => current === 'accounts' ? 'home' : current)
-    if (roleChanged) { setFamily([]); if (restored) await refreshFamily() }
+    if (roleChanged) { setFamily([]); setOccasions([]); setCalendarWarnings([]); if (restored) refreshFamily() }
   }
   useEffect(() => {
     if (!userId) return
@@ -89,13 +118,13 @@ export default function App() {
     const refresh = () => {
       if (document.hidden || inFlight || Date.now() - lastCheck < 10000) return
       lastCheck = Date.now(); inFlight = true
-      void authApi.restoreSession().then(async (restored) => {
+      void authApi.restoreSession().then((restored) => {
         if (!active || currentSession.current?.user.id !== userId) return
         const roleChanged = restored?.user.role !== currentSession.current.user.role
         setSession(restored)
         if (restored?.user.role !== 'Admin') setView((current) => current === 'accounts' ? 'home' : current)
-        if (roleChanged) setFamily([])
-        if (restored && (roleChanged || (currentView.current === 'family' && Date.now() - familyLoadedAt.current >= 120000))) await refreshFamily()
+        if (roleChanged) { setFamily([]); setOccasions([]); setCalendarWarnings([]) }
+        if (restored && (roleChanged || (currentView.current === 'family' && familyLoadedAt.current > 0 && Date.now() - familyLoadedAt.current >= 120000))) refreshFamily()
       }).catch(() => {}).finally(() => { inFlight = false })
     }
     const ended = (event: Event) => { currentSession.current = null; setSession(null); setFamily([]); setView('login'); setAuthError((event as CustomEvent<string>).detail) }
@@ -127,22 +156,24 @@ export default function App() {
       setView('login')
     } finally {
       setFamily([])
-      setOccasions(memorialEvents)
+      setOccasions([])
+      setFamilyError(''); setPreparationId(''); calendarCache.current = null; familyLoadedAt.current = 0
+      setCalendarWarnings([]); setCalendarError(''); setCalendarFailed(false); setCalendarLoading(false)
+      setCalendarYear(new Date().getFullYear())
+      currentSession.current = null
       setSession(null)
     }
   }
 
   const saveMember = async (member: FamilyMemberDraft) => {
     const id = await saveFamilyMember(member)
-    try { setFamily(await loadFamily()); setFamilyError('') }
-    catch (error) { setFamilyError(error instanceof Error ? error.message : 'Đã lưu hồ sơ nhưng chưa tải lại được dữ liệu.') }
+    setFamilyRevision(revision => revision + 1)
     return id
   }
 
   const toggleMemberHidden = async (memberId: string, hidden: boolean) => {
     await setMemberHidden(memberId, hidden)
-    try { setFamily(await loadFamily()); setFamilyError('') }
-    catch (error) { setFamilyError(error instanceof Error ? error.message : 'Đã cập nhật trạng thái ẩn nhưng chưa tải lại được dữ liệu.') }
+    setFamilyRevision(revision => revision + 1)
   }
 
   if (invitation) return <ActivateAccountPage invitation={invitation} onComplete={(result) => { setSession(result); setInvitation(null); setView('home') }} onCancel={() => { authApi.clearSession(); currentSession.current = null; setSession(null); setFamily([]); setInvitation(null); setAuthError(''); setView('login') }} />
@@ -152,9 +183,16 @@ export default function App() {
   }
   if (!session) return <LandingPage onLogin={() => { setAuthError(''); setView('login') }} />
   if (view === 'accounts') return session.user.role === 'Admin' ? <AccountsPage user={session.user} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} /> : <main>Bạn không có quyền quản trị tài khoản. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
-  if (view === 'home') return <HomePage user={session.user} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'calendar') return <CalendarPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'preparation') return <PreparationPage user={session.user} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+  const calendarStatus = (calendarLoading || calendarError || calendarWarnings.length > 0) && <aside aria-label="Thông báo lịch giỗ">
+    {calendarLoading ? <span role="status">Đang tải lịch giỗ…</span> : calendarError ? <span role="alert">{calendarError}</span> : <details>
+      <summary>{calendarWarnings.length} hồ sơ cần bổ sung thông tin lịch giỗ — xem chi tiết</summary>
+      <ul>{calendarWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+      <button type="button" onClick={() => setView('family')}>Mở gia phả để bổ sung</button>
+    </details>}
+  </aside>
+  if (view === 'home') return <HomePage user={session.user} calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'calendar') return <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'preparation') return <PreparationPage user={session.user} initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'family') return <FamilyPage user={session.user} members={family} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
   return <LandingPage onLogin={() => setView('login')} />
 }

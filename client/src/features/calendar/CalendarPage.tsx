@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import AppHeader from '../../components/AppHeader'
 import type { AuthUser } from '../../lib/api'
 import { getCalendarDays } from '../../data/calendar'
@@ -10,16 +11,20 @@ const monthNames = ['THÁNG MỘT', 'THÁNG HAI', 'THÁNG BA', 'THÁNG TƯ', 'TH
 const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
 
 interface CalendarPageProps {
+  status?: ReactNode
+  onPlan: (id: string) => void
   user: AuthUser
   occasions: MemorialEvent[]
+  onYearChange: (year: number) => void
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function CalendarPage({ user, occasions, onNavigate, onLogout }: CalendarPageProps) {
+export default function CalendarPage({ user, status, onPlan, occasions, onYearChange, onNavigate, onLogout }: CalendarPageProps) {
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
-  const [visibleMonth, setVisibleMonth] = useState(() => new Date(2026, 10, 1))
-  const [selectedDate, setSelectedDate] = useState('2026-11-29')
+  const [visibleMonth, setVisibleMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
+  const [selectedDate, setSelectedDate] = useState('')
+  const [yearDraft, setYearDraft] = useState(() => String(new Date().getFullYear()))
 
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
@@ -35,30 +40,47 @@ export default function CalendarPage({ user, occasions, onNavigate, onLogout }: 
   const year = visibleMonth.getFullYear()
   const month = visibleMonth.getMonth()
   const days = getCalendarDays(year, month)
-  const eventsByDate = new Map(occasions.map((event) => [event.date, event]))
-  const monthEvents = occasions.filter((event) => {
+  const displayEvents = occasions.flatMap((event) => [
+    { ...event, id: event.id ?? event.date, ceremony: 'Chính giỗ', ceremonyTime: event.time },
+    ...(event.eve_date ? [{ ...event, id: (event.id ?? event.date) + ':eve', date: event.eve_date, lunar: event.eve_lunar ?? event.lunar, ceremony: 'Tiên thường', ceremonyTime: event.eve_time }] : []),
+  ]).sort((a, b) => a.date.localeCompare(b.date))
+  const eventsByDate = new Map<string, typeof displayEvents>()
+  for (const event of displayEvents) eventsByDate.set(event.date, [...(eventsByDate.get(event.date) ?? []), event])
+  const monthEvents = displayEvents.filter((event) => {
     const date = new Date(`${event.date}T00:00:00`)
     return date.getFullYear() === year && date.getMonth() === month
   })
-  const selectedEvent = eventsByDate.get(selectedDate) ?? monthEvents[0]
+  const selectedEvents = monthEvents.filter((event) => event.date === selectedDate)
+  const details = selectedEvents.length ? selectedEvents : monthEvents.slice(0, 1)
+
+  const commitYear = () => {
+    const next = Number(yearDraft)
+    if (!/^\d{4}$/.test(yearDraft) || next < 1801 || next > 2198) { setYearDraft(String(year)); return }
+    if (next !== year) { setVisibleMonth(new Date(next, month, 1)); setSelectedDate(''); onYearChange(next) }
+  }
 
   const moveMonth = (amount: number) => {
     const next = new Date(year, month + amount, 1)
+    if (next.getFullYear() < 1801 || next.getFullYear() > 2198) return
     setVisibleMonth(next)
+    setYearDraft(String(next.getFullYear()))
+    onYearChange(next.getFullYear())
     const prefix = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`
     setSelectedDate(occasions.find((event) => event.date.startsWith(prefix))?.date ?? '')
   }
 
   return (
     <div className="calendar-page">
-      <div className="calendar-stage" style={{ width: 1672 * scale, height: 1200 * scale }}>
-        <div className="calendar-canvas" style={{ transform: `scale(${scale})` }}>
+      <div className="calendar-stage" style={{ width: 1672 * scale, height: (status ? 1400 : 1200) * scale }}>
+        <div className="calendar-canvas" style={{ height: status ? 1400 : 1200, transform: `scale(${scale})` }}>
           <AppHeader user={user} active="calendar" onNavigate={onNavigate} onLogout={onLogout} />
           <main className="calendar-content">
             <div className="calendar-heading">
               <div><p>GÌN GIỮ NGÀY ĐOÀN VIÊN</p><h1>Lịch giỗ gia đình</h1></div>
-              <button type="button">+ Thêm ngày giỗ</button>
+              <button type="button" onClick={() => onNavigate('family')}>Cấu hình ngày giỗ</button>
             </div>
+
+            {status && <div className="calendar-status">{status}</div>}
 
             <section className="calendar-layout">
               <div className="calendar-bloc">
@@ -66,23 +88,23 @@ export default function CalendarPage({ user, occasions, onNavigate, onLogout }: 
                 <div className="calendar-sheet">
                   <div className="calendar-month-switcher">
                     <button type="button" onClick={() => moveMonth(-1)} aria-label="Tháng trước">‹</button>
-                    <div><strong>{monthNames[month]}</strong><span>{year}</span></div>
+                    <div><strong>{monthNames[month]}</strong><label>Năm <input aria-label="Năm dương lịch đang xem" type="number" min="1801" max="2198" value={yearDraft} onChange={(event) => setYearDraft(event.target.value)} onBlur={commitYear} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitYear() } }} style={{ width: 90 }} /></label></div>
                     <button type="button" onClick={() => moveMonth(1)} aria-label="Tháng sau">›</button>
                   </div>
                   <div className="calendar-weekdays">{weekDays.map((day) => <span key={day}>{day}</span>)}</div>
                   <div className="calendar-grid">
                     {days.map((day) => {
-                      const event = eventsByDate.get(day.key)
+                      const events = eventsByDate.get(day.key) ?? []
                       return (
                         <button
-                          className={`${day.inMonth ? '' : 'is-outside'} ${event ? 'has-event' : ''} ${selectedDate === day.key ? 'is-selected' : ''}`}
+                          className={`${day.inMonth ? '' : 'is-outside'} ${events.length ? 'has-event' : ''} ${selectedDate === day.key ? 'is-selected' : ''}`}
                           type="button"
                           key={day.key}
                           onClick={() => setSelectedDate(day.key)}
-                          aria-label={`${day.date.getDate()}/${day.date.getMonth() + 1}/${day.date.getFullYear()}${event ? `, ${event.title}` : ''}`}
+                          aria-label={`${day.date.getDate()}/${day.date.getMonth() + 1}/${day.date.getFullYear()}${events.map((event) => `, ${event.ceremony}: ${event.title}`).join('')}`}
                         >
                           <span>{day.date.getDate()}</span>
-                          {event && <i />}
+                          {events.length > 0 && <i />}
                         </button>
                       )
                     })}
@@ -98,22 +120,25 @@ export default function CalendarPage({ user, occasions, onNavigate, onLogout }: 
                   {monthEvents.length ? monthEvents.map((event) => {
                     const date = new Date(`${event.date}T00:00:00`)
                     return (
-                      <button className={selectedDate === event.date ? 'is-active' : ''} type="button" key={event.date} onClick={() => setSelectedDate(event.date)}>
+                      <button className={selectedDate === event.date ? 'is-active' : ''} type="button" key={event.id} onClick={() => setSelectedDate(event.date)}>
                         <span className="calendar-event-date"><strong>{date.getDate()}</strong><small>THÁNG {date.getMonth() + 1}</small></span>
-                        <span className="calendar-event-copy"><strong>{event.title}</strong><small>{event.lunar}</small></span>
+                        <span className="calendar-event-copy"><strong>{event.title}</strong><small>{event.ceremony} · {event.ceremonyTime} · {event.lunar}</small></span>
                       </button>
                     )
                   }) : <p className="calendar-events__empty">Tháng này chưa có ngày giỗ.</p>}
                 </div>
-                {selectedEvent && (
-                  <div className="calendar-event-detail">
+                {details.map((selectedEvent) => (
+                  <div className="calendar-event-detail" key={selectedEvent.id}>
                     <span>NGÀY ĐƯỢC CHỌN</span>
                     <h3>{selectedEvent.title}</h3>
                     <p>{selectedEvent.lunar}</p>
+                    <p>{selectedEvent.ceremony} · {selectedEvent.ceremonyTime} (giờ Việt Nam)</p>
+                    <p>{selectedEvent.kind}</p>
+                    {selectedEvent.note && <p role="note">{selectedEvent.note}</p>}
                     <p>Địa điểm: {selectedEvent.place}</p>
-                    <button type="button">Xem kế hoạch <img src={arrowRightIcon} alt="" /></button>
+                    <button type="button" onClick={() => onPlan(selectedEvent.id.replace(/:eve$/, ''))}>Xem kế hoạch <img src={arrowRightIcon} alt="" /></button>
                   </div>
-                )}
+                ))}
               </aside>
             </section>
           </main>

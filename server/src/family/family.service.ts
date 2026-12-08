@@ -1,10 +1,13 @@
 import {
   BadRequestException,
   Injectable,
+  ServiceUnavailableException,
   Logger,
   ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { buildMemorials } from './memorial.js';
+import { dateKey as dateKeyForValidation, lunarToSolar } from './lunar.js';
 import { SupabaseService } from '../supabase/supabase.service.js';
 import type {
   FamilyMemberRecord,
@@ -26,6 +29,10 @@ interface MemberRow {
 
 interface DeceasedProfileRow {
   member_id: string;
+  death_lunar_year: number | null;
+  death_lunar_leap: boolean;
+  leap_policy: 'regular' | 'leap' | 'both';
+  eve_worship_time: string;
   lunar_day: number | null;
   lunar_month: number | null;
   default_worship_time: string | null;
@@ -114,7 +121,10 @@ export class FamilyService {
     }
     if (
       member.death_year === null &&
-      (member.lunar_day !== null || member.lunar_month !== null)
+      (member.lunar_day !== null ||
+        member.lunar_month !== null ||
+        member.death_lunar_year != null ||
+        member.death_lunar_leap)
     ) {
       throw new BadRequestException(
         'Chỉ nhập ngày giỗ âm lịch khi đã có năm mất.',
@@ -135,9 +145,8 @@ export class FamilyService {
         .order('birth_year'),
       client
         .from('deceased_profiles')
-        .select(
-          'member_id,lunar_day,lunar_month,default_worship_time,honorific,portrait_url,biography,grave_location,grave_map_url,is_hidden',
-        ),
+        // Map only the public fields below; old databases may not have S2-03 columns yet.
+        .select('*'),
       client.from('favorite_foods').select('member_id,name').order('name'),
     ]);
 
@@ -181,6 +190,10 @@ export class FamilyService {
       const profile = profileRows.find((item) => item.member_id === member.id);
       return {
         ...member,
+        death_lunar_year: profile?.death_lunar_year ?? null,
+        death_lunar_leap: profile?.death_lunar_leap ?? false,
+        leap_policy: profile?.leap_policy ?? 'regular',
+        eve_worship_time: profile?.eve_worship_time ?? '17:00',
         lunar_day: profile?.lunar_day ?? null,
         lunar_month: profile?.lunar_month ?? null,
         default_worship_time: profile?.default_worship_time ?? null,
@@ -201,14 +214,102 @@ export class FamilyService {
     });
   }
 
+  async loadMemorials(accessToken: string, year: number) {
+    const { calendars } = await this.loadMemorialCalendars(accessToken, [year]);
+    const { events, warnings } = calendars[0];
+    return { events, warnings };
+  }
+
+  async loadMemorialCalendars(accessToken: string, years: number[]) {
+    if (
+      !years.length ||
+      years.length > 3 ||
+      years.some(
+        (year) => !Number.isInteger(year) || year < 1801 || year > 2198,
+      )
+    )
+      throw new BadRequestException(
+        'Chọn từ 1 đến 3 năm nguyên trong khoảng 1801–2198.',
+      );
+    const members = await this.loadFamily(accessToken);
+    return {
+      members,
+      calendars: [...new Set(years)].map((year) => ({
+        year,
+        ...buildMemorials(members, year),
+      })),
+    };
+  }
+
   async saveMember(
     accessToken: string,
     member: SaveFamilyMemberDto,
   ): Promise<{ id: string }> {
     this.validateMemberDates(member);
+    if (
+      (member.lunar_day != null) !== (member.lunar_month != null) ||
+      (member.lunar_day != null &&
+        (!Number.isInteger(member.lunar_day) ||
+          member.lunar_day < 1 ||
+          member.lunar_day > 30)) ||
+      (member.lunar_month != null &&
+        (!Number.isInteger(member.lunar_month) ||
+          member.lunar_month < 1 ||
+          member.lunar_month > 12)) ||
+      (member.death_lunar_leap && member.death_lunar_year == null)
+    ) {
+      throw new BadRequestException(
+        'Nhập đủ ngày tháng âm hợp lệ; tháng nhuận cần có năm mất âm lịch.',
+      );
+    }
+    if (
+      !['regular', 'leap', 'both'].includes(member.leap_policy ?? 'regular') ||
+      (member.death_lunar_leap !== undefined &&
+        typeof member.death_lunar_leap !== 'boolean') ||
+      !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(
+        member.eve_worship_time ?? '17:00',
+      ) ||
+      !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(
+        member.default_worship_time ?? '10:00',
+      )
+    ) {
+      throw new BadRequestException('Cấu hình lịch giỗ không hợp lệ.');
+    }
+    if (member.death_lunar_year != null) {
+      try {
+        if (
+          member.death_year === null ||
+          !member.lunar_day ||
+          !member.lunar_month
+        )
+          throw new Error();
+        const death = lunarToSolar(
+          member.lunar_day,
+          member.lunar_month,
+          member.death_lunar_year,
+          member.death_lunar_leap ?? false,
+        );
+        const todayVietnam = new Date(Date.now() + 7 * 3600000)
+          .toISOString()
+          .slice(0, 10);
+        if (
+          death.year !== member.death_year ||
+          dateKeyForValidation(death) > todayVietnam
+        )
+          throw new Error();
+      } catch {
+        throw new BadRequestException(
+          'Ngày mất âm lịch không tồn tại, ở tương lai hoặc không khớp năm mất dương lịch.',
+        );
+      }
+    }
 
     const client = this.supabaseService.createUserClient(accessToken);
     const { data, error } = await client.rpc('save_family_member', {
+      p_death_lunar_year: member.death_lunar_year ?? null,
+      p_death_lunar_leap: member.death_lunar_leap ?? false,
+      p_leap_policy: member.leap_policy ?? 'regular',
+      p_eve_worship_time: member.eve_worship_time ?? '17:00',
       p_id: member.id ?? null,
       p_name: member.name,
       p_role: member.role,
@@ -236,6 +337,11 @@ export class FamilyService {
     });
 
     if (error) {
+      if (error.code === 'PGRST202') {
+        throw new ServiceUnavailableException(
+          'Cơ sở dữ liệu chưa cập nhật S2-03. Cần chạy migration 202612070001_s2_03_memorial_calendar.sql trước khi lưu cấu hình lịch giỗ. Hồ sơ hiện có vẫn được giữ nguyên.',
+        );
+      }
       this.fail(error);
     }
 

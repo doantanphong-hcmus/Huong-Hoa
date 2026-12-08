@@ -17,6 +17,13 @@ export interface Household {
 }
 
 export interface MemorialEvent {
+  id?: string
+  kind?: string
+  note?: string
+  time?: string
+  eve_date?: string
+  eve_lunar?: string
+  eve_time?: string
   date: string
   title: string
   lunar: string

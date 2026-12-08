@@ -26,6 +26,7 @@ const initialMigration = process.argv.includes('--upgrade') ? './fixtures/s2-02-
 await db.exec(await readFile(new URL(initialMigration,import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../../supabase/migrations/202612080002_s2_02_portrait_scope.sql',import.meta.url),'utf8'));
 await db.exec(await readFile(new URL('../../supabase/migrations/202612080003_s2_02_review_hardening.sql',import.meta.url),'utf8'));
+if (memorialPath) await db.exec(await readFile(new URL('../../supabase/migrations/202612080004_s2_03_review_validation.sql',import.meta.url),'utf8'));
 const act = async (id, session=S) => db.exec(`reset role; set role authenticated; set request.jwt.claim.sub='${id}'; set request.jwt.claim.session_id='${session}';`);
 const query = async (sql,args=[]) => (await db.query(sql,args)).rows;
 const denied = async (sql,pattern=/permission denied|Admin|khóa|kết thúc|cấp quyền/) => assert.rejects(db.query(sql),pattern);
