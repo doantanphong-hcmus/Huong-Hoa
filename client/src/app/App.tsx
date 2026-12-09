@@ -152,8 +152,8 @@ export default function App() {
   }
   if (!session) return <LandingPage onLogin={() => { setAuthError(''); setView('login') }} />
   if (view === 'accounts') return session.user.role === 'Admin' ? <AccountsPage user={session.user} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} /> : <main>Bạn không có quyền quản trị tài khoản. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
-  if (view === 'home') return <HomePage user={session.user} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'calendar') return <CalendarPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'home') return <HomePage user={session.user} family={family} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'calendar') return <CalendarPage user={session.user} family={family} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'preparation') return <PreparationPage user={session.user} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'family') return <FamilyPage user={session.user} members={family} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
   return <LandingPage onLogin={() => setView('login')} />

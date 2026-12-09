@@ -1,6 +1,6 @@
 .calendar-page { width: 100%; min-height: 100svh; overflow-x: hidden; color: #2d3f22; background: #efe4c9; }
 .calendar-stage { position: relative; }
-.calendar-canvas { position: absolute; inset: 0 auto auto 0; width: 1672px; height: 1200px; transform-origin: left top; overflow: hidden; background: #f7efdc; }
+.calendar-canvas { position: absolute; inset: 0 auto auto 0; width: 1672px; min-height: 1200px; transform-origin: left top; overflow: hidden; background: #f7efdc; }
 .calendar-content { min-height: 1108px; padding: 42px 105px 70px; background: radial-gradient(circle at 16% 20%, rgba(255,255,255,.82), transparent 34%), radial-gradient(circle at 84% 72%, rgba(181,145,77,.12), transparent 34%), #f5ecd8; }
 .calendar-heading { height: 112px; display: flex; align-items: flex-start; justify-content: space-between; }
 .calendar-heading p { margin: 3px 0 8px; color: #a54729; font-size: 14px; font-weight: 600; letter-spacing: 5px; }
@@ -44,3 +44,134 @@
 .calendar-event-detail p { margin: 7px 0; color: #5d594e; font-size: 17px; }
 .calendar-event-detail button { height: 46px; margin-top: 21px; padding: 0 20px; border: 0; border-radius: 8px; color: #fff9ec; background: #3b512a; display: inline-flex; align-items: center; gap: 35px; font-family: "Lora", Georgia, serif; font-size: 18px; cursor: pointer; }
 .calendar-event-detail button img { width: 22px; filter: brightness(0) invert(1); }
+
+.annual {
+    margin: 48px 0;
+    color: #2d3f22;
+}
+
+.annual__head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: 20px;
+}
+
+.annual__head p {
+    margin: 0 0 8px;
+    color: #a33d28;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 4px;
+}
+
+.annual__head h2 {
+    margin: 0;
+    font-family: "Lora", Georgia, serif;
+    font-size: 34px;
+    font-weight: 500;
+}
+
+.annual__filters {
+    display: flex;
+    align-items: flex-end;
+    gap: 16px;
+}
+
+.annual__filters label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: #7b6749;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.annual__filters select,
+.annual__year input {
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid rgba(74, 77, 46, .45);
+    border-radius: 8px;
+    color: #2d3f22;
+    background: rgba(255, 250, 239, .8);
+    font-size: 16px;
+}
+
+.annual__year {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.annual__year input {
+    width: 88px;
+    text-align: center;
+}
+
+.annual__year button {
+    width: 42px;
+    height: 42px;
+    border: 1px solid rgba(74, 77, 46, .45);
+    border-radius: 8px;
+    color: #3b512a;
+    background: rgba(255, 250, 239, .8);
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.annual__year .annual__today {
+    width: auto;
+    padding: 0 14px;
+    font-size: 15px;
+}
+
+.annual__scroll {
+    overflow-x: auto;
+    border: 1px solid rgba(74, 77, 46, .3);
+    border-radius: 14px;
+    background: rgba(255, 250, 239, .58);
+}
+
+.annual table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 16px;
+}
+
+.annual th {
+    padding: 14px 16px;
+    color: #a33d28;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    text-align: left;
+    text-transform: uppercase;
+    border-bottom: 1px solid rgba(74, 77, 46, .3);
+}
+
+.annual td {
+    padding: 13px 16px;
+    border-bottom: 1px solid rgba(73, 71, 45, .16);
+}
+
+.annual tr.is-past td {
+    color: rgba(93, 89, 78, .5);
+}
+
+.annual__empty {
+    padding: 28px 0;
+    color: #746c5e;
+    font-family: "Lora", Georgia, serif;
+    font-style: italic;
+    font-size: 18px;
+    text-align: center;
+}
+
+.annual__note {
+    margin: 12px 0 0;
+    color: #7c5e43;
+    font-size: 14px;
+    font-style: italic;
+}
