@@ -1,5 +1,5 @@
-export type AppView = 'landing' | 'login' | 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'
-export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'>
+export type AppView = 'landing' | 'login' | 'home' | 'calendar' | 'preparation' | 'family' | 'memories' | 'accounts'
+export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family' | 'memories' | 'accounts'>
 
 export interface MemorialTask {
   id: string | number

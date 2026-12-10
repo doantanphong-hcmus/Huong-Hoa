@@ -1,7 +1,7 @@
-.calendar-page { width: 100%; min-height: 100svh; overflow-x: hidden; color: #2d3f22; background: #efe4c9; }
-.calendar-stage { position: relative; }
-.calendar-canvas { position: absolute; inset: 0 auto auto 0; width: 1672px; height: 1200px; transform-origin: left top; overflow: hidden; background: #f7efdc; }
-.calendar-content { min-height: 1108px; padding: 42px 105px 70px; background: radial-gradient(circle at 16% 20%, rgba(255,255,255,.82), transparent 34%), radial-gradient(circle at 84% 72%, rgba(181,145,77,.12), transparent 34%), #f5ecd8; }
+.calendar-page { width: 100%; min-height: 100svh; overflow-x: hidden; color: #2d3f22; background: #f7f0df; }
+.calendar-stage { position: relative; width: 100%; max-width: 1672px; margin: 0 auto; min-height: 100svh; }
+.calendar-canvas { position: relative; width: 100%; min-height: 100svh; background: #f7f0df; }
+.calendar-content { min-height: calc(100svh - 92px); padding: 42px clamp(20px, 5vw, 84px) 70px; background: radial-gradient(circle at 16% 20%, rgba(255,255,255,.82), transparent 34%), radial-gradient(circle at 84% 72%, rgba(181,145,77,.12), transparent 34%), #f7f0df; }
 .calendar-heading { height: 112px; display: flex; align-items: flex-start; justify-content: space-between; }
 .calendar-heading p { margin: 3px 0 8px; color: #a54729; font-size: 14px; font-weight: 600; letter-spacing: 5px; }
 .calendar-heading h1 { margin: 0; font-family: "Lora", Georgia, serif; font-size: 54px; font-weight: 500; letter-spacing: -2px; }
@@ -12,7 +12,9 @@
 .calendar-bloc > img { position: absolute; inset: 0; width: 700px; height: 936px; object-fit: fill; display: block; }
 .calendar-sheet { position: absolute; left: 69px; top: 115px; width: 562px; color: #4a2f20; }
 .calendar-month-switcher { height: 93px; display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; border-bottom: 1px solid rgba(153,55,34,.45); }
-.calendar-month-switcher button { width: 44px; height: 44px; border: 1px solid rgba(133,48,31,.48); border-radius: 50%; color: #9f3524; background: rgba(255,250,237,.58); font-family: Georgia, serif; font-size: 35px; line-height: 1; cursor: pointer; }
+.calendar-month-switcher button { width: 44px; height: 44px; padding: 0 0 4px; display: grid; place-items: center; border: 1px solid rgba(133,48,31,.48); border-radius: 50%; color: #9f3524; background: rgba(255,250,237,.58); font-family: Georgia, serif; font-size: 32px; line-height: 1; cursor: pointer; }
+.calendar-year-row { display: flex; flex-direction: row !important; align-items: center; justify-content: center; gap: 10px; }
+.calendar-month-switcher button.calendar-today-btn { width: auto; height: 28px; padding: 0 10px; border-radius: 999px; font-family: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .calendar-month-switcher div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .calendar-month-switcher strong { color: #a73b26; font-family: "Lora", Georgia, serif; font-size: 29px; font-weight: 600; letter-spacing: 3px; }
 .calendar-month-switcher span { color: #725139; font-size: 16px; letter-spacing: 5px; }

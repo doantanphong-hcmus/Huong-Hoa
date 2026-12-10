@@ -7,6 +7,7 @@ import CalendarPage from '../features/calendar/CalendarPage'
 import FamilyPage from '../features/family/FamilyPage'
 import HomePage from '../features/home/HomePage'
 import LandingPage from '../features/landing/LandingPage'
+import MemoriesPage from '../features/memories/MemoriesPage'
 import PreparationPage from '../features/preparation/PreparationPage'
 import type { MemorialEvent } from '../types/app'
 import { apiRequest } from '../lib/api'
@@ -18,9 +19,50 @@ import type { AppView, UpdateOccasion } from '../types/app'
 
 interface CalendarResult { year: number; events: MemorialEvent[]; warnings: string[] }
 
+const DEFAULT_FAMILY_SLUG = 'ho-doan'
+
+const STATIC_VIEW_PATHS: Partial<Record<AppView, string>> = {
+  landing: '/',
+  login: '/login',
+  home: '/dashboard',
+}
+
+const FAMILY_SUB_PATHS: Partial<Record<AppView, string>> = {
+  family: 'family',
+  calendar: 'calendar',
+  preparation: 'preparation',
+  memories: 'memories',
+  accounts: 'accounts',
+}
+
+const PROTECTED_VIEWS = new Set<AppView>(['home', 'family', 'calendar', 'preparation', 'memories', 'accounts'])
+
+function extractFamilySlug(pathname: string): string {
+  const match = pathname.match(/^\/dashboard\/([^/]+)\//)
+  return match?.[1] || DEFAULT_FAMILY_SLUG
+}
+
+function pathForView(view: AppView, currentPathname: string): string {
+  const staticPath = STATIC_VIEW_PATHS[view]
+  if (staticPath) return staticPath
+  const subPath = FAMILY_SUB_PATHS[view]
+  if (subPath) return `/dashboard/${extractFamilySlug(currentPathname)}/${subPath}`
+  return '/'
+}
+
+function viewFromPath(pathname: string): AppView {
+  const normalized = pathname.replace(/\/+$/, '') || '/'
+  if (normalized === '/') return 'landing'
+  if (normalized === '/login') return 'login'
+  if (normalized === '/dashboard') return 'home'
+  const match = normalized.match(/^\/dashboard\/[^/]+\/(family|calendar|preparation|memories|accounts)$/)
+  if (match) return match[1] as AppView
+  return 'landing'
+}
+
 export default function App() {
   const [invitation, setInvitation] = useState(readInvitation)
-  const [view, setView] = useState<AppView>('landing')
+  const [view, setView] = useState<AppView>(() => viewFromPath(window.location.pathname))
   const [session, setSession] = useState<AuthSession | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [authError, setAuthError] = useState('')
@@ -43,6 +85,24 @@ export default function App() {
   const familyLoadedAt = useRef(0)
   currentSession.current = session
   currentView.current = view
+
+  useEffect(() => {
+    const onPopState = () => setView(viewFromPath(window.location.pathname))
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  useEffect(() => {
+    if (invitation) return
+    if (!checkingSession && !session && PROTECTED_VIEWS.has(view)) {
+      setView('login')
+      return
+    }
+    const targetPath = pathForView(view, window.location.pathname)
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath)
+    }
+  }, [view, session, checkingSession, invitation])
   const updateOccasion: UpdateOccasion = (id, updater) => setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
 
   useEffect(() => {
@@ -194,5 +254,6 @@ export default function App() {
   if (view === 'calendar') return <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'preparation') return <PreparationPage user={session.user} initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'family') return <FamilyPage user={session.user} members={family} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'memories') return <MemoriesPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   return <LandingPage onLogin={() => setView('login')} />
 }

@@ -22,7 +22,6 @@ interface CalendarPageProps {
 }
 
 export default function CalendarPage({ user, status, onPlan, occasions, onYearChange, onNavigate, onLogout }: CalendarPageProps) {
-  const [scale, setScale] = useState(() => window.innerWidth / 1672)
   const [visibleMonth, setVisibleMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [selectedDate, setSelectedDate] = useState('')
   const [yearDraft, setYearDraft] = useState(() => String(new Date().getFullYear()))
@@ -31,10 +30,7 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
     window.scrollTo(0, 0)
-    const updateScale = () => setScale(window.innerWidth / 1672)
-    window.addEventListener('resize', updateScale)
     return () => {
-      window.removeEventListener('resize', updateScale)
       document.documentElement.classList.remove('home-is-open')
     }
   }, [])
@@ -53,7 +49,7 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
     return date.getFullYear() === year && date.getMonth() === month
   })
   const selectedEvents = monthEvents.filter((event) => event.date === selectedDate)
-  const details = selectedEvents.length ? selectedEvents : monthEvents.slice(0, 1)
+  const details = selectedDate ? selectedEvents : monthEvents.slice(0, 1)
 
   const commitYear = () => {
     const next = Number(yearDraft)
@@ -73,8 +69,8 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
 
   return (
     <div className="calendar-page">
-      <div className="calendar-stage" style={{ width: 1672 * scale, height: (status ? 1400 : 1200) * scale }}>
-        <div className="calendar-canvas" style={{ height: status ? 1400 : 1200, transform: `scale(${scale})` }}>
+      <div className="calendar-stage">
+        <div className="calendar-canvas">
           <AppHeader user={user} active="calendar" onNavigate={onNavigate} onLogout={onLogout} />
           <main className="calendar-content">
             <div className="calendar-heading">
@@ -93,7 +89,7 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
                 <div className="calendar-sheet">
                   <div className="calendar-month-switcher">
                     <button type="button" onClick={() => moveMonth(-1)} aria-label="Tháng trước">‹</button>
-                    <div><strong>{monthNames[month]}</strong><label>Năm <input aria-label="Năm dương lịch đang xem" type="number" min="1801" max="2198" value={yearDraft} onChange={(event) => setYearDraft(event.target.value)} onBlur={commitYear} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitYear() } }} style={{ width: 90 }} /></label></div>
+                    <div><strong>{monthNames[month]}</strong><div className="calendar-year-row"><label>Năm <input aria-label="Năm dương lịch đang xem" type="number" min="1801" max="2198" value={yearDraft} onChange={(event) => setYearDraft(event.target.value)} onBlur={commitYear} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitYear() } }} style={{ width: 90 }} /></label><button type="button" onClick={() => { const now = new Date(); const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; setVisibleMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setYearDraft(String(now.getFullYear())); setSelectedDate(todayKey); onYearChange(now.getFullYear()) }} className="calendar-today-btn">Hôm nay</button></div></div>
                     <button type="button" onClick={() => moveMonth(1)} aria-label="Tháng sau">›</button>
                   </div>
                   <div className="calendar-weekdays">{weekDays.map((day) => <span key={day}>{day}</span>)}</div>
