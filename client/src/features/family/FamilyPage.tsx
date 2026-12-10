@@ -485,10 +485,10 @@ export default function FamilyPage({
     const viewW = viewport.clientWidth
     const viewH = viewport.clientHeight
     if (canvasW > 0 && canvasH > 0) {
-      setCanvasSize({ width: canvasW, height: canvasH })
+      setCanvasSize((prev) => (prev.width === canvasW && prev.height === canvasH ? prev : { width: canvasW, height: canvasH }))
       if (viewW > 0 && viewH > 0) {
-        const nextFit = Math.max(0.42, Math.min(1, (viewW - 16) / canvasW, (viewH - 16) / canvasH))
-        setFitScale(Number(nextFit.toFixed(3)))
+        const nextFit = Number(Math.max(0.42, Math.min(1, (viewW - 16) / canvasW, (viewH - 16) / canvasH)).toFixed(3))
+        setFitScale((prev) => (prev === nextFit ? prev : nextFit))
       }
     }
 

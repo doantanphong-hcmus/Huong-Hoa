@@ -82,6 +82,7 @@ export default function App() {
   const initialInvitation = useRef(invitation)
   const currentSession = useRef(session)
   const currentView = useRef(view)
+  const intendedView = useRef<AppView | null>(null)
   const familyLoadedAt = useRef(0)
   currentSession.current = session
   currentView.current = view
@@ -95,6 +96,7 @@ export default function App() {
   useEffect(() => {
     if (invitation) return
     if (!checkingSession && !session && PROTECTED_VIEWS.has(view)) {
+      intendedView.current = view
       setView('login')
       return
     }
@@ -111,7 +113,9 @@ export default function App() {
     void authApi.restoreSession().then((restored) => {
       if (!active) return
       setSession(restored)
-      if (restored) setView('home')
+      if (restored) {
+        setView((current) => (current === 'landing' || current === 'login' ? 'home' : current))
+      }
       setCheckingSession(false)
     }).catch((error: unknown) => {
       if (!active) return
@@ -201,7 +205,9 @@ export default function App() {
     try {
       const result = await authApi.login(email, password)
       setSession(result)
-      setView('home')
+      const nextView = intendedView.current ?? 'home'
+      intendedView.current = null
+      setView(nextView)
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Không kết nối được tới máy chủ backend.')
     }
