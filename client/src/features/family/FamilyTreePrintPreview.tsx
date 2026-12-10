@@ -115,9 +115,29 @@ export default function FamilyTreePrintPreview({
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div className="family-print-toolbar">
-        <div className="family-print-toolbar__meta">
-          <strong id="family-print-title">Xem trước bản in Phả đồ (Khổ A4 ngang)</strong>
-          <span className="family-print-badge">{formatSplitModeLabel(plan)}</span>
+        <div className="family-print-toolbar__top">
+          <div className="family-print-toolbar__meta">
+            <strong id="family-print-title">Xem trước bản in Phả đồ (Khổ A4 ngang)</strong>
+            <span className="family-print-badge">{formatSplitModeLabel(plan)}</span>
+          </div>
+
+          <div className="family-print-toolbar__actions">
+            <button
+              type="button"
+              className="family-print-btn"
+              onClick={() => setPreviewMode((m) => (m === 'overview' ? 'actual' : 'overview'))}
+            >
+              {previewMode === 'overview' ? 'Xem kích thước thật' : 'Thu gọn tổng thể'}
+            </button>
+
+            <button type="button" className="family-print-btn is-primary" onClick={() => window.print()}>
+              ▣&nbsp; In / Xuất PDF ({plan.totalPages} trang)
+            </button>
+
+            <button type="button" className="family-print-btn" onClick={onClose}>
+              Đóng
+            </button>
+          </div>
         </div>
 
         <div className="family-print-toolbar__controls">
@@ -158,32 +178,15 @@ export default function FamilyTreePrintPreview({
             </button>
           </div>
 
-          {plan.totalPages > 1 && (
-            <label className="family-print-check">
-              <input
-                type="checkbox"
-                checked={showGuides}
-                onChange={(event) => setShowGuides(event.target.checked)}
-              />
-              <span>Hiện mép ghép trang</span>
-            </label>
-          )}
-
-          <button
-            type="button"
-            className="family-print-btn"
-            onClick={() => setPreviewMode((m) => (m === 'overview' ? 'actual' : 'overview'))}
-          >
-            {previewMode === 'overview' ? 'Xem kích thước thật' : 'Thu gọn tổng thể'}
-          </button>
-
-          <button type="button" className="family-print-btn is-primary" onClick={() => window.print()}>
-            ▣&nbsp; In / Xuất PDF ({plan.totalPages} trang)
-          </button>
-
-          <button type="button" className="family-print-btn" onClick={onClose}>
-            Đóng
-          </button>
+          <label className={`family-print-check${plan.totalPages <= 1 ? ' is-disabled' : ''}`}>
+            <input
+              type="checkbox"
+              checked={showGuides}
+              disabled={plan.totalPages <= 1}
+              onChange={(event) => setShowGuides(event.target.checked)}
+            />
+            <span>Hiện mép ghép trang</span>
+          </label>
         </div>
       </div>
 

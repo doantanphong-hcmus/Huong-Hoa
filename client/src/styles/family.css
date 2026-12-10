@@ -282,20 +282,32 @@
 }
 .family-print-toolbar {
   flex: none;
-  padding: 12px 24px;
+  padding: 10px 24px 12px;
   background: #fbf7ee;
   border-bottom: 1px solid #c9b796;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.family-print-toolbar__top {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 18px;
+  gap: 10px 16px;
 }
 .family-print-toolbar__meta {
   display: flex;
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+}
+.family-print-toolbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
 }
 .family-print-toolbar__meta strong {
   font-family: "Lora", Georgia, serif;
@@ -365,6 +377,10 @@
   color: #263c1d;
   cursor: pointer;
 }
+.family-print-check.is-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .family-print-check input {
   width: 16px;
   height: 16px;
@@ -389,6 +405,8 @@
   border-color: #3b512a;
   background: #3b512a;
   color: #fffaf0;
+  min-width: 196px;
+  font-variant-numeric: tabular-nums;
 }
 .family-print-btn.is-primary:hover {
   background: #304422;
@@ -397,10 +415,13 @@
   flex: 1;
   overflow: auto;
   padding: 24px;
-  display: flex;
-  justify-content: center;
-  align-items: flex-start;
+  display: block;
+  scrollbar-width: auto;
+  scrollbar-color: #c99538 rgba(18, 22, 16, .65);
 }
+.family-print-scroll::-webkit-scrollbar { width: 11px; height: 11px; }
+.family-print-scroll::-webkit-scrollbar-track { background: rgba(18, 22, 16, .65); }
+.family-print-scroll::-webkit-scrollbar-thumb { background: #c99538; border-radius: 999px; border: 2px solid rgba(18, 22, 16, .65); }
 .family-print-stage-sizer {
   position: relative;
   flex: none;
