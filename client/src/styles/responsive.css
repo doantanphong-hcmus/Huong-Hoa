@@ -156,5 +156,7 @@
   .family-editor__confirm,
   .home-notif__dropdown,
   .home-account__dropdown,
+  .calendar-year-dropdown,
   .prep-toast { transition-duration: 100ms; transform: none !important; translate: none !important; scale: none !important; }
+  .calendar-year-dropdown { transform: translateX(-50%) !important; }
 }

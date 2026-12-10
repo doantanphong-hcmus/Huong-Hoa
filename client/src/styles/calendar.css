@@ -17,15 +17,26 @@
 .calendar-month-switcher > div { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .calendar-month-switcher strong { color: #a73b26; font-family: "Lora", Georgia, serif; font-size: 29px; font-weight: 600; letter-spacing: 3px; }
 .calendar-year-row { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; }
-.calendar-year-control { height: 28px; padding: 0 4px; display: inline-flex; flex-direction: row; align-items: center; gap: 2px; border: 1px solid rgba(133,48,31,.4); border-radius: 999px; background: rgba(255,250,237,.64); transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease; }
-.calendar-year-control:focus-within { border-color: #9f3524; background: rgba(255,252,244,.95); box-shadow: 0 0 0 2px rgba(159, 53, 36, .14); }
-.calendar-year-step { width: 22px; height: 22px; padding: 0 0 2px; border: 0; border-radius: 50%; background: transparent; color: #9f3524; font-family: Georgia, serif; font-size: 16px; line-height: 1; display: grid; place-items: center; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; }
-.calendar-year-step:hover:not(:disabled) { background: rgba(164, 59, 40, .12); }
-.calendar-year-step:disabled { opacity: .35; cursor: default; }
-.calendar-year-field { display: inline-flex; align-items: center; gap: 4px; padding: 0 4px; cursor: text; }
-.calendar-year-label { font-family: "Lora", Georgia, serif; font-size: 13px; letter-spacing: .3px; color: #725139; }
-.calendar-year-field input { width: 46px; height: 22px; padding: 0 2px; border: 0; border-bottom: 1px dashed rgba(133,48,31,.38); border-radius: 4px; background: transparent; color: #8f2d20; font-family: "Lora", Georgia, serif; font-size: 15px; font-weight: 600; letter-spacing: .8px; text-align: center; transition: border-color 140ms ease; }
-.calendar-year-field input:focus-visible { outline: 2px solid #9f3524; outline-offset: 1px; border-bottom-color: transparent; }
+.calendar-year-picker { position: relative; display: inline-flex; align-items: center; }
+.calendar-year-trigger { height: 28px; padding: 0 10px 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid rgba(133,48,31,.42); border-radius: 999px; background: rgba(255,250,237,.64); color: #8f2d20; font-family: "Lora", Georgia, serif; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease; }
+.calendar-year-trigger:hover, .calendar-year-trigger.is-open { background: rgba(255,252,244,.94); border-color: #9f3524; box-shadow: 0 2px 8px rgba(133, 48, 31, .12); }
+.calendar-year-label { font-size: 13px; letter-spacing: .3px; color: #725139; font-weight: 500; }
+.calendar-year-value { font-size: 15px; font-weight: 600; letter-spacing: .6px; color: #8f2d20; }
+.calendar-year-chevron { color: #9f3524; transition: transform 200ms cubic-bezier(.22, 1, .36, 1); }
+.calendar-year-trigger.is-open .calendar-year-chevron { transform: rotate(180deg); }
+.calendar-year-dropdown { position: absolute; left: 50%; top: calc(100% + 6px); z-index: 30; width: 224px; padding: 8px; border: 1px solid #c4a97d; border-radius: 12px; background: #fbf5e7; box-shadow: 0 14px 32px rgba(74, 47, 32, .2); opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(-50%); transform-origin: top center; transition: opacity 180ms cubic-bezier(.22, 1, .36, 1), transform 200ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 200ms; }
+.calendar-year-dropdown::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 10px; }
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-year-dropdown { transform: translateX(-50%) translateY(-8px) scale(.97); }
+}
+.calendar-year-dropdown.is-open { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 180ms cubic-bezier(.22, 1, .36, 1), transform 200ms cubic-bezier(.22, 1, .36, 1), visibility 0s linear 0s; }
+@media (prefers-reduced-motion: no-preference) {
+  .calendar-year-dropdown.is-open { transform: translateX(-50%) translateY(0) scale(1); }
+}
+.calendar-year-grid { max-height: 228px; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; overscroll-behavior: contain; }
+.calendar-year-grid button { height: 32px; padding: 0 6px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #4a2f20; font-family: "Lora", Georgia, serif; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease; }
+.calendar-year-grid button:hover { background: rgba(164, 59, 40, .1); color: #8f2d20; }
+.calendar-year-grid button.is-selected { background: #a43b28; border-color: #a43b28; color: #fff8e9; font-weight: 600; }
 .calendar-today-btn { width: auto; height: 28px; padding: 0 11px; border: 1px solid rgba(133,48,31,.42); border-radius: 999px; color: #9f3524; background: rgba(255,250,237,.64); font-family: "Lora", Georgia, serif; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
 .calendar-today-btn:hover { background: rgba(164, 59, 40, .1); border-color: #9f3524; }
 .calendar-weekdays { height: 46px; display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; padding-bottom: 8px; color: #a43b28; font-size: 14px; font-weight: 600; text-align: center; }
