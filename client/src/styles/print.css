@@ -28,7 +28,9 @@
     transform-origin: left top !important;
     background: #fff !important;
   }
-  .family-scroll { position: absolute !important; inset: 0 !important; width: 1672px !important; height: 941px !important; overflow: hidden !important; }
+  .family-scroll-frame { width: 1672px !important; height: 941px !important; overflow: visible !important; }
+  .family-scroll { position: absolute !important; inset: 0 !important; width: 1672px !important; height: 941px !important; overflow: hidden !important; transform: none !important; }
+  .family-tree-viewport { overflow: visible !important; }
   .family-scroll__sheet { clip-path: inset(0) !important; transition: none !important; }
   .family-scroll__roller { display: none !important; }
   .family-scroll__tie { display: none !important; }

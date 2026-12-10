@@ -31,6 +31,7 @@ try {
     partitionQuickAddCandidates,
     validateEditorFields,
   } = await server.ssrLoadModule('/src/features/family/tabletQuickAdd.ts')
+  const { buildFullTreeRows, buildThreeGenRows } = await server.ssrLoadModule('/src/features/family/familyTreeLayout.ts')
 
   const living = { birth_year: 1950, death_year: null, lunar_day: null, lunar_month: null, death_lunar_year: null, death_lunar_leap: false }
   assert.equal(validateMemberDates(living),null)
@@ -105,6 +106,36 @@ try {
     'tablet-add',
   )
   assert.ok(partialLunar.lunar_month)
+
+  // Full-tree layout checks across 5 generations & collateral branches
+  const mk = (id, name, generation, extra = {}) => ({
+    ...createEmptyMemberDraft({ name, generation, ...extra }),
+    id,
+    is_hidden: false,
+  })
+  const fiveGen = [
+    mk('an', 'Đoàn Văn An', 1, { birth_year: 1918, death_year: 1996, spouse_id: 'sen' }),
+    mk('sen', 'Nguyễn Thị Sen', 1, { birth_year: 1922, death_year: 2004, spouse_id: 'an' }),
+    mk('hai', 'Đoàn Văn Hải', 2, { birth_year: 1945, death_year: 2019, father_id: 'an', mother_id: 'sen', spouse_id: 'mai' }),
+    mk('mai', 'Lê Thị Mai', 2, { birth_year: 1948, spouse_id: 'hai' }),
+    mk('tu', 'Đoàn Văn Tư', 2, { birth_year: 1954, father_id: 'an', mother_id: 'sen', spouse_id: 'lien' }),
+    mk('lien', 'Phạm Thị Liên', 2, { birth_year: 1956, spouse_id: 'tu' }),
+    mk('khang', 'Đoàn Minh Khang', 3, { birth_year: 1974, father_id: 'hai', mother_id: 'mai' }),
+    mk('bao', 'Đoàn Gia Bảo', 3, { birth_year: 1982, father_id: 'tu', mother_id: 'lien' }),
+    mk('phong', 'Đoàn Tấn Phong', 4, { birth_year: 1998, father_id: 'khang' }),
+    mk('huy', 'Đoàn Gia Huy', 5, { birth_year: 2022, father_id: 'phong' }),
+  ]
+  const fullRows = buildFullTreeRows(fiveGen)
+  assert.deepEqual(fullRows.map((r) => r.generation), [1, 2, 3, 4, 5])
+  assert.equal(fullRows[1].units.length, 2) // 2 couples in gen 2
+  assert.deepEqual(
+    fullRows[2].units.map((u) => u.primary.id),
+    ['khang', 'bao'], // ordered by parent branch (hai before tu)
+  )
+  const threeRows = buildThreeGenRows(fiveGen, fiveGen[0])
+  assert.deepEqual(threeRows.map((r) => r.generation), [1, 2])
+  // Children's spouses (Mai & Liên) are included in the 3-gen slice
+  assert.equal(threeRows[1].units.length, 2)
 } finally { await server.close() }
 
 console.log('family data and living-profile validation checks passed')

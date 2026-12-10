@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import AppHeader from '../../components/AppHeader'
 import type { AuthUser } from '../../lib/api'
@@ -14,6 +14,8 @@ import phoenixDividerImage from '../../assets/images/family/phoenix-divider.png'
 import type { Navigate } from '../../types/app'
 import DigitalTabletPanel from './DigitalTabletPanel'
 import { formatSouthernRankLabel, getKinshipTitle, normalizeText } from './kinship'
+import { buildFullTreeRows, buildThreeGenRows } from './familyTreeLayout'
+import type { ConnectorLine } from './familyTreeLayout'
 import {
   createEmptyMemberDraft,
   findMatchingMembers,
@@ -75,6 +77,15 @@ export default function FamilyPage({
   const [togglingHidden, setTogglingHidden] = useState(false)
   const [focusId, setFocusId] = useState('')
   const [titleFilter, setTitleFilter] = useState('all')
+  const [treeView, setTreeView] = useState<'full' | 'three'>('full')
+  const [treeZoom, setTreeZoom] = useState<'fit' | number>('fit')
+  const [fitScale, setFitScale] = useState(1)
+  const [scrollScale, setScrollScale] = useState(1)
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
+  const [connectorPaths, setConnectorPaths] = useState<ConnectorLine[]>([])
+  const contentRef = useRef<HTMLElement | null>(null)
+  const treeViewportRef = useRef<HTMLDivElement | null>(null)
+  const treeCanvasRef = useRef<HTMLDivElement | null>(null)
 
   const treeMembers = members.filter((member) => !member.is_hidden)
   const visibleMembers = members.filter(
@@ -92,35 +103,13 @@ export default function FamilyPage({
     )
   }, [treeMembers, focusId, selectedId])
 
-  // Gom 3 thế hệ quanh focusMember:
-  // Tầng 1: Cha, mẹ của tâm điểm
-  // Tầng 2: Tâm điểm, Vợ/Chồng, Anh/Chị/Em ruột
-  // Tầng 3: Con ruột của tâm điểm
-  const threeGenRows = useMemo(() => {
-    if (!focusMember) return []
-
-    const parents = treeMembers.filter(
-      (m) => m.id === focusMember.father_id || m.id === focusMember.mother_id,
-    )
-
-    const sameGenPeers = treeMembers.filter((m) => {
-      if (m.id === focusMember.id) return true
-      if (m.id === focusMember.spouse_id || m.spouse_id === focusMember.id) return true
-      const shareFather = focusMember.father_id && m.father_id === focusMember.father_id
-      const shareMother = focusMember.mother_id && m.mother_id === focusMember.mother_id
-      return Boolean(shareFather || shareMother)
-    })
-
-    const children = treeMembers.filter(
-      (m) => m.father_id === focusMember.id || m.mother_id === focusMember.id,
-    )
-
-    return [
-      { key: 'upper', label: 'THẾ HỆ CHA MẸ', items: parents },
-      { key: 'current', label: `THẾ HỆ ĐỜI ${focusMember.generation} (TÂM ĐIỂM)`, items: sameGenPeers },
-      { key: 'lower', label: 'THẾ HỆ CON CÁI', items: children },
-    ].filter((row) => row.items.length > 0)
-  }, [treeMembers, focusMember])
+  const fullTreeRows = useMemo(() => buildFullTreeRows(treeMembers), [treeMembers])
+  const threeGenRows = useMemo(
+    () => buildThreeGenRows(treeMembers, focusMember),
+    [treeMembers, focusMember],
+  )
+  const displayedRows = treeView === 'full' ? fullTreeRows : threeGenRows
+  const effectiveTreeZoom = treeZoom === 'fit' ? fitScale : treeZoom
 
   const isMemberMatched = (member: FamilyMemberRecord) => {
     const matchesGen = generation === 'all' || member.generation === Number(generation)
@@ -143,9 +132,26 @@ export default function FamilyPage({
     return treeMembers.filter((m) => normalizeText(m.name).includes(normalizedQuery)).slice(0, 6)
   }, [treeMembers, query])
 
-  const handleFocusMember = (memberId: string) => {
+  const handleFocusMember = (memberId: string, scrollIntoView = false) => {
     setFocusId(memberId)
     setSelectedId(memberId)
+    if (scrollIntoView) {
+      window.requestAnimationFrame(() => {
+        const target = treeCanvasRef.current?.querySelector<HTMLElement>(`[data-member-id="${memberId}"]`)
+        target?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+      })
+    }
+  }
+
+  const handleFitTree = () => {
+    setTreeZoom('fit')
+    treeViewportRef.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' })
+  }
+
+  const stepTreeZoom = (delta: number) => {
+    const base = treeZoom === 'fit' ? fitScale : treeZoom
+    const next = Math.max(0.45, Math.min(1.4, Math.round((base + delta) * 20) / 20))
+    setTreeZoom(next)
   }
   const selectedMember = visibleMembers.find((member) => member.id === selectedId) ?? visibleMembers[0]
   const familyGenerations = Array.from(
@@ -455,6 +461,117 @@ export default function FamilyPage({
     return () => window.clearTimeout(treeTimer.current)
   }, [tab])
 
+  useEffect(() => {
+    const container = contentRef.current
+    if (!container) return undefined
+    const updateScrollScale = () => {
+      const width = container.clientWidth
+      if (width > 0) setScrollScale(Math.min(1, width / 1672))
+    }
+    updateScrollScale()
+    const observer = new ResizeObserver(updateScrollScale)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [tab])
+
+  useLayoutEffect(() => {
+    if (tab !== 'tree') return
+    const canvas = treeCanvasRef.current
+    const viewport = treeViewportRef.current
+    if (!canvas || !viewport) return
+
+    const canvasW = canvas.scrollWidth
+    const canvasH = canvas.scrollHeight
+    const viewW = viewport.clientWidth
+    const viewH = viewport.clientHeight
+    if (canvasW > 0 && canvasH > 0) {
+      setCanvasSize({ width: canvasW, height: canvasH })
+      if (viewW > 0 && viewH > 0) {
+        const nextFit = Math.max(0.42, Math.min(1, (viewW - 16) / canvasW, (viewH - 16) / canvasH))
+        setFitScale(Number(nextFit.toFixed(3)))
+      }
+    }
+
+    const getBox = (el: HTMLElement) => {
+      let x = 0
+      let y = 0
+      let node: HTMLElement | null = el
+      while (node && node !== canvas) {
+        x += node.offsetLeft
+        y += node.offsetTop
+        node = node.offsetParent as HTMLElement | null
+      }
+      return {
+        top: y,
+        bottom: y + el.offsetHeight,
+        centerX: x + el.offsetWidth / 2,
+        centerY: y + el.offsetHeight / 2,
+      }
+    }
+
+    const boxes = new Map<string, ReturnType<typeof getBox>>()
+    canvas.querySelectorAll<HTMLElement>('[data-member-id]').forEach((el) => {
+      const id = el.dataset.memberId
+      if (id) boxes.set(id, getBox(el))
+    })
+
+    const groups = new Map<string, { px: number; py: number; stemStartY: number; children: Array<{ cx: number; cy: number }> }>()
+    for (const row of displayedRows) {
+      for (const unit of row.units) {
+        for (const member of unit.spouse ? [unit.primary, unit.spouse] : [unit.primary]) {
+          const childBox = boxes.get(member.id)
+          if (!childBox) continue
+          const fatherBox = member.father_id ? boxes.get(member.father_id) : undefined
+          const motherBox = member.mother_id ? boxes.get(member.mother_id) : undefined
+          if (!fatherBox && !motherBox) continue
+
+          let px = 0
+          let py = 0
+          let stemStartY = 0
+          if (fatherBox && motherBox) {
+            px = (fatherBox.centerX + motherBox.centerX) / 2
+            py = Math.max(fatherBox.bottom, motherBox.bottom)
+            stemStartY = Math.abs(fatherBox.centerY - motherBox.centerY) < 20 ? fatherBox.centerY : py
+          } else {
+            const parentBox = (fatherBox ?? motherBox)!
+            px = parentBox.centerX
+            py = parentBox.bottom
+            stemStartY = py
+          }
+
+          if (childBox.top <= py + 4) continue
+          const key = `${Math.round(px)}:${Math.round(py)}`
+          const entry = groups.get(key) ?? { px, py, stemStartY, children: [] }
+          entry.children.push({ cx: childBox.centerX, cy: childBox.top })
+          groups.set(key, entry)
+        }
+      }
+    }
+
+    const lines: ConnectorLine[] = []
+    groups.forEach((group, key) => {
+      const minChildY = Math.min(...group.children.map((c) => c.cy))
+      const busY = Math.round(group.py + (minChildY - group.py) * 0.45)
+      if (group.children.length === 1 && Math.abs(group.children[0].cx - group.px) < 2) {
+        lines.push({
+          key,
+          d: `M ${group.px.toFixed(1)} ${group.stemStartY.toFixed(1)} V ${group.children[0].cy.toFixed(1)}`,
+        })
+        return
+      }
+      const minX = Math.min(group.px, ...group.children.map((c) => c.cx))
+      const maxX = Math.max(group.px, ...group.children.map((c) => c.cx))
+      const segments = [
+        `M ${group.px.toFixed(1)} ${group.stemStartY.toFixed(1)} V ${busY}`,
+        `M ${minX.toFixed(1)} ${busY} H ${maxX.toFixed(1)}`,
+        ...group.children.map((c) => `M ${c.cx.toFixed(1)} ${busY} V ${c.cy.toFixed(1)}`),
+      ]
+      lines.push({ key, d: segments.join(' ') })
+    })
+
+    setConnectorPaths(lines)
+  }, [tab, displayedRows, treeOpen])
+
   return (
     <div className="family-page">
       <div className="family-stage">
@@ -467,117 +584,198 @@ export default function FamilyPage({
               <button className={tab === 'members' ? 'is-active' : ''} type="button" role="tab" aria-selected={tab === 'members'} onClick={() => setTab('members')}>Thành viên</button>
               <button className={tab === 'tablet' ? 'is-active' : ''} type="button" role="tab" aria-selected={tab === 'tablet'} onClick={() => setTab('tablet')}>Bài vị số</button>
             </div>
-            {tab === 'tree' && <div className="family-toolbar__actions"><button type="button">⛶&nbsp; Vừa khung</button><button type="button" onClick={() => window.print()}>▣&nbsp; In phả đồ</button></div>}
+            {tab === 'tree' && (
+              <div className="family-toolbar__actions">
+                <div className="family-zoom-group" role="group" aria-label="Thu phóng phả đồ">
+                  <button type="button" onClick={() => stepTreeZoom(-0.15)} aria-label="Thu nhỏ phả đồ">−</button>
+                  <span>{Math.round(effectiveTreeZoom * 100)}%</span>
+                  <button type="button" onClick={() => stepTreeZoom(0.15)} aria-label="Phóng to phả đồ">＋</button>
+                </div>
+                <button type="button" onClick={handleFitTree}>⛶&nbsp; Vừa khung</button>
+                <button type="button" onClick={() => window.print()}>▣&nbsp; In phả đồ</button>
+              </div>
+            )}
           </div>
 
-          <main className="family-content">
+          <main ref={contentRef} className={`family-content${tab === 'tree' ? ' family-content--tree' : ''}`}>
             {error && <p className="family-load-error" role="alert">{error}</p>}
             {tab === 'tree' ? (
-              <section className={`family-scroll${treeOpen ? ' is-open' : ''}`} aria-label="Gia phả nhà họ Đoàn">
-                <div className="family-scroll__sheet">
-                  <div className="family-scroll__paper">
-                    <img className="family-scroll__backdrop" src={treeFrameImage} alt="" />
-                    <svg className="family-banner-copy" viewBox="0 0 760 145" role="img" aria-label={familyTitle}>
-                      <defs>
-                        <path id="family-title-curve" d="M 55 80 Q 380 24 705 80" />
-                      </defs>
-                      <text className="family-banner-copy__title" textAnchor="middle" style={{ fontSize: familyTitleSize }}><textPath href="#family-title-curve" startOffset="50%" textAnchor="middle">{familyTitle}</textPath></text>
-                    </svg>
-                    <img className="family-calligraphy family-calligraphy--left" src={preserveTraditionCalligraphy} alt="Giữ nếp nhà" />
-                    <img className="family-calligraphy family-calligraphy--right" src={rememberRootsCalligraphy} alt="Nhớ cội nguồn" />
-                    <div className="family-tree-filters">
-                      <div className="family-tree-search">
-                        <input
-                          type="text"
-                          value={query}
-                          onChange={(event) => setQuery(event.target.value)}
-                          placeholder="Tìm theo tên thành viên..."
-                        />
-                        {searchSuggestions.length > 0 && (
-                          <ul className="family-search-dropdown">
-                            {searchSuggestions.map((person) => (
-                              <li key={person.id}>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    handleFocusMember(person.id)
-                                    setQuery('')
-                                  }}
-                                >
-                                  <strong>{person.name}</strong>
-                                  <span>Đời {person.generation}</span>
-                                </button>
-                              </li>
-                            ))}
-                          </ul>
+              <div
+                className="family-scroll-frame"
+                style={{
+                  width: Math.round(1672 * scrollScale),
+                  height: Math.round(941 * scrollScale),
+                }}
+              >
+                <section
+                  className={`family-scroll${treeOpen ? ' is-open' : ''}`}
+                  style={scrollScale < 1 ? { transform: `scale(${scrollScale})` } : undefined}
+                  aria-label="Gia phả nhà họ Đoàn"
+                >
+                  <div className="family-scroll__sheet">
+                    <div className="family-scroll__paper">
+                      <img className="family-scroll__backdrop" src={treeFrameImage} alt="" />
+                      <svg className="family-banner-copy" viewBox="0 0 760 145" role="img" aria-label={familyTitle}>
+                        <defs>
+                          <path id="family-title-curve" d="M 55 80 Q 380 24 705 80" />
+                        </defs>
+                        <text className="family-banner-copy__title" textAnchor="middle" style={{ fontSize: familyTitleSize }}><textPath href="#family-title-curve" startOffset="50%" textAnchor="middle">{familyTitle}</textPath></text>
+                      </svg>
+                      <img className="family-calligraphy family-calligraphy--left" src={preserveTraditionCalligraphy} alt="Giữ nếp nhà" />
+                      <img className="family-calligraphy family-calligraphy--right" src={rememberRootsCalligraphy} alt="Nhớ cội nguồn" />
+                      <div className="family-tree-filters">
+                        <div className="family-tree-search">
+                          <input
+                            type="text"
+                            value={query}
+                            onChange={(event) => setQuery(event.target.value)}
+                            placeholder="Tìm theo tên thành viên..."
+                          />
+                          {searchSuggestions.length > 0 && (
+                            <ul className="family-search-dropdown">
+                              {searchSuggestions.map((person) => (
+                                <li key={person.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      handleFocusMember(person.id, true)
+                                      setQuery('')
+                                    }}
+                                  >
+                                    <strong>{person.name}</strong>
+                                    <span>Đời {person.generation}</span>
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <select
+                          value={titleFilter}
+                          onChange={(event) => setTitleFilter(event.target.value)}
+                          aria-label="Lọc theo tôn xưng"
+                        >
+                          <option value="all">Tất cả tôn xưng</option>
+                          <option value="parents">Cha / Mẹ</option>
+                          <option value="spouse">Vợ / Chồng</option>
+                          <option value="siblings">Anh / Chị / Em</option>
+                          <option value="children">Con</option>
+                        </select>
+
+                        <select
+                          value={generation}
+                          onChange={(event) => setGeneration(event.target.value)}
+                          aria-label="Lọc theo đời thứ"
+                        >
+                          <option value="all">Tất cả các đời</option>
+                          {familyGenerations.map((item) => (
+                            <option value={item.members[0].generation} key={item.label}>
+                              Đời thứ {item.members[0].generation}
+                            </option>
+                          ))}
+                        </select>
+
+                        <button
+                          type="button"
+                          className={`family-view-toggle${treeView === 'full' ? ' is-active' : ''}`}
+                          onClick={() => setTreeView((current) => current === 'full' ? 'three' : 'full')}
+                          aria-pressed={treeView === 'full'}
+                        >
+                          {treeView === 'full' ? `Toàn bộ (${familyGenerations.length} đời)` : '3 đời quanh tâm điểm'}
+                        </button>
+
+                        {focusMember && (
+                          <span className="family-focus-badge">
+                            Tâm điểm: <strong>{focusMember.name}</strong>
+                          </span>
                         )}
                       </div>
 
-                      <select
-                        value={titleFilter}
-                        onChange={(event) => setTitleFilter(event.target.value)}
-                        aria-label="Lọc theo tôn xưng"
-                      >
-                        <option value="all">Tất cả tôn xưng</option>
-                        <option value="parents">Cha / Mẹ</option>
-                        <option value="spouse">Vợ / Chồng</option>
-                        <option value="siblings">Anh / Chị / Em</option>
-                        <option value="children">Con</option>
-                      </select>
-
-                      <select
-                        value={generation}
-                        onChange={(event) => setGeneration(event.target.value)}
-                        aria-label="Lọc theo đời thứ"
-                      >
-                        <option value="all">Tất cả các đời</option>
-                        {familyGenerations.map((item) => (
-                          <option value={item.members[0].generation} key={item.label}>
-                            Đời thứ {item.members[0].generation}
-                          </option>
-                        ))}
-                      </select>
-
-                      {focusMember && (
-                        <span className="family-focus-badge">
-                          Tâm điểm: <strong>{focusMember.name}</strong>
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="family-tree">
-                      {threeGenRows.map((row, index) => (
-                        <div className={`family-generation family-generation--${index + 1}`} key={row.key}>
-                          <p>{row.label}</p>
-                          <div>
-                            {row.items.map((member) => {
-                              const matched = isMemberMatched(member)
-                              const kinship = focusMember ? getKinshipTitle(member, focusMember) : ''
+                      <div ref={treeViewportRef} className="family-tree-viewport">
+                        <div
+                          className="family-tree-zoom-box"
+                          style={
+                            canvasSize.width > 0 && canvasSize.height > 0
+                              ? {
+                                  width: Math.round(canvasSize.width * effectiveTreeZoom),
+                                  height: Math.round(canvasSize.height * effectiveTreeZoom),
+                                }
+                              : undefined
+                          }
+                        >
+                          <div
+                            ref={treeCanvasRef}
+                            className={`family-tree-canvas${treeView === 'full' ? ' is-full' : ' is-three'}`}
+                            style={
+                              effectiveTreeZoom !== 1
+                                ? { transform: `scale(${effectiveTreeZoom})` }
+                                : undefined
+                            }
+                          >
+                            {canvasSize.width > 0 && canvasSize.height > 0 && (
+                              <svg
+                                className="family-tree__links"
+                                width={canvasSize.width}
+                                height={canvasSize.height}
+                                viewBox={`0 0 ${canvasSize.width} ${canvasSize.height}`}
+                                aria-hidden="true"
+                              >
+                                {connectorPaths.map((line) => (
+                                  <path key={line.key} d={line.d} />
+                                ))}
+                              </svg>
+                            )}
+                            {displayedRows.map((row, index) => {
+                              const renderCard = (member: FamilyMemberRecord) => {
+                                const matched = isMemberMatched(member)
+                                const kinship = focusMember ? getKinshipTitle(member, focusMember) : ''
+                                return (
+                                  <button
+                                    type="button"
+                                    key={member.id}
+                                    data-member-id={member.id}
+                                    onClick={() => handleFocusMember(member.id)}
+                                    className={`family-member${member.id === focusMember?.id ? ' is-current' : ''}${matched ? ' is-matched' : ' is-dimmed'}`}
+                                  >
+                                    <span>{kinship} · {formatSouthernRankLabel(member)}</span>
+                                    <strong>{member.name}</strong>
+                                    <small>
+                                      {member.birth_year ? `${member.birth_year} — ${member.death_year ?? 'nay'}` : 'Chưa cập nhật'}
+                                    </small>
+                                  </button>
+                                )
+                              }
                               return (
-                                <button
-                                  type="button"
-                                  key={member.id}
-                                  onClick={() => handleFocusMember(member.id)}
-                                  className={`family-member${member.id === focusMember?.id ? ' is-current' : ''}${matched ? ' is-matched' : ' is-dimmed'}`}
-                                >
-                                  <span>{kinship} · {formatSouthernRankLabel(member)}</span>
-                                  <strong>{member.name}</strong>
-                                  <small>
-                                    {member.birth_year ? `${member.birth_year} — ${member.death_year ?? 'nay'}` : 'Chưa cập nhật'}
-                                  </small>
-                                </button>
+                                <div className={`family-generation family-generation--${Math.min(index + 1, 5)}`} key={row.key}>
+                                  <p>{row.label}</p>
+                                  <div className="family-generation__row">
+                                    {row.units.map((unit) => (
+                                      unit.spouse ? (
+                                        <div className="family-couple" key={unit.key}>
+                                          {renderCard(unit.primary)}
+                                          {renderCard(unit.spouse)}
+                                        </div>
+                                      ) : (
+                                        <div className="family-single" key={unit.key}>
+                                          {renderCard(unit.primary)}
+                                        </div>
+                                      )
+                                    ))}
+                                  </div>
+                                </div>
                               )
                             })}
                           </div>
                         </div>
-                      ))}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <img className="family-scroll__roller family-scroll__roller--left" src={scrollRollerImage} alt="" />
-                <img className="family-scroll__roller family-scroll__roller--right" src={scrollRollerImage} alt="" />
-                <img className="family-scroll__tie" src={scrollKnotImage} alt="" />
-              </section>
+                  <img className="family-scroll__roller family-scroll__roller--left" src={scrollRollerImage} alt="" />
+                  <img className="family-scroll__roller family-scroll__roller--right" src={scrollRollerImage} alt="" />
+                  <img className="family-scroll__tie" src={scrollKnotImage} alt="" />
+                </section>
+              </div>
             ) : tab === 'members' ? (
               <section className="family-members" aria-labelledby="family-members-title">
                 <header className="family-members__heading">
