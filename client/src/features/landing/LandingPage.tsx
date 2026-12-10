@@ -295,7 +295,7 @@ function Footer() {
         <div className="footer__intro">
           <div className="footer__brand">Hương Hỏa</div>
           <div className="footer__tagline">GÌN GIỮ NẾP NHÀ VIỆT</div>
-          <p>Không chỉ là một ứng dụng, Hương Hỏa là<br />không gian số để gìn giữ ký ức tổ tiên, tổ chức<br />ngày giỗ và gắn kết các thế hệ trong gia đình.</p>
+          <p>Không chỉ là một ứng dụng, Hương Hỏa là <br />không gian số để gìn giữ ký ức tổ tiên, tổ chức <br />ngày giỗ và gắn kết các thế hệ trong gia đình.</p>
           <div className="socials">
             <button type="button" aria-label="Facebook"><img src={facebookIcon} alt="" /></button>
             <button type="button" aria-label="YouTube"><img src={youtubeIcon} alt="" /></button>

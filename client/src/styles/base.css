@@ -61,4 +61,4 @@ html.landing-is-open { scroll-snap-type: y mandatory; scroll-padding-top: 92px; 
 html.is-programmatic-scroll { scroll-snap-type: none; }
 body { margin: 0; min-width: 320px; background: radial-gradient(circle at 60% 20%, #fffaf0, var(--cream) 68%); }
 button { color: inherit; font: inherit; }
-button:focus-visible { outline: 2px solid #b58b45; outline-offset: 4px; }
+button:focus-visible, a:focus-visible { outline: 2px solid #b58b45; outline-offset: 3px; }

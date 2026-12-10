@@ -63,7 +63,7 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
                 <h2 id="home-tasks-title">Việc của tôi</h2>
                 <div className="home-task-list">
                   {visibleTasks.length === 0 && (
-                    <p className="home-task-empty" style={{ margin: '8px 0', color: '#5c5546', fontSize: 15 }}>Không còn công việc nào chưa hoàn thành.</p>
+                    <p className="home-task-empty">Không còn công việc nào chưa hoàn thành.</p>
                   )}
                   {visibleTasks.map((task) => (
                     <button className="home-task" type="button" role="checkbox" aria-checked={false} key={task.id} onClick={() => toggleTask(task.id)}>

@@ -189,9 +189,26 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
       <HomeBrand />
       <nav className="home-nav" aria-label="Điều hướng chính">
         {appNavigation.map(([view, label]) => (
-          <button className={active === view ? 'is-active' : ''} type="button" key={view} onClick={() => onNavigate(view)}>{label}</button>
+          <button
+            className={active === view ? 'is-active' : ''}
+            aria-current={active === view ? 'page' : undefined}
+            type="button"
+            key={view}
+            onClick={() => onNavigate(view)}
+          >
+            {label}
+          </button>
         ))}
-        {storedUser?.role === 'Admin' && <button className={active === 'accounts' ? 'is-active' : ''} type="button" onClick={() => onNavigate('accounts')}>Quản trị tài khoản</button>}
+        {storedUser?.role === 'Admin' && (
+          <button
+            className={active === 'accounts' ? 'is-active' : ''}
+            aria-current={active === 'accounts' ? 'page' : undefined}
+            type="button"
+            onClick={() => onNavigate('accounts')}
+          >
+            Quản trị tài khoản
+          </button>
+        )}
       </nav>
       <div className="home-account" ref={accountRef}>
         <div
