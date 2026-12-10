@@ -32,7 +32,8 @@
 .memories-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
 .memories-main-col { min-width: 0; }
 .memories-grid { display: flex; flex-direction: column; gap: 20px; width: 100%; }
-.memory-card { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border: 1px solid #d4c4a2; border-left: 4px solid #b89c62; border-radius: 14px; background: #fffaf0; box-shadow: 0 8px 22px rgba(45, 36, 18, 0.05); }
+.memory-card { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border: 1px solid #d4c4a2; border-left: 4px solid #b89c62; border-radius: 14px; background: #fffaf0; box-shadow: 0 8px 22px rgba(45, 36, 18, 0.05); transition: box-shadow 180ms ease, border-color 180ms ease; }
+.memory-card:hover { box-shadow: 0 12px 28px rgba(45, 36, 18, 0.09); border-color: #c5ad7e; }
 .memory-card__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .memory-card__author { display: flex; align-items: center; gap: 12px; }
 .memory-card__avatar { width: 40px; height: 40px; border-radius: 50%; background: #344527; color: #f8ead0; font-family: "Lora", Georgia, serif; font-size: 14px; font-weight: 600; display: grid; place-items: center; flex: none; }
@@ -44,7 +45,8 @@
 .memory-card__media { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .memory-card__media img, .memory-card__media video { width: 100%; height: 240px; object-fit: cover; border-radius: 10px; border: 1px solid #e1d4b8; display: block; background: #1e2219; }
 .memory-card__footer { margin-top: 4px; padding-top: 12px; border-top: 1px solid #ece1c9; display: flex; align-items: center; justify-content: space-between; }
-.memory-like-btn { padding: 6px 12px; border: 1px solid #d4c4a2; border-radius: 999px; background: #fbf8f1; color: #4e4a3f; font-size: 13px; font-weight: 600; cursor: pointer; }
+.memory-like-btn { padding: 6px 12px; border: 1px solid #d4c4a2; border-radius: 999px; background: #fbf8f1; color: #4e4a3f; font-size: 13px; font-weight: 600; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 120ms ease; }
+.memory-like-btn:active { transform: scale(1.06); }
 .memory-like-btn.is-liked { border-color: #a54729; background: #fdf1ed; color: #a54729; }
 .memory-card__actions { display: flex; align-items: center; gap: 12px; }
 .memory-edit-btn { border: 0; background: transparent; color: #344527; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -58,7 +60,7 @@
 .memories-stats strong { display: block; font-family: "Lora", Georgia, serif; font-size: 22px; color: #344527; }
 .memories-stats span { font-size: 12px; color: #6c6454; }
 .memories-pill-list { display: flex; flex-direction: column; gap: 8px; }
-.memories-pill-list button { width: 100%; padding: 9px 12px; border: 1px solid #e1d4b8; border-radius: 8px; background: #fbf8f1; color: #2d3f22; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; }
+.memories-pill-list button { width: 100%; padding: 9px 12px; border: 1px solid #e1d4b8; border-radius: 8px; background: #fbf8f1; color: #2d3f22; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
 .memories-pill-list button.is-active { border-color: #344527; background: #344527; color: #fffaf0; font-weight: 600; }
 .memories-pagination { margin-top: 28px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .memories-pagination button { height: 36px; min-width: 36px; padding: 0 12px; border: 1px solid #c8b48a; border-radius: 8px; background: #fffaf0; color: #344527; font-size: 14px; font-weight: 600; cursor: pointer; }

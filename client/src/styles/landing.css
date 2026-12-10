@@ -19,13 +19,15 @@
 
 .nav { height: 100%; display: flex; align-items: center; justify-content: center; gap: clamp(16px, 2vw, 35px); padding: 0 16px; min-width: 0; }
 .nav__mobile-actions { display: none; }
-.nav button { border: 0; background: transparent; padding: 33px 0 9px; font-size: clamp(14px, 1.1vw, 17px); font-weight: 500; letter-spacing: 1.7px; white-space: nowrap; cursor: pointer; }
+.nav button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 33px 0 9px; font-size: clamp(14px, 1.1vw, 17px); font-weight: 500; letter-spacing: 1.7px; white-space: nowrap; cursor: pointer; transition: color 150ms ease, border-color 180ms ease; }
 .nav button:hover, .nav__dropdown { border-bottom: 2px solid var(--green) !important; }
 .nav__dropdown { display: flex; align-items: center; gap: 5px; }
 .nav__dropdown img { width: 16px; height: 16px; }
 
 .header__actions { height: 100%; padding: 0 clamp(16px, 3vw, 66px) 0 clamp(16px, 3vw, 80px); border-left: 1px solid #bca979; display: grid; grid-template-columns: auto auto 44px; align-items: center; gap: clamp(10px, 1.5vw, 27px); }
-.button { height: 52px; border-radius: 10px; padding: 0 20px; font-size: 18px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.button { height: 52px; border-radius: 10px; padding: 0 20px; font-size: 18px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 140ms ease, box-shadow 160ms ease; }
+.button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(45, 58, 30, .14); }
+.button:active { transform: translateY(0); }
 .button--primary { min-width: 161px; background: var(--green); color: #fff9e9; border: 1px solid var(--green); }
 .button--outline { min-width: 150px; background: transparent; border: 1px solid var(--green); }
 .icon-button { border: 0; background: transparent; padding: 7px; display: grid; place-items: center; cursor: pointer; }
@@ -47,7 +49,7 @@
 .hero h1 { font-family: "Lora", Georgia, serif; font-style: italic; font-weight: 400; letter-spacing: -2px; }
 
 .hero--cover { border-radius: 25px; color: #fff9e9; }
-.hero__cover-image { width: 100%; height: 100%; object-fit: cover; display: block; will-change: transform; }
+.hero__cover-image { width: 100%; height: 100%; object-fit: cover; display: block; }
 .hero__shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(12, 20, 10, .22), rgba(12, 20, 10, .56) 21%, rgba(12, 20, 10, .46) 46%, rgba(12, 20, 10, 0) 76%); }
 .cover-copy { position: absolute; left: 270px; top: 158px; width: 600px; text-align: center; text-shadow: 0 2px 15px rgba(0,0,0,.24); }
 .cover-copy__eyebrow { margin: 0 0 21px; display: flex; align-items: center; justify-content: center; gap: 25px; font-size: 16px; letter-spacing: 7px; }
@@ -67,13 +69,15 @@
 .hero--story-2 .split-copy h1 { transform: scale(1.16, 1.14); }
 .hero--story-3 .split-copy h1 { transform: scale(1.035, 1.08); }
 .split-copy > p { max-width: 550px; margin: 0 0 34px; font-size: 21px; line-height: 1.55; transform: scaleX(1.05); transform-origin: left center; }
-.story-action { height: 53px; border: 1px solid #6b805c; border-radius: 9px; background: transparent; padding: 0 23px; font-size: 18px; font-weight: 600; display: inline-flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.story-action { height: 53px; border: 1px solid #6b805c; border-radius: 9px; background: transparent; padding: 0 23px; font-size: 18px; font-weight: 600; display: inline-flex; align-items: center; justify-content: space-between; cursor: pointer; transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease; }
+.story-action:hover { background: rgba(52, 75, 36, .08); border-color: var(--green); }
 .hero--story-2 .story-action { width: 248px; }
 .hero--story-3 .story-action { width: 277px; }
 .hero--story-4 .story-action { width: 307px; }
-.story-action img { width: 25px; height: 25px; filter: invert(24%) sepia(19%) saturate(1024%) hue-rotate(47deg) brightness(89%); }
+.story-action img { width: 25px; height: 25px; filter: invert(24%) sepia(19%) saturate(1024%) hue-rotate(47deg) brightness(89%); transition: transform 180ms ease; }
+.story-action:hover img { transform: translateX(4px); }
 .split-image-wrap { overflow: hidden; border-radius: 24px; background: #f8f0dd; display: grid; place-items: center; }
-.split-image { width: 100%; height: 100%; object-fit: contain; display: block; will-change: transform; }
+.split-image { width: 100%; height: 100%; object-fit: contain; display: block; }
 
 .pagination { --pagination-width: 592px; --pagination-gap: 130.667px; --pagination-line: #ac9c73; position: absolute; left: 40px; right: auto; bottom: 9px; width: var(--pagination-width); display: flex; justify-content: space-between; align-items: center; }
 .pagination > span { position: relative; z-index: 1; width: 50px; height: 50px; padding: 0; border-radius: 50%; border: 1px solid #6b805c; background: var(--cream); color: inherit; font-size: 17px; display: grid; place-items: center; transition: color .25s ease, background-color .25s ease, border-color .25s ease, transform .25s ease; }
@@ -95,7 +99,8 @@
 .footer__tagline { margin-top: 15px; font-size: 14px; letter-spacing: 6px; }
 .footer__intro p { margin: 23px 0 22px; font-family: "Lora", Georgia, serif; font-style: italic; font-size: 18px; line-height: 1.55; }
 .socials { display: flex; gap: 23px; }
-.socials button { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #e6dcb9; border-radius: 9px; background: transparent; cursor: pointer; }
+.socials button { width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid #e6dcb9; border-radius: 9px; background: transparent; cursor: pointer; transition: background-color 160ms ease, transform 160ms ease; }
+.socials button:hover { background: rgba(230, 220, 185, .14); transform: translateY(-2px); }
 .socials img { width: 25px; filter: invert(92%) sepia(15%) saturate(416%) hue-rotate(355deg) brightness(109%); }
 .footer__column { padding-left: 50px; display: flex; flex-direction: column; align-items: flex-start; gap: 17px; }
 .footer__column:last-child { border-left: 1px solid rgba(249,240,211,.75); }

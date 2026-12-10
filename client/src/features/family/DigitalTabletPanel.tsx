@@ -102,7 +102,7 @@ export default function DigitalTabletPanel({
         </div>
 
         {activeMember ? (
-          <article className="family-tablet-card" aria-label={`Bài vị ${activeMember.name}`}>
+          <article key={activeMember.id} className="family-tablet-card" aria-label={`Bài vị ${activeMember.name}`}>
             <div className="family-tablet-card__header">
               <div className="family-tablet-card__portrait">
                 <img

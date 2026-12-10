@@ -125,12 +125,27 @@
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .scene, .pagination > span.is-active { animation: none !important; }
-  .family-scroll__sheet, .family-scroll__roller { transition-duration: 1200ms; }
-  .family-scroll__tie { transition-duration: 280ms; transition-delay: 240ms; }
-}
-
-@keyframes progress-pop {
-  from { opacity: .55; transform: scale(.78); }
-  to { opacity: 1; transform: scale(1.03); }
+  .family-scroll__sheet { clip-path: inset(0); transition: opacity 150ms ease; }
+  .family-scroll__roller { transform: translateX(0); transition: opacity 150ms ease; }
+  .family-scroll__tie { transition: opacity 150ms ease; transition-delay: 0ms; }
+  .family-generation,
+  .family-tablet-card,
+  .family-profile,
+  .memory-card,
+  .calendar-event-detail { animation: none !important; }
+  .button:hover,
+  .story-action:hover img,
+  .socials button:hover,
+  .family-member:hover,
+  .family-tablet-card__edit-btn:hover,
+  .family-tablet-card__map-btn:hover,
+  .home-plan:hover img,
+  .memory-like-btn:active { transform: none !important; }
+  .family-editor-dialog { transition-duration: 100ms; }
+  .family-editor-dialog::backdrop { transition-duration: 100ms; }
+  .family-editor__match-alert,
+  .family-editor__confirm,
+  .home-notif__dropdown,
+  .home-account__dropdown,
+  .prep-toast { transition-duration: 100ms; translate: none !important; scale: none !important; }
 }

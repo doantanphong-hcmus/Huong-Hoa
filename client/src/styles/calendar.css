@@ -20,10 +20,10 @@
 .calendar-month-switcher span { color: #725139; font-size: 16px; letter-spacing: 5px; }
 .calendar-weekdays { height: 46px; display: grid; grid-template-columns: repeat(7, 1fr); align-items: end; padding-bottom: 8px; color: #a43b28; font-size: 14px; font-weight: 600; text-align: center; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(6, 66px); border-top: 1px solid rgba(133,75,50,.16); border-left: 1px solid rgba(133,75,50,.12); }
-.calendar-grid button { position: relative; border: 0; border-right: 1px solid rgba(133,75,50,.12); border-bottom: 1px solid rgba(133,75,50,.12); color: #3e2f24; background: transparent; display: grid; place-items: center; font-family: "Lora", Georgia, serif; font-size: 20px; cursor: pointer; }
+.calendar-grid button { position: relative; border: 0; border-right: 1px solid rgba(133,75,50,.12); border-bottom: 1px solid rgba(133,75,50,.12); color: #3e2f24; background: transparent; display: grid; place-items: center; font-family: "Lora", Georgia, serif; font-size: 20px; cursor: pointer; transition: background-color 140ms ease; }
 .calendar-grid button:hover { background: rgba(170,64,39,.07); }
 .calendar-grid button.is-outside { color: rgba(91,72,56,.3); }
-.calendar-grid button.has-event span { width: 42px; height: 42px; border: 1px solid #a63d29; border-radius: 50%; display: grid; place-items: center; color: #8f2d20; font-weight: 600; }
+.calendar-grid button.has-event span { width: 42px; height: 42px; border: 1px solid #a63d29; border-radius: 50%; display: grid; place-items: center; color: #8f2d20; font-weight: 600; transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease; }
 .calendar-grid button.is-selected span { color: #fff8e9; background: #a43b28; box-shadow: 0 4px 12px rgba(121,40,27,.22); }
 .calendar-grid button i { position: absolute; left: 50%; bottom: 6px; width: 5px; height: 5px; border-radius: 50%; background: #b23f29; transform: translateX(-50%); }
 .calendar-grid button.is-selected i { background: #f0c976; }
@@ -32,7 +32,8 @@
 .calendar-events__eyebrow { margin: 0 0 16px; color: #a33d28; font-size: 14px; font-weight: 600; letter-spacing: 4px; }
 .calendar-events > h2 { margin: 0 0 34px; font-family: "Lora", Georgia, serif; font-size: 45px; font-weight: 500; letter-spacing: -1.3px; }
 .calendar-event-list { border-top: 1px solid rgba(73,71,45,.28); }
-.calendar-event-list > button { width: 100%; min-height: 105px; padding: 15px 18px 15px 0; border: 0; border-bottom: 1px solid rgba(73,71,45,.28); background: transparent; display: grid; grid-template-columns: 88px 1fr; align-items: center; text-align: left; cursor: pointer; }
+.calendar-event-list > button { width: 100%; min-height: 105px; padding: 15px 18px 15px 0; border: 0; border-bottom: 1px solid rgba(73,71,45,.28); background: transparent; display: grid; grid-template-columns: 88px 1fr; align-items: center; text-align: left; cursor: pointer; transition: background-color 150ms ease; }
+.calendar-event-list > button:hover:not(.is-active) { background: rgba(168, 69, 42, .05); }
 .calendar-event-list > button.is-active { background: linear-gradient(90deg, rgba(168,69,42,.1), transparent); }
 .calendar-event-date { height: 66px; border-right: 1px solid #aa8c5c; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .calendar-event-date strong { color: #a33d28; font-family: "Lora", Georgia, serif; font-size: 38px; font-weight: 500; line-height: .9; }

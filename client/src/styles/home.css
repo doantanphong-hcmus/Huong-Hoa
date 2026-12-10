@@ -21,7 +21,10 @@
 .home-account { position: relative; height: 100%; border-left: 1px solid #b89c62; display: flex; align-items: center; }
 .home-account__bell { position: relative; width: 70px; height: 100%; padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; }
 .home-account__badge { position: absolute; top: 22px; right: 12px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #9d2920; color: #fffaf0; font-size: 11px; font-weight: 700; display: grid; place-items: center; line-height: 1; }
-.home-notif__dropdown { position: absolute; right: 12px; top: calc(100% + 6px); z-index: 60; width: 340px; max-width: calc(100vw - 24px); padding: 10px; border: 1px solid #b89c62; border-radius: 12px; background: #fbf7ee; box-shadow: 0 14px 36px rgba(28, 32, 18, .18); }
+.home-notif__dropdown { position: absolute; right: 12px; top: calc(100% + 6px); z-index: 60; width: 340px; max-width: calc(100vw - 24px); padding: 10px; border: 1px solid #b89c62; border-radius: 12px; background: #fbf7ee; box-shadow: 0 14px 36px rgba(28, 32, 18, .18); opacity: 1; translate: 0 0; scale: 1; transition: opacity 160ms ease-out, translate 160ms ease-out, scale 160ms ease-out; }
+@starting-style {
+  .home-notif__dropdown { opacity: 0; translate: 0 -6px; scale: .98; }
+}
 .home-notif__head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 10px; border-bottom: 1px solid #e5d8bd; margin-bottom: 6px; }
 .home-notif__head strong { font-size: 15px; color: #263c1d; }
 .home-notif__head button { border: 0; background: transparent; color: #3d5529; font-size: 13px; font-weight: 600; cursor: pointer; }
@@ -41,7 +44,10 @@
 .home-account__avatar img { width: 33px; height: 33px; }
 .home-account__chevron { width: 20px; height: 20px; margin-left: auto; transition: transform 150ms ease; }
 .home-account__profile.is-open .home-account__chevron { transform: rotate(180deg); }
-.home-account__dropdown { position: absolute; right: 18px; top: calc(100% + 6px); z-index: 60; width: 240px; padding: 8px; border: 1px solid #b89c62; border-radius: 12px; background: #fbf7ee; box-shadow: 0 14px 36px rgba(28, 32, 18, .16); display: flex; flex-direction: column; gap: 4px; }
+.home-account__dropdown { position: absolute; right: 18px; top: calc(100% + 6px); z-index: 60; width: 240px; padding: 8px; border: 1px solid #b89c62; border-radius: 12px; background: #fbf7ee; box-shadow: 0 14px 36px rgba(28, 32, 18, .16); display: flex; flex-direction: column; gap: 4px; opacity: 1; translate: 0 0; scale: 1; transition: opacity 160ms ease-out, translate 160ms ease-out, scale 160ms ease-out; }
+@starting-style {
+  .home-account__dropdown { opacity: 0; translate: 0 -6px; scale: .98; }
+}
 .home-account__meta { padding: 8px 12px 10px; border-bottom: 1px solid #e5d8bd; margin-bottom: 4px; display: flex; flex-direction: column; gap: 2px; }
 .home-account__meta strong { font-size: 16px; color: #263c1d; }
 .home-account__meta span { font-size: 13px; color: #6c6454; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -59,8 +65,10 @@
 .home-memorial__eyebrow { margin: 0 0 38px !important; font-size: 18px !important; font-weight: 500; letter-spacing: 5.3px; }
 .home-memorial h2 { margin: 0 0 22px; font-family: "Lora", Georgia, serif; font-size: 61px; font-weight: 500; line-height: 1; letter-spacing: -2.4px; }
 .home-memorial p { margin: 0 0 11px; color: #161b14; font-size: 21px; line-height: 1.25; }
-.home-plan { width: 267px; height: 57px; margin-top: 26px; padding: 0 20px 1px 31px; border: 0; border-radius: 12px; color: #fffaf0; background: linear-gradient(100deg, #41582c, #344b23); display: flex; align-items: center; justify-content: space-between; font-family: "Lora", Georgia, serif; font-size: 24px; font-weight: 500; cursor: pointer; }
-.home-plan img { width: 26px; height: 26px; filter: brightness(0) invert(1); }
+.home-plan { width: 267px; height: 57px; margin-top: 26px; padding: 0 20px 1px 31px; border: 0; border-radius: 12px; color: #fffaf0; background: linear-gradient(100deg, #41582c, #344b23); display: flex; align-items: center; justify-content: space-between; font-family: "Lora", Georgia, serif; font-size: 24px; font-weight: 500; cursor: pointer; transition: filter 160ms ease, transform 150ms ease, box-shadow 160ms ease; }
+.home-plan:hover:not(:disabled) { filter: brightness(1.06); box-shadow: 0 8px 20px rgba(45, 58, 30, .2); }
+.home-plan img { width: 26px; height: 26px; filter: brightness(0) invert(1); transition: transform 160ms ease; }
+.home-plan:hover:not(:disabled) img { transform: translateX(4px); }
 .home-tasks { position: absolute; top: 121px; right: 42px; width: 355px; }
 .home-date { height: 54px; padding-left: 89px; display: flex; align-items: center; gap: 19px; color: #3b4f29; font-family: "Lora", Georgia, serif; font-size: 26px; font-style: italic; white-space: nowrap; }
 .home-date img { width: 43px; height: 43px; filter: invert(57%) sepia(85%) saturate(829%) hue-rotate(3deg) brightness(89%); }
@@ -69,8 +77,8 @@
 .home-task-list { border-bottom: 1px solid rgba(78, 73, 50, .25); }
 .home-task { width: 100%; min-height: 88px; padding: 14px 4px 13px 7px; border: 0; border-top: 1px solid rgba(78, 73, 50, .25); background: transparent; display: grid; grid-template-columns: 43px 1fr; column-gap: 17px; align-items: start; color: #171a15; text-align: left; cursor: pointer; }
 .home-task:first-child { border-top: 0; }
-.home-task__box { width: 30px; height: 30px; margin-top: 3px; border: 2px solid #3b512a; border-radius: 7px; background: rgba(255,255,255,.25); }
-.home-task__copy { display: flex; flex-direction: column; gap: 3px; }
+.home-task__box { width: 30px; height: 30px; margin-top: 3px; border: 2px solid #3b512a; border-radius: 7px; background: rgba(255,255,255,.25); transition: background-color 160ms ease, box-shadow 160ms ease; }
+.home-task__copy { display: flex; flex-direction: column; gap: 3px; transition: opacity 180ms ease; }
 .home-task__copy strong { font-size: 20px; font-weight: 500; line-height: 1.25; }
 .home-task__copy small { color: #77766d; font-size: 18px; line-height: 1.25; }
 .home-task.is-complete .home-task__box { background: #3b512a; box-shadow: inset 0 0 0 7px #eef0df; }

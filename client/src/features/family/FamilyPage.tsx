@@ -54,6 +54,7 @@ export default function FamilyPage({
   const [showHidden, setShowHidden] = useState(false)
   const [treeOpen, setTreeOpen] = useState(false)
   const treeTimer = useRef(0)
+  const hasOpenedTreeRef = useRef(false)
   const [selectedId, setSelectedId] = useState('')
   const [draft, setDraft] = useState<FamilyMemberDraft | null>(null)
   const [editorMode, setEditorMode] = useState<EditorMode>('member')
@@ -416,8 +417,10 @@ export default function FamilyPage({
 
   const revealTree = () => {
     window.clearTimeout(treeTimer.current)
+    hasOpenedTreeRef.current = true
     setTreeOpen(false)
-    treeTimer.current = window.setTimeout(() => setTreeOpen(true), 240)
+    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 60
+    treeTimer.current = window.setTimeout(() => setTreeOpen(true), delay)
   }
 
   useEffect(() => {
@@ -442,10 +445,13 @@ export default function FamilyPage({
   useEffect(() => {
     if (tab !== 'tree') {
       window.clearTimeout(treeTimer.current)
-      setTreeOpen(false)
       return undefined
     }
-    revealTree()
+    if (!hasOpenedTreeRef.current) {
+      revealTree()
+    } else {
+      setTreeOpen(true)
+    }
     return () => window.clearTimeout(treeTimer.current)
   }, [tab])
 

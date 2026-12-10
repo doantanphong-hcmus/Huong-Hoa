@@ -165,11 +165,15 @@ function ScrollShowcase() {
 
   const animateScrollTo = (top: number) => {
     cancelAnimationFrame(scrollAnimation.current)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      window.scrollTo(0, top)
+      return
+    }
     document.documentElement.classList.add('is-programmatic-scroll')
     const start = window.scrollY
     const distance = top - start
     const startedAt = performance.now()
-    const duration = 1050
+    const duration = 780
     const tick = (now: number) => {
       const elapsed = Math.min(1, (now - startedAt) / duration)
       const eased = .5 - Math.cos(Math.PI * elapsed) / 2
@@ -246,7 +250,7 @@ function ScrollShowcase() {
       window.clearTimeout(wheelTimer.current)
       wheelTimer.current = window.setTimeout(() => {
         wheelLock.current = false
-      }, 1120)
+      }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 200 : 820)
     }
     window.addEventListener('wheel', onWheel, { passive: false })
 
