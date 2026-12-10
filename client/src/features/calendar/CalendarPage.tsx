@@ -57,6 +57,15 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
     if (next !== year) { setVisibleMonth(new Date(next, month, 1)); setSelectedDate(''); onYearChange(next) }
   }
 
+  const stepYear = (amount: number) => {
+    const next = year + amount
+    if (next < 1801 || next > 2198) return
+    setVisibleMonth(new Date(next, month, 1))
+    setYearDraft(String(next))
+    setSelectedDate('')
+    onYearChange(next)
+  }
+
   const moveMonth = (amount: number) => {
     const next = new Date(year, month + amount, 1)
     if (next.getFullYear() < 1801 || next.getFullYear() > 2198) return
@@ -89,7 +98,73 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
                 <div className="calendar-sheet">
                   <div className="calendar-month-switcher">
                     <button type="button" onClick={() => moveMonth(-1)} aria-label="Tháng trước">‹</button>
-                    <div><strong>{monthNames[month]}</strong><div className="calendar-year-row"><label>Năm <input aria-label="Năm dương lịch đang xem" type="number" min="1801" max="2198" value={yearDraft} onChange={(event) => setYearDraft(event.target.value)} onBlur={commitYear} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); commitYear() } }} style={{ width: 90 }} /></label><button type="button" onClick={() => { const now = new Date(); const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`; setVisibleMonth(new Date(now.getFullYear(), now.getMonth(), 1)); setYearDraft(String(now.getFullYear())); setSelectedDate(todayKey); onYearChange(now.getFullYear()) }} className="calendar-today-btn">Hôm nay</button></div></div>
+                    <div>
+                      <strong>{monthNames[month]}</strong>
+                      <div className="calendar-year-row">
+                        <div className="calendar-year-control">
+                          <button
+                            type="button"
+                            className="calendar-year-step"
+                            onClick={() => stepYear(-1)}
+                            disabled={year <= 1801}
+                            aria-label="Năm trước"
+                          >
+                            ‹
+                          </button>
+                          <label className="calendar-year-field">
+                            <span className="calendar-year-label">Năm</span>
+                            <input
+                              aria-label="Năm dương lịch đang xem"
+                              type="text"
+                              inputMode="numeric"
+                              pattern="\d{4}"
+                              maxLength={4}
+                              value={yearDraft}
+                              onChange={(event) => {
+                                setYearDraft(event.target.value.replace(/\D/g, '').slice(0, 4))
+                              }}
+                              onBlur={commitYear}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') {
+                                  event.preventDefault()
+                                  commitYear()
+                                  event.currentTarget.blur()
+                                } else if (event.key === 'ArrowUp') {
+                                  event.preventDefault()
+                                  stepYear(1)
+                                } else if (event.key === 'ArrowDown') {
+                                  event.preventDefault()
+                                  stepYear(-1)
+                                }
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            className="calendar-year-step"
+                            onClick={() => stepYear(1)}
+                            disabled={year >= 2198}
+                            aria-label="Năm sau"
+                          >
+                            ›
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const now = new Date()
+                            const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+                            setVisibleMonth(new Date(now.getFullYear(), now.getMonth(), 1))
+                            setYearDraft(String(now.getFullYear()))
+                            setSelectedDate(todayKey)
+                            onYearChange(now.getFullYear())
+                          }}
+                          className="calendar-today-btn"
+                        >
+                          Hôm nay
+                        </button>
+                      </div>
+                    </div>
                     <button type="button" onClick={() => moveMonth(1)} aria-label="Tháng sau">›</button>
                   </div>
                   <div className="calendar-weekdays">{weekDays.map((day) => <span key={day}>{day}</span>)}</div>
