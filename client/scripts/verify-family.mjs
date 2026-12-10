@@ -35,6 +35,12 @@ try {
     validateEditorFields,
   } = await server.ssrLoadModule('/src/features/family/tabletQuickAdd.ts')
   const { buildFullTreeRows, buildThreeGenRows } = await server.ssrLoadModule('/src/features/family/familyTreeLayout.ts')
+  const {
+    computeFitSinglePageScale,
+    computeTreePrintPlan,
+    DEFAULT_PRINT_SCALE,
+    formatSplitModeLabel,
+  } = await server.ssrLoadModule('/src/features/family/familyPrintLayout.ts')
 
   const living = { birth_year: 1950, death_year: null, lunar_day: null, lunar_month: null, death_lunar_year: null, death_lunar_leap: false }
   assert.equal(validateMemberDates(living),null)
@@ -139,6 +145,30 @@ try {
   assert.deepEqual(threeRows.map((r) => r.generation), [1, 2])
   // Children's spouses (Mai & Liên) are included in the 3-gen slice
   assert.equal(threeRows[1].units.length, 2)
+
+  // Print tiling checks: default 65% scale + single / horizontal / vertical / grid splits
+  const singlePlan = computeTreePrintPlan(1100, 620, DEFAULT_PRINT_SCALE)
+  assert.equal(singlePlan.splitMode, 'single')
+  assert.equal(singlePlan.totalPages, 1)
+  assert.equal(formatSplitModeLabel(singlePlan), 'Vừa 1 trang A4 ngang')
+
+  const horizPlan = computeTreePrintPlan(2400, 620, DEFAULT_PRINT_SCALE)
+  assert.equal(horizPlan.splitMode, 'horizontal')
+  assert.ok(horizPlan.cols >= 2 && horizPlan.rows === 1)
+  assert.ok(horizPlan.tiles[1].offsetX > 0 && horizPlan.tiles[1].overlapLeft > 0)
+
+  const vertPlan = computeTreePrintPlan(1100, 1400, DEFAULT_PRINT_SCALE)
+  assert.equal(vertPlan.splitMode, 'vertical')
+  assert.ok(vertPlan.cols === 1 && vertPlan.rows >= 2)
+  assert.ok(vertPlan.tiles[1].offsetY > 0 && vertPlan.tiles[1].overlapTop > 0)
+
+  const gridPlan = computeTreePrintPlan(7200, 920, 0.8)
+  assert.equal(gridPlan.splitMode, 'grid')
+  assert.ok(gridPlan.cols >= 2 && gridPlan.rows >= 2)
+
+  const fitScaleSingle = computeFitSinglePageScale(7200, 920)
+  const fittedPlan = computeTreePrintPlan(7200, 920, fitScaleSingle)
+  assert.equal(fittedPlan.splitMode, 'single')
 } finally { await server.close() }
 
 console.log('family data and living-profile validation checks passed')

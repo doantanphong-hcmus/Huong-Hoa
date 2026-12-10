@@ -84,3 +84,73 @@
     print-color-adjust: exact !important;
   }
 }
+
+@page family-poster-a4 { size: A4 landscape; margin: 4mm; }
+
+@media print {
+  html.family-print-mode,
+  html.family-print-mode body,
+  html.family-print-mode #root {
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  html.family-print-mode body * { visibility: hidden !important; }
+  html.family-print-mode .family-print-grid,
+  html.family-print-mode .family-print-grid * { visibility: visible !important; }
+  html.family-print-mode .home-header,
+  html.family-print-mode .family-toolbar,
+  html.family-print-mode .family-content,
+  html.family-print-mode .family-print-toolbar { display: none !important; }
+  html.family-print-mode .family-print-backdrop,
+  html.family-print-mode .family-print-scroll,
+  html.family-print-mode .family-print-stage-sizer {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+    backdrop-filter: none !important;
+    display: block !important;
+  }
+  html.family-print-mode .family-print-grid {
+    display: block !important;
+    width: auto !important;
+    transform: none !important;
+    gap: 0 !important;
+  }
+  html.family-print-mode .family-print-sheet {
+    page: family-poster-a4;
+    width: 1080px !important;
+    height: 752px !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    overflow: hidden !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    break-after: page;
+    page-break-after: always;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html.family-print-mode .family-print-sheet:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+  html.family-print-mode .family-print-poster,
+  html.family-print-mode .family-poster__clouds,
+  html.family-print-mode .family-poster__edge,
+  html.family-print-mode .family-poster__corner,
+  html.family-print-mode .family-poster__couplet,
+  html.family-print-mode .family-member,
+  html.family-print-mode .family-generation > p {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}
