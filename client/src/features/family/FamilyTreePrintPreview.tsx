@@ -202,115 +202,166 @@ export default function FamilyTreePrintPreview({
               transform: overviewScale !== 1 ? `scale(${overviewScale})` : undefined,
             }}
           >
-            {plan.tiles.map((tile) => (
-              <section
-                key={`${tile.row}-${tile.col}`}
-                className="family-print-sheet"
-                aria-label={`Trang in hàng ${tile.row + 1} cột ${tile.col + 1}`}
-              >
-                <div
-                  className="family-print-poster"
-                  style={{
-                    width: plan.posterWidth,
-                    height: plan.posterHeight,
-                    transform: `translate(${-tile.offsetX}px, ${-tile.offsetY}px)`,
-                  }}
+            {plan.tiles.map((tile) => {
+              const W = plan.posterWidth
+              const H = plan.posterHeight
+              const uid = `p-${tile.index}`
+              return (
+                <section
+                  key={`${tile.row}-${tile.col}`}
+                  className="family-print-sheet"
+                  aria-label={`Trang in hàng ${tile.row + 1} cột ${tile.col + 1}`}
                 >
-                  <div className="family-poster__clouds" aria-hidden="true" />
-                  <div className="family-poster__border" aria-hidden="true">
-                    <span className="family-poster__edge family-poster__edge--top" />
-                    <span className="family-poster__edge family-poster__edge--bottom" />
-                    <span className="family-poster__edge family-poster__edge--left" />
-                    <span className="family-poster__edge family-poster__edge--right" />
-                    <span className="family-poster__corner family-poster__corner--tl" />
-                    <span className="family-poster__corner family-poster__corner--tr" />
-                    <span className="family-poster__corner family-poster__corner--bl" />
-                    <span className="family-poster__corner family-poster__corner--br" />
-                  </div>
-
-                  <div className="family-poster__banner">
-                    <svg className="family-poster__banner-svg" viewBox="0 0 680 120" role="img" aria-label={familyTitle}>
-                      <defs>
-                        <linearGradient id={`poster-red-${tile.index}`} x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#9c2118" />
-                          <stop offset="55%" stopColor="#6f140e" />
-                          <stop offset="100%" stopColor="#4c0c08" />
-                        </linearGradient>
-                        <linearGradient id={`poster-gold-${tile.index}`} x1="0" y1="0" x2="1" y2="1">
-                          <stop offset="0%" stopColor="#f9df96" />
-                          <stop offset="50%" stopColor="#cf9b3c" />
-                          <stop offset="100%" stopColor="#8d5b18" />
-                        </linearGradient>
-                        <path id={`poster-title-arc-${tile.index}`} d="M 96 74 Q 340 24 584 74" />
-                      </defs>
-                      <path
-                        d="M 52 38 Q 340 -4 628 38 L 606 102 Q 340 60 74 102 Z"
-                        fill={`url(#poster-red-${tile.index})`}
-                        stroke={`url(#poster-gold-${tile.index})`}
-                        strokeWidth="4"
-                      />
-                      <rect x="34" y="28" width="22" height="82" rx="9" fill={`url(#poster-gold-${tile.index})`} stroke="#4c0c08" strokeWidth="2" />
-                      <rect x="624" y="28" width="22" height="82" rx="9" fill={`url(#poster-gold-${tile.index})`} stroke="#4c0c08" strokeWidth="2" />
-                      <text
-                        className="family-poster__banner-title"
-                        textAnchor="middle"
-                        style={{ fontSize: Math.max(17, Math.min(27, familyTitleSize * 0.92)) }}
-                      >
-                        <textPath href={`#poster-title-arc-${tile.index}`} startOffset="50%" textAnchor="middle">
-                          {familyTitle}
-                        </textPath>
-                      </text>
-                    </svg>
-                  </div>
-
-                  <div className="family-poster__couplet family-poster__couplet--left">
-                    <img src={preserveTraditionCalligraphy} alt="Giữ nếp nhà" />
-                  </div>
-                  <div className="family-poster__couplet family-poster__couplet--right">
-                    <img src={rememberRootsCalligraphy} alt="Nhớ cội nguồn" />
-                  </div>
-
                   <div
-                    className={`family-tree-canvas family-poster__tree${treeView === 'full' ? ' is-full' : ' is-three'}`}
+                    className="family-print-poster"
                     style={{
-                      left: plan.treeOffsetX,
-                      top: plan.treeOffsetY,
-                      width: canvasSize.width > 0 ? canvasSize.width : undefined,
-                      height: canvasSize.height > 0 ? canvasSize.height : undefined,
-                      transform: plan.scale !== 1 ? `scale(${plan.scale})` : undefined,
+                      width: W,
+                      height: H,
+                      transform: `translate(${-tile.offsetX}px, ${-tile.offsetY}px)`,
                     }}
                   >
-                    <FamilyTreeNodes
-                      rows={rows}
-                      connectorPaths={connectorPaths}
-                      canvasSize={canvasSize}
-                      focusMember={focusMember}
-                      interactive={false}
-                    />
-                  </div>
-                </div>
+                    <svg
+                      className="family-poster__frame-svg"
+                      width={W}
+                      height={H}
+                      viewBox={`0 0 ${W} ${H}`}
+                      aria-hidden="true"
+                    >
+                      <defs>
+                        <radialGradient id={`${uid}-bg`} cx="50%" cy="34%" r="68%">
+                          <stop offset="0%" stopColor="#0f2c50" />
+                          <stop offset="62%" stopColor="#091d36" />
+                          <stop offset="100%" stopColor="#061326" />
+                        </radialGradient>
+                        <pattern id={`${uid}-clouds`} width="180" height="120" patternUnits="userSpaceOnUse">
+                          <path d="M24 58c8-12 24-12 32 0 7-6 18-3 22 6 8-2 15 4 14 12H16c-6-7-1-17 8-18z" fill="none" stroke="#d8a648" strokeWidth="1.1" opacity="0.24" />
+                          <path d="M108 26c6-9 19-9 25 0 6-4 14-2 17 5 6-1 11 4 10 9h-58c-5-5-1-13 6-14z" fill="none" stroke="#d8a648" strokeWidth="1" opacity="0.2" />
+                        </pattern>
+                        <pattern id={`${uid}-meander-h`} width="36" height="18" patternUnits="userSpaceOnUse">
+                          <path d="M0 2h36M0 16h36M3 6h12v6H7V9h4M21 6h12v6h-8V9h4" fill="none" stroke="#d8a648" strokeWidth="1.8" />
+                        </pattern>
+                        <pattern id={`${uid}-meander-v`} width="18" height="36" patternUnits="userSpaceOnUse">
+                          <path d="M2 0v36M16 0v36M6 3v12h6V7H9v4M6 21v12h6v-8H9v4" fill="none" stroke="#d8a648" strokeWidth="1.8" />
+                        </pattern>
+                      </defs>
+                      <rect x="0" y="0" width={W} height={H} fill={`url(#${uid}-bg)`} />
+                      <rect x="0" y="0" width={W} height={H} fill={`url(#${uid}-clouds)`} />
+                      <rect x="34" y="10" width={Math.max(0, W - 68)} height="18" fill={`url(#${uid}-meander-h)`} />
+                      <rect x="34" y={H - 28} width={Math.max(0, W - 68)} height="18" fill={`url(#${uid}-meander-h)`} />
+                      <rect x="10" y="34" width="18" height={Math.max(0, H - 68)} fill={`url(#${uid}-meander-v)`} />
+                      <rect x={W - 28} y="34" width="18" height={Math.max(0, H - 68)} fill={`url(#${uid}-meander-v)`} />
+                      {[
+                        [8, 8],
+                        [W - 34, 8],
+                        [8, H - 34],
+                        [W - 34, H - 34],
+                      ].map(([cx, cy], cIdx) => (
+                        <g key={cIdx} transform={`translate(${cx}, ${cy})`}>
+                          <rect x="2" y="2" width="22" height="22" fill="none" stroke="#e7bd66" strokeWidth="2.2" />
+                          <rect x="7" y="7" width="12" height="12" fill="none" stroke="#e7bd66" strokeWidth="1.6" />
+                          <rect x="11" y="11" width="4" height="4" fill="#e7bd66" />
+                        </g>
+                      ))}
+                    </svg>
 
-                {showGuides && tile.overlapLeft > 0 && (
-                  <span
-                    className="family-print-guide family-print-guide--v"
-                    style={{ left: tile.overlapLeft }}
-                    aria-hidden="true"
-                  />
-                )}
-                {showGuides && tile.overlapTop > 0 && (
-                  <span
-                    className="family-print-guide family-print-guide--h"
-                    style={{ top: tile.overlapTop }}
-                    aria-hidden="true"
-                  />
-                )}
-                {showGuides && plan.totalPages > 1 && (
-                  <span className="family-print-tile-tag">
-                    H{tile.row + 1}·C{tile.col + 1} ({tile.index}/{plan.totalPages})
-                  </span>
-                )}
-              </section>
-            ))}
+                    <div className="family-poster__banner">
+                      <svg className="family-poster__banner-svg" viewBox="0 0 680 120" role="img" aria-label={familyTitle}>
+                        <defs>
+                          <linearGradient id={`poster-red-${tile.index}`} x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#9c2118" />
+                            <stop offset="55%" stopColor="#6f140e" />
+                            <stop offset="100%" stopColor="#4c0c08" />
+                          </linearGradient>
+                          <linearGradient id={`poster-gold-${tile.index}`} x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stopColor="#f9df96" />
+                            <stop offset="50%" stopColor="#cf9b3c" />
+                            <stop offset="100%" stopColor="#8d5b18" />
+                          </linearGradient>
+                          <path id={`poster-title-arc-${tile.index}`} d="M 96 74 Q 340 24 584 74" />
+                        </defs>
+                        <path
+                          d="M 52 38 Q 340 -4 628 38 L 606 102 Q 340 60 74 102 Z"
+                          fill={`url(#poster-red-${tile.index})`}
+                          stroke={`url(#poster-gold-${tile.index})`}
+                          strokeWidth="4"
+                        />
+                        <rect x="34" y="28" width="22" height="82" rx="9" fill={`url(#poster-gold-${tile.index})`} stroke="#4c0c08" strokeWidth="2" />
+                        <rect x="624" y="28" width="22" height="82" rx="9" fill={`url(#poster-gold-${tile.index})`} stroke="#4c0c08" strokeWidth="2" />
+                        <text
+                          className="family-poster__banner-title"
+                          textAnchor="middle"
+                          style={{ fontSize: Math.max(17, Math.min(27, familyTitleSize * 0.92)) }}
+                        >
+                          <textPath href={`#poster-title-arc-${tile.index}`} startOffset="50%" textAnchor="middle">
+                            {familyTitle}
+                          </textPath>
+                        </text>
+                      </svg>
+                    </div>
+
+                    <div className="family-poster__couplet family-poster__couplet--left">
+                      <img src={preserveTraditionCalligraphy} alt="Giữ nếp nhà" />
+                    </div>
+                    <div className="family-poster__couplet family-poster__couplet--right">
+                      <img src={rememberRootsCalligraphy} alt="Nhớ cội nguồn" />
+                    </div>
+
+                    <div
+                      className={`family-tree-canvas family-poster__tree${treeView === 'full' ? ' is-full' : ' is-three'}`}
+                      style={{
+                        left: plan.treeOffsetX,
+                        top: plan.treeOffsetY,
+                        width: canvasSize.width > 0 ? canvasSize.width : undefined,
+                        height: canvasSize.height > 0 ? canvasSize.height : undefined,
+                        transform: plan.scale !== 1 ? `scale(${plan.scale})` : undefined,
+                      }}
+                    >
+                      <FamilyTreeNodes
+                        rows={rows}
+                        connectorPaths={connectorPaths}
+                        canvasSize={canvasSize}
+                        focusMember={focusMember}
+                        interactive={false}
+                      />
+                    </div>
+                  </div>
+
+                  {showGuides && tile.seamLeft !== null && (
+                    <span
+                      className="family-print-guide family-print-guide--v"
+                      style={{ left: tile.seamLeft }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {showGuides && tile.seamRight !== null && (
+                    <span
+                      className="family-print-guide family-print-guide--v"
+                      style={{ right: tile.seamRight }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {showGuides && tile.seamTop !== null && (
+                    <span
+                      className="family-print-guide family-print-guide--h"
+                      style={{ top: tile.seamTop }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {showGuides && tile.seamBottom !== null && (
+                    <span
+                      className="family-print-guide family-print-guide--h"
+                      style={{ bottom: tile.seamBottom }}
+                      aria-hidden="true"
+                    />
+                  )}
+                  {showGuides && plan.totalPages > 1 && (
+                    <span className="family-print-tile-tag">
+                      H{tile.row + 1}·C{tile.col + 1} ({tile.index}/{plan.totalPages})
+                    </span>
+                  )}
+                </section>
+              )
+            })}
           </div>
         </div>
       </div>

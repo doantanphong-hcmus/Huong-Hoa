@@ -4,7 +4,8 @@ export const MAX_PRINT_SCALE = 1.0
 
 export const PRINT_TILE_WIDTH = 1080
 export const PRINT_TILE_HEIGHT = 752
-export const PRINT_TILE_OVERLAP = 24
+export const PRINT_TILE_OVERLAP = 36
+export const PRINT_SEAM_INSET = PRINT_TILE_OVERLAP / 2
 
 export const PRINT_FRAME_PADDING = {
   left: 132,
@@ -23,6 +24,10 @@ export interface PrintTile {
   offsetY: number
   overlapLeft: number
   overlapTop: number
+  seamLeft: number | null
+  seamRight: number | null
+  seamTop: number | null
+  seamBottom: number | null
 }
 
 export interface TreePrintPlan {
@@ -100,11 +105,27 @@ export function computeTreePrintPlan(
   for (let row = 0; row < rows; row += 1) {
     const offsetY = row === 0 ? 0 : row * stepY
     const overlapTop = row > 0 ? PRINT_TILE_OVERLAP : 0
+    const seamTop = row > 0 ? PRINT_SEAM_INSET : null
+    const seamBottom = row < rows - 1 ? PRINT_SEAM_INSET : null
     for (let col = 0; col < cols; col += 1) {
       const offsetX = col === 0 ? 0 : col * stepX
       const overlapLeft = col > 0 ? PRINT_TILE_OVERLAP : 0
+      const seamLeft = col > 0 ? PRINT_SEAM_INSET : null
+      const seamRight = col < cols - 1 ? PRINT_SEAM_INSET : null
       index += 1
-      tiles.push({ index, row, col, offsetX, offsetY, overlapLeft, overlapTop })
+      tiles.push({
+        index,
+        row,
+        col,
+        offsetX,
+        offsetY,
+        overlapLeft,
+        overlapTop,
+        seamLeft,
+        seamRight,
+        seamTop,
+        seamBottom,
+      })
     }
   }
 

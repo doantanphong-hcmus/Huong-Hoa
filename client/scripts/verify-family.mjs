@@ -40,6 +40,8 @@ try {
     computeTreePrintPlan,
     DEFAULT_PRINT_SCALE,
     formatSplitModeLabel,
+    PRINT_TILE_HEIGHT,
+    PRINT_TILE_WIDTH,
   } = await server.ssrLoadModule('/src/features/family/familyPrintLayout.ts')
 
   const living = { birth_year: 1950, death_year: null, lunar_day: null, lunar_month: null, death_lunar_year: null, death_lunar_leap: false }
@@ -165,6 +167,21 @@ try {
   const gridPlan = computeTreePrintPlan(7200, 920, 0.8)
   assert.equal(gridPlan.splitMode, 'grid')
   assert.ok(gridPlan.cols >= 2 && gridPlan.rows >= 2)
+  // Seam continuity check: horizontal & vertical seam lines must align on the exact same poster coordinates
+  const t00 = gridPlan.tiles[0]
+  const t01 = gridPlan.tiles[1]
+  const t10 = gridPlan.tiles[gridPlan.cols]
+  assert.equal(
+    t00.offsetX + PRINT_TILE_WIDTH - t00.seamRight,
+    t01.offsetX + t01.seamLeft,
+  )
+  assert.equal(
+    t00.offsetY + PRINT_TILE_HEIGHT - t00.seamBottom,
+    t10.offsetY + t10.seamTop,
+  )
+  const lastTile = gridPlan.tiles[gridPlan.tiles.length - 1]
+  assert.ok(lastTile.offsetX + PRINT_TILE_WIDTH >= gridPlan.posterWidth)
+  assert.ok(lastTile.offsetY + PRINT_TILE_HEIGHT >= gridPlan.posterHeight)
 
   const fitScaleSingle = computeFitSinglePageScale(7200, 920)
   const fittedPlan = computeTreePrintPlan(7200, 920, fitScaleSingle)

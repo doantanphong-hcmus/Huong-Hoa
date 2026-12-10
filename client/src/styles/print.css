@@ -1,11 +1,16 @@
 @page { size: A4 landscape; margin: 0; }
 
 @media print {
-  html, body, #root { width: 297mm; height: 210mm; margin: 0 !important; overflow: hidden !important; background: #fff !important; }
-  body * { visibility: hidden !important; }
-  .family-scroll, .family-scroll * { visibility: visible !important; }
+  html:not(.family-print-mode):not(.memorial-print-mode),
+  html:not(.family-print-mode):not(.memorial-print-mode) body,
+  html:not(.family-print-mode):not(.memorial-print-mode) #root { width: 297mm; height: 210mm; margin: 0 !important; overflow: hidden !important; background: #fff !important; }
+  html:not(.family-print-mode):not(.memorial-print-mode) body * { visibility: hidden !important; }
+  html:not(.family-print-mode):not(.memorial-print-mode) .family-scroll,
+  html:not(.family-print-mode):not(.memorial-print-mode) .family-scroll * { visibility: visible !important; }
   .home-header, .family-toolbar, .family-tree-filters, .family-tree-pan { display: none !important; }
-  .family-page, .family-stage, .family-canvas {
+  html:not(.family-print-mode):not(.memorial-print-mode) .family-page,
+  html:not(.family-print-mode):not(.memorial-print-mode) .family-stage,
+  html:not(.family-print-mode):not(.memorial-print-mode) .family-canvas {
     position: absolute !important;
     inset: 0 !important;
     width: 297mm !important;
@@ -16,7 +21,7 @@
     transform: none !important;
     background: #fff !important;
   }
-  .family-content {
+  html:not(.family-print-mode):not(.memorial-print-mode) .family-content {
     position: absolute !important;
     top: 21.45mm !important;
     left: 0 !important;
@@ -105,6 +110,9 @@
   html.family-print-mode .family-toolbar,
   html.family-print-mode .family-content,
   html.family-print-mode .family-print-toolbar { display: none !important; }
+  html.family-print-mode .family-page,
+  html.family-print-mode .family-stage,
+  html.family-print-mode .family-canvas,
   html.family-print-mode .family-print-backdrop,
   html.family-print-mode .family-print-scroll,
   html.family-print-mode .family-print-stage-sizer {
@@ -112,6 +120,7 @@
     inset: auto !important;
     width: auto !important;
     height: auto !important;
+    min-height: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
     overflow: visible !important;
