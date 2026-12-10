@@ -79,6 +79,7 @@
   .nav__mobile-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #e1d5b4; }
   .nav__mobile-actions .button { display: inline-flex; align-items: center; justify-content: center; min-width: 0; width: 100%; height: 44px; font-size: 15px; }
   .nav button { padding: 13px; border-bottom: 0 !important; text-align: left; justify-content: space-between; }
+  .nav button::after { display: none; }
   main { padding-top: 75px; }
   .showcase { height: 400svh; }
   .showcase__sticky { top: 75px; height: calc(100svh - 75px); }
@@ -136,6 +137,14 @@
   .button:hover,
   .story-action:hover img,
   .socials button:hover,
+  .nav button:hover,
+  .nav__dropdown:hover img,
+  .home-nav button:hover,
+  .home-nav button::before,
+  .home-account__bell:hover img,
+  .home-account__bell.is-open img,
+  .home-account__profile:hover .home-account__avatar,
+  .home-account__profile.is-open .home-account__avatar,
   .family-member:hover,
   .family-tablet-card__edit-btn:hover,
   .family-tablet-card__map-btn:hover,
@@ -147,5 +156,5 @@
   .family-editor__confirm,
   .home-notif__dropdown,
   .home-account__dropdown,
-  .prep-toast { transition-duration: 100ms; translate: none !important; scale: none !important; }
+  .prep-toast { transition-duration: 100ms; transform: none !important; translate: none !important; scale: none !important; }
 }

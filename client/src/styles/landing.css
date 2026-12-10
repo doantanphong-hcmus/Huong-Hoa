@@ -19,10 +19,13 @@
 
 .nav { height: 100%; display: flex; align-items: center; justify-content: center; gap: clamp(16px, 2vw, 35px); padding: 0 16px; min-width: 0; }
 .nav__mobile-actions { display: none; }
-.nav button { border: 0; border-bottom: 2px solid transparent; background: transparent; padding: 33px 0 9px; font-size: clamp(14px, 1.1vw, 17px); font-weight: 500; letter-spacing: 1.7px; white-space: nowrap; cursor: pointer; transition: color 150ms ease, border-color 180ms ease; }
-.nav button:hover, .nav__dropdown { border-bottom: 2px solid var(--green) !important; }
+.nav button { position: relative; border: 0; background: transparent; padding: 33px 0 9px; font-size: clamp(14px, 1.1vw, 17px); font-weight: 500; letter-spacing: 1.7px; white-space: nowrap; cursor: pointer; transition: color 180ms ease, transform 180ms cubic-bezier(.22, 1, .36, 1); }
+.nav button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--green); transform: scaleX(0); transform-origin: center; transition: transform 220ms cubic-bezier(.22, 1, .36, 1); }
+.nav button:hover, .nav button:focus-visible { color: var(--green); transform: translateY(-1px); }
+.nav button:hover::after, .nav button:focus-visible::after { transform: scaleX(1); }
 .nav__dropdown { display: flex; align-items: center; gap: 5px; }
-.nav__dropdown img { width: 16px; height: 16px; }
+.nav__dropdown img { width: 16px; height: 16px; transition: transform 180ms cubic-bezier(.22, 1, .36, 1); }
+.nav__dropdown:hover img { transform: translateY(2px); }
 
 .header__actions { height: 100%; padding: 0 clamp(16px, 3vw, 66px) 0 clamp(16px, 3vw, 80px); border-left: 1px solid #bca979; display: grid; grid-template-columns: auto auto 44px; align-items: center; gap: clamp(10px, 1.5vw, 27px); }
 .button { height: 52px; border-radius: 10px; padding: 0 20px; font-size: 18px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 140ms ease, box-shadow 160ms ease; }

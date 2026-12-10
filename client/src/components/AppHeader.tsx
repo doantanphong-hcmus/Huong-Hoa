@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import bellIcon from '../assets/images/home/icons/bell.svg'
 import avatarIcon from '../assets/images/home/icons/avatar-default.svg'
 import chevronDownIcon from '../assets/images/home/icons/chevron-down.svg'
@@ -77,24 +77,43 @@ const INITIAL_NOTIFICATIONS: AppNotification[] = [
 export default function AppHeader({ user, active, onNavigate, onLogout }: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [menuPinned, setMenuPinned] = useState(false)
+  const [notifPinned, setNotifPinned] = useState(false)
   const [notifications, setNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS)
   const accountRef = useRef<HTMLDivElement>(null)
+  const notifCloseTimer = useRef(0)
+  const menuCloseTimer = useRef(0)
   const storedUser = user
   const displayName = storedUser?.full_name?.trim() || storedUser?.email || 'Tấn Phong'
   const unreadCount = notifications.filter((item) => item.unread).length
+
+  const canHoverDevice = () => window.matchMedia('(hover: hover)').matches
+
+  const clearTimers = () => {
+    window.clearTimeout(notifCloseTimer.current)
+    window.clearTimeout(menuCloseTimer.current)
+  }
+
+  const closeAllMenus = useCallback(() => {
+    clearTimers()
+    setMenuOpen(false)
+    setNotifOpen(false)
+    setMenuPinned(false)
+    setNotifPinned(false)
+  }, [])
+
+  useEffect(() => () => clearTimers(), [])
 
   useEffect(() => {
     if (!menuOpen && !notifOpen) return undefined
     const handleOutsideClick = (event: MouseEvent) => {
       if (accountRef.current && !accountRef.current.contains(event.target as Node)) {
-        setMenuOpen(false)
-        setNotifOpen(false)
+        closeAllMenus()
       }
     }
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setMenuOpen(false)
-        setNotifOpen(false)
+        closeAllMenus()
       }
     }
     document.addEventListener('mousedown', handleOutsideClick)
@@ -103,7 +122,67 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
       document.removeEventListener('mousedown', handleOutsideClick)
       document.removeEventListener('keydown', handleEscape)
     }
-  }, [menuOpen, notifOpen])
+  }, [menuOpen, notifOpen, closeAllMenus])
+
+  const handleNotifEnter = (pointerType: string) => {
+    if (pointerType === 'touch' || !canHoverDevice()) return
+    window.clearTimeout(notifCloseTimer.current)
+    window.clearTimeout(menuCloseTimer.current)
+    setMenuOpen(false)
+    setMenuPinned(false)
+    setNotifOpen(true)
+  }
+
+  const handleNotifLeave = (pointerType: string) => {
+    if (pointerType === 'touch' || !canHoverDevice() || notifPinned) return
+    window.clearTimeout(notifCloseTimer.current)
+    notifCloseTimer.current = window.setTimeout(() => {
+      setNotifOpen(false)
+    }, 150)
+  }
+
+  const handleMenuEnter = (pointerType: string) => {
+    if (pointerType === 'touch' || !canHoverDevice()) return
+    window.clearTimeout(menuCloseTimer.current)
+    window.clearTimeout(notifCloseTimer.current)
+    setNotifOpen(false)
+    setNotifPinned(false)
+    setMenuOpen(true)
+  }
+
+  const handleMenuLeave = (pointerType: string) => {
+    if (pointerType === 'touch' || !canHoverDevice() || menuPinned) return
+    window.clearTimeout(menuCloseTimer.current)
+    menuCloseTimer.current = window.setTimeout(() => {
+      setMenuOpen(false)
+    }, 150)
+  }
+
+  const handleBellClick = () => {
+    window.clearTimeout(notifCloseTimer.current)
+    setMenuOpen(false)
+    setMenuPinned(false)
+    if (notifOpen && !notifPinned) {
+      setNotifPinned(true)
+      return
+    }
+    const next = !notifOpen
+    setNotifOpen(next)
+    setNotifPinned(next)
+  }
+
+  const handleProfileClick = () => {
+    window.clearTimeout(menuCloseTimer.current)
+    setNotifOpen(false)
+    setNotifPinned(false)
+    if (menuOpen && !menuPinned) {
+      setMenuPinned(true)
+      return
+    }
+    const next = !menuOpen
+    setMenuOpen(next)
+    setMenuPinned(next)
+  }
 
   return (
     <header className={`home-header${storedUser?.role === 'Admin' ? ' home-header--admin' : ''}`}>
@@ -115,18 +194,34 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
         {storedUser?.role === 'Admin' && <button className={active === 'accounts' ? 'is-active' : ''} type="button" onClick={() => onNavigate('accounts')}>Quản trị tài khoản</button>}
       </nav>
       <div className="home-account" ref={accountRef}>
-        <button
-          className={`home-account__bell${notifOpen ? ' is-open' : ''}`}
-          type="button"
-          aria-label={`Thông báo${unreadCount > 0 ? ` (${unreadCount} chưa đọc)` : ''}`}
-          aria-expanded={notifOpen}
-          onClick={() => { setNotifOpen((open) => !open); setMenuOpen(false) }}
+        <div
+          className="home-account__group home-account__group--bell"
+          onPointerEnter={(event) => handleNotifEnter(event.pointerType)}
+          onPointerLeave={(event) => handleNotifLeave(event.pointerType)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setNotifOpen(false)
+              setNotifPinned(false)
+            }
+          }}
         >
-          <img src={bellIcon} alt="" />
-          {unreadCount > 0 && <span className="home-account__badge">{unreadCount}</span>}
-        </button>
-        {notifOpen && (
-          <div className="home-notif__dropdown" role="dialog" aria-label="Danh sách thông báo">
+          <button
+            className={`home-account__bell${notifOpen ? ' is-open' : ''}`}
+            type="button"
+            aria-label={`Thông báo${unreadCount > 0 ? ` (${unreadCount} chưa đọc)` : ''}`}
+            aria-expanded={notifOpen}
+            onClick={handleBellClick}
+          >
+            <img src={bellIcon} alt="" />
+            {unreadCount > 0 && <span className="home-account__badge">{unreadCount}</span>}
+          </button>
+          <div
+            className={`home-notif__dropdown${notifOpen ? ' is-open' : ''}`}
+            role="dialog"
+            aria-label="Danh sách thông báo"
+            aria-hidden={!notifOpen}
+            inert={!notifOpen}
+          >
             <div className="home-notif__head">
               <strong>Thông báo</strong>
               {unreadCount > 0 && (
@@ -146,7 +241,7 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
                   className={`home-notif__item${item.unread ? ' is-unread' : ''}`}
                   onClick={() => {
                     setNotifications((prev) => prev.map((n) => n.id === item.id ? { ...n, unread: false } : n))
-                    setNotifOpen(false)
+                    closeAllMenus()
                     onNavigate(item.target)
                   }}
                 >
@@ -159,42 +254,57 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
               ))}
             </div>
           </div>
-        )}
+        </div>
         <span className="home-account__rule" />
-        <button
-          className={`home-account__profile${menuOpen ? ' is-open' : ''}`}
-          type="button"
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
-          onClick={() => { setMenuOpen((open) => !open); setNotifOpen(false) }}
-          aria-label={`Mở tài khoản của ${displayName}`}
+        <div
+          className="home-account__group home-account__group--profile"
+          onPointerEnter={(event) => handleMenuEnter(event.pointerType)}
+          onPointerLeave={(event) => handleMenuLeave(event.pointerType)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setMenuOpen(false)
+              setMenuPinned(false)
+            }
+          }}
         >
-          <span className="home-account__avatar"><img src={avatarIcon} alt="" /></span>
-          <span className="home-account__name">{displayName}</span>
-          <img className="home-account__chevron" src={chevronDownIcon} alt="" />
-        </button>
-        {menuOpen && (
-          <div className="home-account__dropdown" role="menu">
+          <button
+            className={`home-account__profile${menuOpen ? ' is-open' : ''}`}
+            type="button"
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
+            onClick={handleProfileClick}
+            aria-label={`Mở tài khoản của ${displayName}`}
+          >
+            <span className="home-account__avatar"><img src={avatarIcon} alt="" /></span>
+            <span className="home-account__name">{displayName}</span>
+            <img className="home-account__chevron" src={chevronDownIcon} alt="" />
+          </button>
+          <div
+            className={`home-account__dropdown${menuOpen ? ' is-open' : ''}`}
+            role="menu"
+            aria-hidden={!menuOpen}
+            inert={!menuOpen}
+          >
             <div className="home-account__meta">
               <strong>{displayName}</strong>
               {storedUser?.email && <span>{storedUser.email}</span>}<span>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</span>
             </div>
-            <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Hồ sơ tài khoản</button>
-            <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Cài đặt gia đình</button>
+            <button type="button" role="menuitem" onClick={closeAllMenus}>Hồ sơ tài khoản</button>
+            <button type="button" role="menuitem" onClick={closeAllMenus}>Cài đặt gia đình</button>
             <hr />
             <button
               type="button"
               role="menuitem"
               className="is-danger"
               onClick={() => {
-                setMenuOpen(false)
+                closeAllMenus()
                 onLogout()
               }}
             >
               Đăng xuất
             </button>
           </div>
-        )}
+        </div>
       </div>
     </header>
   )

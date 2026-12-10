@@ -28,7 +28,8 @@
 .home-header--admin .home-brand { padding-left: 48px; }
 .home-header--admin .home-brand__name { font-size: 34px; }
 .home-header--admin .home-account { min-width: 0; position: relative; }
-.home-header--admin .home-account__profile { min-width: 0; flex: 1; padding: 0 12px; }
+.home-header--admin .home-account__group--profile { min-width: 0; flex: 1; }
+.home-header--admin .home-account__profile { min-width: 0; width: 100%; padding: 0 12px; }
 .home-header--admin .home-account__bell { flex: none; width: 56px; }
 .accounts-table-wrap td { white-space: nowrap; }
 @media (max-width: 1250px) {
