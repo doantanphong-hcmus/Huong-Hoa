@@ -12,6 +12,9 @@ if (!app.includes("setTab('members')") || !app.includes('family-members__filters
 if (!app.includes('revealTree()') || !app.includes("next === 'family' ? revealTree()") || !styles.includes('.family-scroll.is-open') || !styles.includes('1350ms cubic-bezier')) throw new Error('Family scroll opening transition is missing')
 if (!app.includes('family-title-curve') || !app.includes('familyTitleSize') || !app.includes('textAnchor="middle"') || !styles.includes('.family-banner-copy__title')) throw new Error('Scalable curved family banner copy is missing')
 if (app.includes('family-tree__pillar')) throw new Error('Decorative pillar must not obstruct the family tree')
+if (!app.includes('treeMembers = useMemo(') || !app.includes('setConnectorPaths((prev) =>')) {
+  throw new Error('Family tree memoization and layout equality guards are missing')
+}
 if (!styles.includes('@media print') || !app.includes('family-scroll__backdrop')) throw new Error('Printable family tree layout is missing')
 if (!styles.includes('.family-scroll__roller { display: none !important; }')) throw new Error('Print layout must hide the decorative rollers')
 const tablet = await readFile(new URL('../src/features/family/DigitalTabletPanel.tsx', import.meta.url), 'utf8')

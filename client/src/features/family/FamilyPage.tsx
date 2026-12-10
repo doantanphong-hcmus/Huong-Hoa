@@ -87,12 +87,16 @@ export default function FamilyPage({
   const treeViewportRef = useRef<HTMLDivElement | null>(null)
   const treeCanvasRef = useRef<HTMLDivElement | null>(null)
 
-  const treeMembers = members.filter((member) => !member.is_hidden)
-  const visibleMembers = members.filter(
-    (member) =>
-      (showHidden && isAdmin ? true : !member.is_hidden) &&
-      (generation === 'all' || member.generation === Number(generation)) &&
-      member.name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')),
+  const treeMembers = useMemo(() => members.filter((member) => !member.is_hidden), [members])
+  const visibleMembers = useMemo(
+    () =>
+      members.filter(
+        (member) =>
+          (showHidden && isAdmin ? true : !member.is_hidden) &&
+          (generation === 'all' || member.generation === Number(generation)) &&
+          member.name.toLocaleLowerCase('vi').includes(query.trim().toLocaleLowerCase('vi')),
+      ),
+    [members, showHidden, isAdmin, generation, query],
   )
 
   const focusMember = useMemo(() => {
@@ -466,7 +470,10 @@ export default function FamilyPage({
     if (!container) return undefined
     const updateScrollScale = () => {
       const width = container.clientWidth
-      if (width > 0) setScrollScale(Math.min(1, width / 1672))
+      if (width > 0) {
+        const nextScale = Number(Math.min(1, width / 1672).toFixed(4))
+        setScrollScale((prev) => (prev === nextScale ? prev : nextScale))
+      }
     }
     updateScrollScale()
     const observer = new ResizeObserver(updateScrollScale)
@@ -569,7 +576,12 @@ export default function FamilyPage({
       lines.push({ key, d: segments.join(' ') })
     })
 
-    setConnectorPaths(lines)
+    setConnectorPaths((prev) =>
+      prev.length === lines.length &&
+      prev.every((item, idx) => item.key === lines[idx].key && item.d === lines[idx].d)
+        ? prev
+        : lines,
+    )
   }, [tab, displayedRows, treeOpen])
 
   return (
