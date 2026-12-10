@@ -10,6 +10,7 @@ interface DigitalTabletPanelProps {
   onSelect: (id: string) => void
   isAdmin: boolean
   onEditMember: (member: FamilyMemberRecord) => void
+  onAddWorshipPerson: () => void
 }
 
 export default function DigitalTabletPanel({
@@ -18,6 +19,7 @@ export default function DigitalTabletPanel({
   onSelect,
   isAdmin,
   onEditMember,
+  onAddWorshipPerson,
 }: DigitalTabletPanelProps) {
   const [query, setQuery] = useState('')
   const deceasedMembers = members.filter((member) => member.death_year !== null && !member.is_hidden)
@@ -52,6 +54,11 @@ export default function DigitalTabletPanel({
             placeholder="Tìm theo tên hoặc tôn xưng"
           />
         </label>
+        {isAdmin && (
+          <button type="button" onClick={onAddWorshipPerson}>
+            ＋ Thêm người thờ cúng
+          </button>
+        )}
       </div>
 
       <div className="family-tablet__layout">

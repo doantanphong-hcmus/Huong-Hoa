@@ -17,16 +17,94 @@ if (!styles.includes('.family-scroll__roller { display: none !important; }')) th
 const tablet = await readFile(new URL('../src/features/family/DigitalTabletPanel.tsx', import.meta.url), 'utf8')
 const store = await readFile(new URL('../src/data/familyStore.ts', import.meta.url), 'utf8')
 const s204Migration = await readFile(new URL('../../supabase/migrations/202612010001_s2_04_deceased_profiles.sql', import.meta.url), 'utf8')
-if (!app.includes("setTab('tablet')") || !tablet.includes('buildGraveDirectionsUrl') || !store.includes('validateMemberDates') || !s204Migration.includes('set_deceased_hidden')) {
+if (!app.includes("setTab('tablet')") || !tablet.includes('buildGraveDirectionsUrl') || !tablet.includes('onAddWorshipPerson') || !app.includes('openTabletQuickAdd') || !store.includes('validateMemberDates') || !s204Migration.includes('set_deceased_hidden')) {
   throw new Error('S2-04 deceased profile and digital tablet checks failed')
 }
 
 const server = await createServer({ root: fileURLToPath(new URL('..',import.meta.url)), server: { middlewareMode: true }, appType: 'custom' })
 try {
   const { validateMemberDates } = await server.ssrLoadModule('/src/data/familyStore.ts')
+  const {
+    createEmptyMemberDraft,
+    findMatchingMembers,
+    mergeMemberIntoDraft,
+    partitionQuickAddCandidates,
+    validateEditorFields,
+  } = await server.ssrLoadModule('/src/features/family/tabletQuickAdd.ts')
+
   const living = { birth_year: 1950, death_year: null, lunar_day: null, lunar_month: null, death_lunar_year: null, death_lunar_leap: false }
   assert.equal(validateMemberDates(living),null)
   for (const stale of [{ lunar_day: 1 },{ lunar_month: 6 },{ death_lunar_year: 2022 },{ death_lunar_leap: true }]) assert.notEqual(validateMemberDates({ ...living,...stale }),null)
+
+  const existingMembers = [
+    {
+      ...createEmptyMemberDraft({
+        name: 'Đoàn Thị Thảo',
+        generation: 3,
+        birth_year: 1968,
+        father_id: 'father-1',
+        mother_id: 'mother-1',
+        favorite_foods: ['Chè trôi nước'],
+      }),
+      id: 'm-living',
+      is_hidden: false,
+    },
+    {
+      ...createEmptyMemberDraft({
+        name: 'Đoàn Văn An',
+        generation: 1,
+        birth_year: 1918,
+        death_year: 1996,
+      }),
+      id: 'm-deceased',
+      is_hidden: false,
+    },
+    {
+      ...createEmptyMemberDraft({
+        name: 'Nguyễn Văn Ẩn',
+        generation: 2,
+        birth_year: 1940,
+        death_year: 2005,
+      }),
+      id: 'm-hidden',
+      is_hidden: true,
+    },
+  ]
+
+  const candidates = partitionQuickAddCandidates(existingMembers)
+  assert.deepEqual(candidates.living.map((m) => m.id), ['m-living'])
+  assert.deepEqual(candidates.hiddenDeceased.map((m) => m.id), ['m-hidden'])
+
+  const matches = findMatchingMembers('  doan   thi thao ', existingMembers)
+  assert.deepEqual(matches.map((m) => m.id), ['m-living'])
+
+  const typedDraft = createEmptyMemberDraft({
+    name: 'doan thi thao',
+    death_year: 2024,
+    lunar_day: 12,
+    lunar_month: 4,
+    honorific: 'Cô Thảo',
+  })
+  const touched = new Set(['name', 'death_year', 'lunar_day', 'lunar_month', 'honorific'])
+  const merged = mergeMemberIntoDraft(existingMembers[0], typedDraft, 'Bánh tét', touched)
+  assert.equal(merged.draft.id, 'm-living')
+  assert.equal(merged.draft.name, 'Đoàn Thị Thảo')
+  assert.equal(merged.draft.generation, 3)
+  assert.equal(merged.draft.birth_year, 1968)
+  assert.equal(merged.draft.father_id, 'father-1')
+  assert.equal(merged.draft.death_year, 2024)
+  assert.equal(merged.draft.lunar_day, 12)
+  assert.equal(merged.draft.lunar_month, 4)
+  assert.equal(merged.draft.honorific, 'Cô Thảo')
+  assert.equal(merged.foodText, 'Chè trôi nước, Bánh tét')
+
+  const tabletMissingDeath = validateEditorFields(createEmptyMemberDraft({ name: 'Ông Bảy' }), 'tablet-add')
+  assert.ok(tabletMissingDeath.death_year)
+  const partialLunar = validateEditorFields(
+    createEmptyMemberDraft({ name: 'Ông Bảy', death_year: 2020, lunar_day: 10 }),
+    'tablet-add',
+  )
+  assert.ok(partialLunar.lunar_month)
 } finally { await server.close() }
 
 console.log('family data and living-profile validation checks passed')

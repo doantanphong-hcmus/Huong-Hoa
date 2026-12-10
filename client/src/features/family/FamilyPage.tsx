@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import AppHeader from '../../components/AppHeader'
 import type { AuthUser } from '../../lib/api'
 import { buildGraveSearchUrl, uploadPortrait, validateMemberDates } from '../../data/familyStore'
@@ -13,6 +14,14 @@ import phoenixDividerImage from '../../assets/images/family/phoenix-divider.png'
 import type { Navigate } from '../../types/app'
 import DigitalTabletPanel from './DigitalTabletPanel'
 import { formatSouthernRankLabel, getKinshipTitle, normalizeText } from './kinship'
+import {
+  createEmptyMemberDraft,
+  findMatchingMembers,
+  mergeMemberIntoDraft,
+  partitionQuickAddCandidates,
+  validateEditorFields,
+} from './tabletQuickAdd'
+import type { EditorMode } from './tabletQuickAdd'
 
 interface FamilyPageProps {
   members: FamilyMemberRecord[]
@@ -47,6 +56,14 @@ export default function FamilyPage({
   const treeTimer = useRef(0)
   const [selectedId, setSelectedId] = useState('')
   const [draft, setDraft] = useState<FamilyMemberDraft | null>(null)
+  const [editorMode, setEditorMode] = useState<EditorMode>('member')
+  const [tabletSource, setTabletSource] = useState<'new' | 'existing'>('new')
+  const [unhideOnSave, setUnhideOnSave] = useState(false)
+  const [allowDuplicateName, setAllowDuplicateName] = useState(false)
+  const [duplicatePromptOpen, setDuplicatePromptOpen] = useState(false)
+  const touchedFieldsRef = useRef<Set<keyof FamilyMemberDraft>>(new Set())
+  const dialogRef = useRef<HTMLDialogElement | null>(null)
+  const pointerStartedOutsideRef = useRef(false)
   const [foodText, setFoodText] = useState('')
   const [formError, setFormError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof FamilyMemberDraft, string>>>({})
@@ -139,53 +156,114 @@ export default function FamilyPage({
   ).filter((item) => item.members.length)
   const memberName = (id: string | null) => members.find((member) => member.id === id)?.name ?? 'Chưa cập nhật'
 
+  const quickAddCandidates = useMemo(() => partitionQuickAddCandidates(members), [members])
+  const matchingExistingMembers = useMemo(
+    () => (draft && !draft.id ? findMatchingMembers(draft.name, members) : []),
+    [draft, members],
+  )
+  const showWorshipFields = editorMode === 'tablet-add' || draft?.death_year !== null
+
+  const resetEditorTransientState = () => {
+    setFormError('')
+    setFieldErrors({})
+    setUnhideOnSave(false)
+    setAllowDuplicateName(false)
+    setDuplicatePromptOpen(false)
+    touchedFieldsRef.current = new Set()
+  }
+
   const openEditor = (member?: FamilyMemberRecord) => {
     if (!isAdmin) return
-    setFormError('')
+    setEditorMode('member')
+    setTabletSource('new')
+    resetEditorTransientState()
     setFoodText(member?.favorite_foods.join(', ') ?? '')
-    setDraft(
-      member
-        ? { ...member }
-        : {
-            name: '',
-            role: 'Thành viên',
-            generation: 1,
-            birth_year: null,
-            death_year: null,
-            southern_rank: null,
-            father_id: null,
-            mother_id: null,
-            spouse_id: null,
-            death_lunar_year: null,
-            death_lunar_leap: false,
-            leap_policy: 'regular',
-            eve_worship_time: '17:00',
-            lunar_day: null,
-            lunar_month: null,
-            default_worship_time: '10:00',
-            favorite_foods: [],
-            honorific: null,
-            portrait_url: null,
-            biography: '',
-            grave_location: '',
-            grave_map_url: null,
-          },
-    )
+    setDraft(member ? { ...member } : createEmptyMemberDraft())
+  }
+
+  const openTabletQuickAdd = () => {
+    if (!isAdmin) return
+    setEditorMode('tablet-add')
+    setTabletSource('new')
+    resetEditorTransientState()
+    setFoodText('')
+    setDraft(createEmptyMemberDraft())
+  }
+
+  const closeEditor = () => {
+    setDraft(null)
+    setFoodText('')
+    resetEditorTransientState()
+  }
+
+  const requestCloseDialog = () => {
+    const dialog = dialogRef.current
+    if (dialog?.open) {
+      dialog.close()
+    } else {
+      closeEditor()
+    }
   }
 
   const setField = <K extends keyof FamilyMemberDraft>(key: K, value: FamilyMemberDraft[K]) => {
+    touchedFieldsRef.current.add(key)
     setFormError('')
+    if (key === 'name') {
+      setAllowDuplicateName(false)
+      setDuplicatePromptOpen(false)
+    }
     setFieldErrors((prev) => {
       if (!prev[key]) return prev
       const next = { ...prev }
       delete next[key]
       return next
     })
-    setDraft((current) => current ? key === 'death_year' && value === null
-      ? { ...current, death_year: null, lunar_day: null, lunar_month: null, death_lunar_year: null, death_lunar_leap: false }
-      : key === 'generation' && Number(value) <= 1
-        ? { ...current, generation: Number(value), father_id: null, mother_id: null }
-        : { ...current, [key]: value } : null)
+    setDraft((current) => {
+      if (!current) return null
+      if (key === 'death_year' && value === null && editorMode !== 'tablet-add') {
+        return { ...current, death_year: null, lunar_day: null, lunar_month: null, death_lunar_year: null, death_lunar_leap: false }
+      }
+      if (key === 'generation' && Number(value) <= 1) {
+        return { ...current, generation: Number(value), father_id: null, mother_id: null }
+      }
+      return { ...current, [key]: value }
+    })
+  }
+
+  const switchTabletSource = (nextSource: 'new' | 'existing') => {
+    if (!draft) return
+    setTabletSource(nextSource)
+    setFormError('')
+    setFieldErrors({})
+    setDuplicatePromptOpen(false)
+    setAllowDuplicateName(false)
+    if (nextSource === 'new' && draft.id) {
+      touchedFieldsRef.current = new Set()
+      setUnhideOnSave(false)
+      setFoodText('')
+      setDraft(createEmptyMemberDraft())
+    }
+  }
+
+  const linkExistingMember = (member: FamilyMemberRecord) => {
+    if (!draft) return
+    const merged = mergeMemberIntoDraft(member, draft, foodText, touchedFieldsRef.current)
+    setDraft(merged.draft)
+    setFoodText(merged.foodText)
+    setTabletSource('existing')
+    setUnhideOnSave(member.is_hidden)
+    setAllowDuplicateName(false)
+    setDuplicatePromptOpen(false)
+    setFieldErrors({})
+    setFormError('')
+  }
+
+  const openExistingTabletForEdit = (member: FamilyMemberRecord) => {
+    setEditorMode('member')
+    setTabletSource('new')
+    resetEditorTransientState()
+    setFoodText(member.favorite_foods.join(', '))
+    setDraft({ ...member })
   }
 
   const handlePortraitUpload = async (file?: File) => {
@@ -230,45 +308,48 @@ export default function FamilyPage({
     )
   }
 
-  const validateEditorFields = (member: FamilyMemberDraft): Partial<Record<keyof FamilyMemberDraft, string>> => {
-    const errors: Partial<Record<keyof FamilyMemberDraft, string>> = {}
-    const currentYear = new Date().getFullYear()
-    if (!member.name.trim()) errors.name = 'Vui lòng nhập họ và tên.'
-    if (!member.role.trim()) errors.role = 'Vui lòng nhập vai trò.'
-    if (!Number.isInteger(member.generation) || member.generation < 1 || member.generation > 20) {
-      errors.generation = 'Đời thứ phải là số nguyên từ 1 đến 20.'
+  const commitSave = async (
+    targetDraft: FamilyMemberDraft,
+    targetFoodText: string,
+    shouldUnhide: boolean,
+  ) => {
+    setSaving(true)
+    setFormError('')
+    let savedId = targetDraft.id
+    try {
+      const id = await onSaveMember({
+        ...targetDraft,
+        father_id: targetDraft.generation <= 1 ? null : targetDraft.father_id,
+        mother_id: targetDraft.generation <= 1 ? null : targetDraft.mother_id,
+        favorite_foods: targetFoodText
+          .split(',')
+          .map((food) => food.trim())
+          .filter(Boolean),
+      })
+      savedId = id
+      if (shouldUnhide) {
+        await onToggleHidden(id, false)
+      }
+      setSelectedId(id)
+      requestCloseDialog()
+    } catch (cause) {
+      if (savedId && !targetDraft.id) {
+        setDraft((current) => (current ? { ...current, id: savedId } : current))
+      }
+      setFormError(cause instanceof Error ? cause.message : 'Không lưu được hồ sơ.')
+    } finally {
+      setSaving(false)
     }
-    if (member.birth_year !== null && (!Number.isInteger(member.birth_year) || member.birth_year < 1800 || member.birth_year > currentYear)) {
-      errors.birth_year = `Năm sinh phải nằm trong khoảng 1800–${currentYear}.`
-    }
-    if (member.death_year !== null) {
-      if (!Number.isInteger(member.death_year) || member.death_year < 1800 || member.death_year > currentYear) {
-        errors.death_year = `Năm mất phải nằm trong khoảng 1800–${currentYear}.`
-      } else if (member.birth_year !== null && member.death_year < member.birth_year) {
-        errors.death_year = 'Năm mất không được nhỏ hơn năm sinh.'
-      }
-      if (member.death_lunar_year != null && (!Number.isInteger(member.death_lunar_year) || member.death_lunar_year < 1800 || member.death_lunar_year > currentYear)) {
-        errors.death_lunar_year = `Năm mất âm lịch phải nằm trong khoảng 1800–${currentYear}.`
-      }
-      if (member.lunar_day !== null && (!Number.isInteger(member.lunar_day) || member.lunar_day < 1 || member.lunar_day > 30)) {
-        errors.lunar_day = 'Ngày giỗ âm phải từ 1 đến 30.'
-      }
-      if (member.lunar_month !== null && (!Number.isInteger(member.lunar_month) || member.lunar_month < 1 || member.lunar_month > 12)) {
-        errors.lunar_month = 'Tháng giỗ âm phải từ 1 đến 12.'
-      }
-      if (!member.eve_worship_time?.trim()) errors.eve_worship_time = 'Vui lòng chọn giờ Tiên thường.'
-      if (!member.default_worship_time?.trim()) errors.default_worship_time = 'Vui lòng chọn giờ Chính giỗ.'
-    }
-    return errors
   }
 
-  const saveEditor = async () => {
+  const saveEditor = async (options?: { bypassDuplicateCheck?: boolean }) => {
     if (!draft) return
-    const errors = validateEditorFields(draft)
+    const errors = validateEditorFields(draft, editorMode)
     const firstErrorKey = (Object.keys(errors) as Array<keyof FamilyMemberDraft>)[0]
     if (firstErrorKey) {
       setFieldErrors(errors)
       setFormError('')
+      setDuplicatePromptOpen(false)
       const target = fieldRefs.current[firstErrorKey]
       target?.focus()
       target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -277,27 +358,45 @@ export default function FamilyPage({
     const validationError = validateMemberDates(draft)
     if (validationError) {
       setFormError(validationError)
+      setDuplicatePromptOpen(false)
       return
     }
-    setSaving(true)
-    setFormError('')
-    try {
-      const id = await onSaveMember({
-        ...draft,
-        father_id: draft.generation <= 1 ? null : draft.father_id,
-        mother_id: draft.generation <= 1 ? null : draft.mother_id,
-        favorite_foods: foodText
-          .split(',')
-          .map((food) => food.trim())
-          .filter(Boolean),
-      })
-      setSelectedId(id)
-      setDraft(null)
-    } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : 'Không lưu được hồ sơ.')
-    } finally {
-      setSaving(false)
+    if (
+      !options?.bypassDuplicateCheck &&
+      !draft.id &&
+      !allowDuplicateName &&
+      matchingExistingMembers.length > 0
+    ) {
+      setDuplicatePromptOpen(true)
+      return
     }
+    await commitSave(draft, foodText, unhideOnSave)
+  }
+
+  const mergeAndSaveExisting = async (member: FamilyMemberRecord) => {
+    if (!draft) return
+    const merged = mergeMemberIntoDraft(member, draft, foodText, touchedFieldsRef.current)
+    const errors = validateEditorFields(merged.draft, editorMode)
+    const firstErrorKey = (Object.keys(errors) as Array<keyof FamilyMemberDraft>)[0]
+    setDraft(merged.draft)
+    setFoodText(merged.foodText)
+    setTabletSource('existing')
+    setUnhideOnSave(member.is_hidden)
+    setDuplicatePromptOpen(false)
+    if (firstErrorKey) {
+      setFieldErrors(errors)
+      setFormError('Vui lòng kiểm tra lại thông tin sau khi gộp hồ sơ.')
+      const target = fieldRefs.current[firstErrorKey]
+      target?.focus()
+      target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      return
+    }
+    const validationError = validateMemberDates(merged.draft)
+    if (validationError) {
+      setFormError(validationError)
+      return
+    }
+    await commitSave(merged.draft, merged.foodText, member.is_hidden)
   }
 
   const handleToggleHidden = async (member: FamilyMemberRecord) => {
@@ -331,14 +430,12 @@ export default function FamilyPage({
   }, [])
 
   useEffect(() => {
-    if (!draft) return undefined
-    const prevHtmlOverflow = document.documentElement.style.overflow
-    const prevBodyOverflow = document.body.style.overflow
-    document.documentElement.style.overflow = 'hidden'
-    document.body.style.overflow = 'hidden'
-    return () => {
-      document.documentElement.style.overflow = prevHtmlOverflow
-      document.body.style.overflow = prevBodyOverflow
+    const dialog = dialogRef.current
+    if (!dialog) return
+    if (draft) {
+      if (!dialog.open) dialog.showModal()
+    } else if (dialog.open) {
+      dialog.close()
     }
   }, [draft])
 
@@ -560,122 +657,379 @@ export default function FamilyPage({
                 onSelect={setSelectedId}
                 isAdmin={isAdmin}
                 onEditMember={openEditor}
+                onAddWorshipPerson={openTabletQuickAdd}
               />
             )}
           </main>
         </div>
       </div>
 
-          {draft && (
-            <div
-              className="family-editor-backdrop"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="family-editor-title"
-              onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}
-              onKeyDown={(event) => { if (event.key === 'Escape') setDraft(null) }}
-            >
-              <form className="family-editor" noValidate onSubmit={(event) => { event.preventDefault(); void saveEditor() }}>
-                <h2 id="family-editor-title">{draft.id ? 'Chỉnh sửa hồ sơ' : 'Thêm thành viên'}</h2>
-                <div className="family-editor__fields">
-                  <label>Họ và tên<input ref={(el) => { fieldRefs.current.name = el }} aria-invalid={Boolean(fieldErrors.name)} value={draft.name} onChange={(event) => setField('name', event.target.value)} maxLength={120} />{fieldErrors.name && <span className="family-editor__error">{fieldErrors.name}</span>}</label>
-                  <label>Vai trò<input ref={(el) => { fieldRefs.current.role = el }} aria-invalid={Boolean(fieldErrors.role)} value={draft.role} onChange={(event) => setField('role', event.target.value)} maxLength={80} />{fieldErrors.role && <span className="family-editor__error">{fieldErrors.role}</span>}</label>
-                  <label>Đời thứ<input ref={(el) => { fieldRefs.current.generation = el }} aria-invalid={Boolean(fieldErrors.generation)} type="number" min="1" max="20" value={draft.generation} onChange={(event) => setField('generation', Number(event.target.value))} />{fieldErrors.generation && <span className="family-editor__error">{fieldErrors.generation}</span>}</label>
-                  <label>Thứ bậc Nam Bộ<select value={draft.southern_rank ?? ''} onChange={(event) => setField('southern_rank', event.target.value || null)}><option value="">Chưa cập nhật</option>{['Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Út'].map((rank) => <option key={rank}>{rank}</option>)}</select></label>
-                  <label>Năm sinh<input ref={(el) => { fieldRefs.current.birth_year = el }} aria-invalid={Boolean(fieldErrors.birth_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.birth_year ?? ''} onChange={(event) => setField('birth_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.birth_year && <span className="family-editor__error">{fieldErrors.birth_year}</span>}</label>
-                  <label>Năm mất<input ref={(el) => { fieldRefs.current.death_year = el }} aria-invalid={Boolean(fieldErrors.death_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.death_year ?? ''} onChange={(event) => setField('death_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.death_year && <span className="family-editor__error">{fieldErrors.death_year}</span>}</label>
-                  <label>Cha<select disabled={draft.generation <= 1} value={draft.generation <= 1 ? '' : (draft.father_id ?? '')} onChange={(event) => setField('father_id', event.target.value || null)}><option value="">{draft.generation <= 1 ? 'Đời 1 không có cha trong phả đồ' : 'Chưa cập nhật'}</option>{draft.generation > 1 && members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id && (item.generation === draft.generation - 1 || item.id === draft.father_id)).map((item) => <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>)}</select></label>
-                  <label>Mẹ<select disabled={draft.generation <= 1} value={draft.generation <= 1 ? '' : (draft.mother_id ?? '')} onChange={(event) => setField('mother_id', event.target.value || null)}><option value="">{draft.generation <= 1 ? 'Đời 1 không có mẹ trong phả đồ' : 'Chưa cập nhật'}</option>{draft.generation > 1 && members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id && (item.generation === draft.generation - 1 || item.id === draft.mother_id)).map((item) => <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>)}</select></label>
-                  <label>Vợ/chồng<select value={draft.spouse_id ?? ''} onChange={(event) => setField('spouse_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-                  <label>Món ăn yêu thích<input value={foodText} onChange={(event) => setFoodText(event.target.value)} placeholder="Bánh tét, chè trôi nước" /></label>
-                  {draft.death_year !== null && (
-                    <>
-                      <label>
-                        Tôn xưng Nam Bộ
-                        <input
-                          list="honorific-suggestions"
-                          value={draft.honorific ?? ''}
-                          onChange={(event) => setField('honorific', event.target.value || null)}
-                          placeholder="Ông Hai, Bà Cố..."
-                          maxLength={60}
-                        />
-                        <datalist id="honorific-suggestions">
-                          {HONORIFIC_SUGGESTIONS.map((item) => <option key={item} value={item} />)}
-                        </datalist>
-                      </label>
-                      <label>Năm mất âm lịch<input ref={(el) => { fieldRefs.current.death_lunar_year = el }} aria-invalid={Boolean(fieldErrors.death_lunar_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.death_lunar_year ?? ''} onChange={(event) => setField('death_lunar_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.death_lunar_year && <span className="family-editor__error">{fieldErrors.death_lunar_year}</span>}</label>
-                      <label>Tháng mất<select value={draft.death_lunar_leap ? 'leap' : 'regular'} onChange={(event) => setField('death_lunar_leap', event.target.value === 'leap')}><option value="regular">Tháng thường</option><option value="leap">Tháng nhuận</option></select></label>
-                      <label>Cúng khi có hai tháng cùng số<select value={draft.leap_policy ?? 'regular'} onChange={(event) => setField('leap_policy', event.target.value as 'regular' | 'leap' | 'both')}><option value="regular">Tháng chính (tháng thường)</option><option value="leap">Tháng nhuận; không có thì dùng tháng thường</option><option value="both">Cả tháng chính và tháng nhuận</option></select></label>
-                      <label>Giờ Tiên thường<input ref={(el) => { fieldRefs.current.eve_worship_time = el }} aria-invalid={Boolean(fieldErrors.eve_worship_time)} type="time" value={draft.eve_worship_time?.slice(0, 5) ?? '17:00'} onChange={(event) => setField('eve_worship_time', event.target.value)} />{fieldErrors.eve_worship_time && <span className="family-editor__error">{fieldErrors.eve_worship_time}</span>}</label>
-                      <p className="family-editor__full">Tiên thường trước Chính giỗ một ngày. Giỗ đầu và giỗ hết tính theo năm âm kế tiếp, không đếm đủ 12/24 tháng. Bổ sung năm mất âm lịch để phân loại giỗ.</p>
-                      <label>Ngày giỗ âm<input ref={(el) => { fieldRefs.current.lunar_day = el }} aria-invalid={Boolean(fieldErrors.lunar_day)} type="number" min="1" max="30" value={draft.lunar_day ?? ''} onChange={(event) => setField('lunar_day', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.lunar_day && <span className="family-editor__error">{fieldErrors.lunar_day}</span>}</label>
-                      <label>Tháng giỗ âm<input ref={(el) => { fieldRefs.current.lunar_month = el }} aria-invalid={Boolean(fieldErrors.lunar_month)} type="number" min="1" max="12" value={draft.lunar_month ?? ''} onChange={(event) => setField('lunar_month', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.lunar_month && <span className="family-editor__error">{fieldErrors.lunar_month}</span>}</label>
-                      <label>Giờ Chính giỗ<input ref={(el) => { fieldRefs.current.default_worship_time = el }} aria-invalid={Boolean(fieldErrors.default_worship_time)} type="time" value={draft.default_worship_time?.slice(0, 5) ?? '10:00'} onChange={(event) => setField('default_worship_time', event.target.value)} />{fieldErrors.default_worship_time && <span className="family-editor__error">{fieldErrors.default_worship_time}</span>}</label>
-                      <label>
-                        Ảnh thờ (URL hoặc tải lên)
-                        <div className="family-editor__portrait-row">
-                          <input
-                            value={draft.portrait_url ?? ''}
-                            onChange={(event) => setField('portrait_url', event.target.value || null)}
-                            placeholder="https://..."
-                          />
-                          <label className="family-editor__upload-btn">
-                            {uploadingPortrait ? 'Đang tải…' : 'Chọn ảnh'}
+          {draft && (() => {
+            const isOutsideDialog = (
+              event: ReactPointerEvent<HTMLDialogElement>,
+              dialog: HTMLDialogElement,
+            ) => {
+              const rect = dialog.getBoundingClientRect()
+              return (
+                event.clientX < rect.left ||
+                event.clientX > rect.right ||
+                event.clientY < rect.top ||
+                event.clientY > rect.bottom
+              )
+            }
+            const totalExistingCandidates =
+              quickAddCandidates.living.length + quickAddCandidates.hiddenDeceased.length
+            const dialogTitle =
+              editorMode === 'tablet-add'
+                ? draft.id
+                  ? 'Cập nhật bài vị thờ cúng'
+                  : 'Thêm người thờ cúng'
+                : draft.id
+                  ? 'Chỉnh sửa hồ sơ'
+                  : 'Thêm thành viên'
+
+            return (
+              <dialog
+                ref={dialogRef}
+                className="family-editor-dialog"
+                aria-labelledby="family-editor-title"
+                onClose={closeEditor}
+                onPointerDown={(event) => {
+                  const dialog = dialogRef.current
+                  pointerStartedOutsideRef.current = Boolean(
+                    dialog && event.target === dialog && isOutsideDialog(event, dialog),
+                  )
+                }}
+                onPointerUp={(event) => {
+                  const dialog = dialogRef.current
+                  if (
+                    pointerStartedOutsideRef.current &&
+                    dialog &&
+                    event.target === dialog &&
+                    isOutsideDialog(event, dialog)
+                  ) {
+                    dialog.close()
+                  }
+                  pointerStartedOutsideRef.current = false
+                }}
+              >
+                <form
+                  className="family-editor"
+                  aria-labelledby="family-editor-title"
+                  noValidate
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    void saveEditor()
+                  }}
+                >
+                  <h1 id="family-editor-title">{dialogTitle}</h1>
+                  <div className="family-editor__fields">
+                    {editorMode === 'tablet-add' && (
+                      <fieldset className="family-editor__source family-editor__full">
+                        <legend>Cách thêm vào Bài vị số</legend>
+                        <div className="family-editor__radio-row">
+                          <label className="family-editor__radio">
                             <input
-                              type="file"
-                              accept="image/jpeg,image/png,image/webp,image/gif"
-                              disabled={uploadingPortrait}
-                              onChange={(event) => {
-                                void handlePortraitUpload(event.target.files?.[0])
-                                event.target.value = ''
-                              }}
+                              type="radio"
+                              name="tablet-add-source"
+                              value="new"
+                              checked={tabletSource === 'new'}
+                              onChange={() => switchTabletSource('new')}
                             />
+                            <span>Thêm người mới (tự động cập nhật vào Thành viên)</span>
+                          </label>
+                          <label className="family-editor__radio">
+                            <input
+                              type="radio"
+                              name="tablet-add-source"
+                              value="existing"
+                              checked={tabletSource === 'existing'}
+                              onChange={() => switchTabletSource('existing')}
+                            />
+                            <span>Chọn từ danh sách thành viên ({totalExistingCandidates})</span>
                           </label>
                         </div>
-                      </label>
-                      <label>Vị trí mộ phần<input value={draft.grave_location} onChange={(event) => setField('grave_location', event.target.value)} placeholder="Nghĩa trang Bình Hưng Hòa, Khu A..." maxLength={200} /></label>
-                      <label className="family-editor__full">
-                        Link / Tọa độ Google Maps
-                        <div className="family-editor__map-row">
+
+                        {tabletSource === 'existing' && (
+                          <div className="family-editor__existing-picker">
+                            {totalExistingCandidates > 0 ? (
+                              <label>
+                                Thành viên trong gia phả
+                                <select
+                                  value={draft.id ?? ''}
+                                  onChange={(event) => {
+                                    const picked = members.find((item) => item.id === event.target.value)
+                                    if (picked) {
+                                      linkExistingMember(picked)
+                                    } else {
+                                      switchTabletSource('new')
+                                      setTabletSource('existing')
+                                    }
+                                  }}
+                                >
+                                  <option value="">-- Chọn thành viên để đưa vào Bài vị số --</option>
+                                  {quickAddCandidates.living.length > 0 && (
+                                    <optgroup label="Thành viên hiện có (chưa có năm mất)">
+                                      {quickAddCandidates.living.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                          {item.name} (Đời {item.generation}{item.birth_year ? ` · Sinh ${item.birth_year}` : ''})
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  )}
+                                  {quickAddCandidates.hiddenDeceased.length > 0 && (
+                                    <optgroup label="Hồ sơ đã mất đang bị ẩn">
+                                      {quickAddCandidates.hiddenDeceased.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                          {item.name} (Đời {item.generation} · Mất {item.death_year} — đang ẩn)
+                                        </option>
+                                      ))}
+                                    </optgroup>
+                                  )}
+                                </select>
+                              </label>
+                            ) : (
+                              <p className="family-editor__hint">
+                                Tất cả thành viên trong danh sách đều đã có bài vị số đang hiển thị. Bạn có thể chọn &ldquo;Thêm người mới&rdquo; ở trên.
+                              </p>
+                            )}
+                            {draft.id && (
+                              <p className="family-editor__linked-note" role="status">
+                                Đang cập nhật hồ sơ có sẵn của <strong>{draft.name}</strong> (Đời {draft.generation}) — các quan hệ gia phả hiện có sẽ được giữ nguyên.
+                                {unhideOnSave ? ' Hồ sơ sẽ được hiện lại trên Bài vị số.' : ''}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </fieldset>
+                    )}
+
+                    <label>
+                      <span>Họ và tên <span className="family-editor__req" aria-hidden="true">*</span></span>
+                      <input
+                        ref={(el) => { fieldRefs.current.name = el }}
+                        autoFocus={editorMode === 'member' || tabletSource === 'new'}
+                        required
+                        aria-invalid={Boolean(fieldErrors.name)}
+                        aria-describedby={fieldErrors.name ? 'err-member-name' : undefined}
+                        value={draft.name}
+                        onChange={(event) => setField('name', event.target.value)}
+                        maxLength={120}
+                      />
+                      {fieldErrors.name && <span id="err-member-name" className="family-editor__error">{fieldErrors.name}</span>}
+                    </label>
+
+                    <label>
+                      <span>
+                        Năm mất
+                        {editorMode === 'tablet-add' && <span className="family-editor__req" aria-hidden="true"> *</span>}
+                      </span>
+                      <input
+                        ref={(el) => { fieldRefs.current.death_year = el }}
+                        required={editorMode === 'tablet-add'}
+                        aria-invalid={Boolean(fieldErrors.death_year)}
+                        aria-describedby={fieldErrors.death_year ? 'err-member-death-year' : undefined}
+                        type="number"
+                        min="1800"
+                        max={new Date().getFullYear()}
+                        value={draft.death_year ?? ''}
+                        onChange={(event) => setField('death_year', event.target.value ? Number(event.target.value) : null)}
+                      />
+                      {fieldErrors.death_year && <span id="err-member-death-year" className="family-editor__error">{fieldErrors.death_year}</span>}
+                    </label>
+
+                    {!draft.id && matchingExistingMembers.length > 0 && (
+                      <div className="family-editor__match-alert family-editor__full" role="status" aria-live="polite">
+                        <strong>
+                          Phát hiện {matchingExistingMembers.length} thành viên trùng tên &ldquo;{draft.name.trim()}&rdquo; trong danh sách thành viên:
+                        </strong>
+                        <ul>
+                          {matchingExistingMembers.map((match) => (
+                            <li key={match.id}>
+                              <span>
+                                <strong>{match.name}</strong> · Đời {match.generation}
+                                {match.birth_year ? ` · Sinh ${match.birth_year}` : ''}
+                                {match.death_year !== null
+                                  ? match.is_hidden
+                                    ? ` · Mất ${match.death_year} (đang ẩn)`
+                                    : ` · Mất ${match.death_year} (đã có bài vị số)`
+                                  : ' · Chưa có năm mất'}
+                              </span>
+                              {match.death_year === null ? (
+                                <button
+                                  type="button"
+                                  className="family-editor__mini-btn"
+                                  onClick={() => linkExistingMember(match)}
+                                >
+                                  Dùng hồ sơ này
+                                </button>
+                              ) : match.is_hidden ? (
+                                <button
+                                  type="button"
+                                  className="family-editor__mini-btn"
+                                  onClick={() => linkExistingMember(match)}
+                                >
+                                  Hiện lại &amp; cập nhật
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="family-editor__mini-btn"
+                                  onClick={() => openExistingTabletForEdit(match)}
+                                >
+                                  Mở cập nhật bài vị
+                                </button>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <label>Vai trò<input ref={(el) => { fieldRefs.current.role = el }} aria-invalid={Boolean(fieldErrors.role)} value={draft.role} onChange={(event) => setField('role', event.target.value)} maxLength={80} />{fieldErrors.role && <span className="family-editor__error">{fieldErrors.role}</span>}</label>
+                    <label>Đời thứ<input ref={(el) => { fieldRefs.current.generation = el }} aria-invalid={Boolean(fieldErrors.generation)} type="number" min="1" max="20" value={draft.generation} onChange={(event) => setField('generation', Number(event.target.value))} />{fieldErrors.generation && <span className="family-editor__error">{fieldErrors.generation}</span>}</label>
+                    <label>Thứ bậc Nam Bộ<select value={draft.southern_rank ?? ''} onChange={(event) => setField('southern_rank', event.target.value || null)}><option value="">Chưa cập nhật</option>{['Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Út'].map((rank) => <option key={rank}>{rank}</option>)}</select></label>
+                    <label>Năm sinh<input ref={(el) => { fieldRefs.current.birth_year = el }} aria-invalid={Boolean(fieldErrors.birth_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.birth_year ?? ''} onChange={(event) => setField('birth_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.birth_year && <span className="family-editor__error">{fieldErrors.birth_year}</span>}</label>
+                    <label>Cha<select disabled={draft.generation <= 1} value={draft.generation <= 1 ? '' : (draft.father_id ?? '')} onChange={(event) => setField('father_id', event.target.value || null)}><option value="">{draft.generation <= 1 ? 'Đời 1 không có cha trong phả đồ' : 'Chưa cập nhật'}</option>{draft.generation > 1 && members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id && (item.generation === draft.generation - 1 || item.id === draft.father_id)).map((item) => <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>)}</select></label>
+                    <label>Mẹ<select disabled={draft.generation <= 1} value={draft.generation <= 1 ? '' : (draft.mother_id ?? '')} onChange={(event) => setField('mother_id', event.target.value || null)}><option value="">{draft.generation <= 1 ? 'Đời 1 không có mẹ trong phả đồ' : 'Chưa cập nhật'}</option>{draft.generation > 1 && members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id && (item.generation === draft.generation - 1 || item.id === draft.mother_id)).map((item) => <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>)}</select></label>
+                    <label>Vợ/chồng<select value={draft.spouse_id ?? ''} onChange={(event) => setField('spouse_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                    <label>Món ăn yêu thích<input value={foodText} onChange={(event) => setFoodText(event.target.value)} placeholder="Bánh tét, chè trôi nước" /></label>
+                    {showWorshipFields && (
+                      <>
+                        <label>
+                          Tôn xưng Nam Bộ
                           <input
-                            value={draft.grave_map_url ?? ''}
-                            onChange={(event) => setField('grave_map_url', event.target.value || null)}
-                            placeholder="https://maps.google.com/... hoặc 10.795, 106.602"
-                            maxLength={300}
+                            list="honorific-suggestions"
+                            value={draft.honorific ?? ''}
+                            onChange={(event) => setField('honorific', event.target.value || null)}
+                            placeholder="Ông Hai, Bà Cố..."
+                            maxLength={60}
                           />
+                          <datalist id="honorific-suggestions">
+                            {HONORIFIC_SUGGESTIONS.map((item) => <option key={item} value={item} />)}
+                          </datalist>
+                        </label>
+                        <label>Năm mất âm lịch<input ref={(el) => { fieldRefs.current.death_lunar_year = el }} aria-invalid={Boolean(fieldErrors.death_lunar_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.death_lunar_year ?? ''} onChange={(event) => setField('death_lunar_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.death_lunar_year && <span className="family-editor__error">{fieldErrors.death_lunar_year}</span>}</label>
+                        <label>Tháng mất<select value={draft.death_lunar_leap ? 'leap' : 'regular'} onChange={(event) => setField('death_lunar_leap', event.target.value === 'leap')}><option value="regular">Tháng thường</option><option value="leap">Tháng nhuận</option></select></label>
+                        <label>Cúng khi có hai tháng cùng số<select value={draft.leap_policy ?? 'regular'} onChange={(event) => setField('leap_policy', event.target.value as 'regular' | 'leap' | 'both')}><option value="regular">Tháng chính (tháng thường)</option><option value="leap">Tháng nhuận; không có thì dùng tháng thường</option><option value="both">Cả tháng chính và tháng nhuận</option></select></label>
+                        <label>Giờ Tiên thường<input ref={(el) => { fieldRefs.current.eve_worship_time = el }} aria-invalid={Boolean(fieldErrors.eve_worship_time)} type="time" value={draft.eve_worship_time?.slice(0, 5) ?? '17:00'} onChange={(event) => setField('eve_worship_time', event.target.value)} />{fieldErrors.eve_worship_time && <span className="family-editor__error">{fieldErrors.eve_worship_time}</span>}</label>
+                        <p className="family-editor__full">Tiên thường trước Chính giỗ một ngày. Giỗ đầu và giỗ hết tính theo năm âm kế tiếp, không đếm đủ 12/24 tháng. Bổ sung năm mất âm lịch để phân loại giỗ.</p>
+                        <label>Ngày giỗ âm<input ref={(el) => { fieldRefs.current.lunar_day = el }} aria-invalid={Boolean(fieldErrors.lunar_day)} type="number" min="1" max="30" value={draft.lunar_day ?? ''} onChange={(event) => setField('lunar_day', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.lunar_day && <span className="family-editor__error">{fieldErrors.lunar_day}</span>}</label>
+                        <label>Tháng giỗ âm<input ref={(el) => { fieldRefs.current.lunar_month = el }} aria-invalid={Boolean(fieldErrors.lunar_month)} type="number" min="1" max="12" value={draft.lunar_month ?? ''} onChange={(event) => setField('lunar_month', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.lunar_month && <span className="family-editor__error">{fieldErrors.lunar_month}</span>}</label>
+                        <label>Giờ Chính giỗ<input ref={(el) => { fieldRefs.current.default_worship_time = el }} aria-invalid={Boolean(fieldErrors.default_worship_time)} type="time" value={draft.default_worship_time?.slice(0, 5) ?? '10:00'} onChange={(event) => setField('default_worship_time', event.target.value)} />{fieldErrors.default_worship_time && <span className="family-editor__error">{fieldErrors.default_worship_time}</span>}</label>
+                        <label>
+                          Ảnh thờ (URL hoặc tải lên)
+                          <div className="family-editor__portrait-row">
+                            <input
+                              value={draft.portrait_url ?? ''}
+                              onChange={(event) => setField('portrait_url', event.target.value || null)}
+                              placeholder="https://..."
+                            />
+                            <label className="family-editor__upload-btn">
+                              {uploadingPortrait ? 'Đang tải…' : 'Chọn ảnh'}
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                disabled={uploadingPortrait}
+                                onChange={(event) => {
+                                  void handlePortraitUpload(event.target.files?.[0])
+                                  event.target.value = ''
+                                }}
+                              />
+                            </label>
+                          </div>
+                        </label>
+                        <label>Vị trí mộ phần<input value={draft.grave_location} onChange={(event) => setField('grave_location', event.target.value)} placeholder="Nghĩa trang Bình Hưng Hòa, Khu A..." maxLength={200} /></label>
+                        <label className="family-editor__full">
+                          Link / Tọa độ Google Maps
+                          <div className="family-editor__map-row">
+                            <input
+                              value={draft.grave_map_url ?? ''}
+                              onChange={(event) => setField('grave_map_url', event.target.value || null)}
+                              placeholder="https://maps.google.com/... hoặc 10.795, 106.602"
+                              maxLength={300}
+                            />
+                            <button
+                              type="button"
+                              className="family-editor__mini-btn"
+                              disabled={locatingGps}
+                              onClick={handleGetCurrentLocation}
+                            >
+                              {locatingGps ? 'Đang lấy…' : '📍 Lấy GPS'}
+                            </button>
+                            <button
+                              type="button"
+                              className="family-editor__mini-btn"
+                              onClick={() => {
+                                const url = buildGraveSearchUrl(draft)
+                                if (!url) {
+                                  setFormError('Hãy nhập Vị trí mộ phần hoặc Tọa độ/Link trước khi xem bản đồ.')
+                                  return
+                                }
+                                window.open(url, '_blank', 'noopener,noreferrer')
+                              }}
+                            >
+                              🗺️ Tìm / Xem thử
+                            </button>
+                          </div>
+                        </label>
+                        <label className="family-editor__full">Tiểu sử<textarea rows={3} value={draft.biography} onChange={(event) => setField('biography', event.target.value)} placeholder="Tóm tắt cuộc đời, công đức..." maxLength={2000} /></label>
+                      </>
+                    )}
+                  </div>
+
+                  {duplicatePromptOpen && matchingExistingMembers.length > 0 && (
+                    <div className="family-editor__confirm" role="alert">
+                      <p>
+                        <strong>Xác nhận tránh trùng hồ sơ:</strong> Đã có thành viên tên &ldquo;{draft.name.trim()}&rdquo; trong danh sách thành viên. Bạn muốn cập nhật hồ sơ có sẵn hay tạo thêm thành viên mới?
+                      </p>
+                      <div className="family-editor__confirm-actions">
+                        {matchingExistingMembers.map((match) => (
                           <button
+                            key={match.id}
                             type="button"
-                            className="family-editor__mini-btn"
-                            disabled={locatingGps}
-                            onClick={handleGetCurrentLocation}
+                            className="family-editor__confirm-primary"
+                            disabled={saving}
+                            onClick={() => { void mergeAndSaveExisting(match) }}
                           >
-                            {locatingGps ? 'Đang lấy…' : '📍 Lấy GPS'}
+                            {match.is_hidden
+                              ? `Hiện lại & cập nhật "${match.name}" (Đời ${match.generation})`
+                              : `Cập nhật "${match.name}" (Đời ${match.generation}${match.death_year ? `, mất ${match.death_year}` : ''})`}
                           </button>
-                          <button
-                            type="button"
-                            className="family-editor__mini-btn"
-                            onClick={() => {
-                              const url = buildGraveSearchUrl(draft)
-                              if (!url) {
-                                setFormError('Hãy nhập Vị trí mộ phần hoặc Tọa độ/Link trước khi xem bản đồ.')
-                                return
-                              }
-                              window.open(url, '_blank', 'noopener,noreferrer')
-                            }}
-                          >
-                            🗺️ Tìm / Xem thử
-                          </button>
-                        </div>
-                      </label>
-                      <label className="family-editor__full">Tiểu sử<textarea rows={3} value={draft.biography} onChange={(event) => setField('biography', event.target.value)} placeholder="Tóm tắt cuộc đời, công đức..." maxLength={2000} /></label>
-                    </>
+                        ))}
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => {
+                            setAllowDuplicateName(true)
+                            setDuplicatePromptOpen(false)
+                            void saveEditor({ bypassDuplicateCheck: true })
+                          }}
+                        >
+                          Vẫn tạo thành viên mới
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => setDuplicatePromptOpen(false)}
+                        >
+                          Xem lại
+                        </button>
+                      </div>
+                    </div>
                   )}
-                </div>
-                {formError && <p role="alert">{formError}</p>}
-                <div className="family-editor__actions"><button type="button" onClick={() => setDraft(null)}>Hủy</button><button type="submit" disabled={saving || uploadingPortrait}>{saving ? 'Đang lưu…' : 'Lưu hồ sơ'}</button></div>
-              </form>
-            </div>
-          )}
+
+                  {formError && <p className="family-editor__form-error" role="alert">{formError}</p>}
+                  <div className="family-editor__actions">
+                    <button type="button" onClick={requestCloseDialog}>Hủy</button>
+                    <button type="submit" disabled={saving || uploadingPortrait}>
+                      {saving ? 'Đang lưu…' : editorMode === 'tablet-add' ? 'Lưu bài vị' : 'Lưu hồ sơ'}
+                    </button>
+                  </div>
+                </form>
+              </dialog>
+            )
+          })()}
     </div>
   )
 }
