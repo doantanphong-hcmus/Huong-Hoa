@@ -78,14 +78,29 @@ export default function FamilyPage({
   const [focusId, setFocusId] = useState('')
   const [titleFilter, setTitleFilter] = useState('all')
   const [treeView, setTreeView] = useState<'full' | 'three'>('full')
-  const [treeZoom, setTreeZoom] = useState<'fit' | number>('fit')
+  const [treeZoom, setTreeZoom] = useState<'auto' | 'fit' | number>('auto')
   const [fitScale, setFitScale] = useState(1)
   const [scrollScale, setScrollScale] = useState(1)
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 })
+  const [viewportWidth, setViewportWidth] = useState(0)
+  const [isPanning, setIsPanning] = useState(false)
   const [connectorPaths, setConnectorPaths] = useState<ConnectorLine[]>([])
   const contentRef = useRef<HTMLElement | null>(null)
   const treeViewportRef = useRef<HTMLDivElement | null>(null)
+  const treeZoomBoxRef = useRef<HTMLDivElement | null>(null)
   const treeCanvasRef = useRef<HTMLDivElement | null>(null)
+  const shouldCenterScrollRef = useRef(true)
+  const prevRowCountRef = useRef(0)
+  const pendingZoomCenterRef = useRef<{ canvasX: number; canvasY: number } | null>(null)
+  const panDragRef = useRef<{
+    active: boolean
+    dragged: boolean
+    startX: number
+    startY: number
+    startScrollLeft: number
+    startScrollTop: number
+  }>({ active: false, dragged: false, startX: 0, startY: 0, startScrollLeft: 0, startScrollTop: 0 })
+  const suppressClickUntilRef = useRef(0)
 
   const treeMembers = useMemo(() => members.filter((member) => !member.is_hidden), [members])
   const visibleMembers = useMemo(
@@ -113,7 +128,13 @@ export default function FamilyPage({
     [treeMembers, focusMember],
   )
   const displayedRows = treeView === 'full' ? fullTreeRows : threeGenRows
-  const effectiveTreeZoom = treeZoom === 'fit' ? fitScale : treeZoom
+  const autoScale = fitScale < 0.52 ? 0.62 : fitScale
+  const effectiveTreeZoom =
+    treeZoom === 'fit' ? fitScale : treeZoom === 'auto' ? autoScale : treeZoom
+  const hasHorizontalOverflow =
+    canvasSize.width > 0 &&
+    viewportWidth > 0 &&
+    Math.round(canvasSize.width * effectiveTreeZoom) > Math.max(0, viewportWidth - 32)
 
   const isMemberMatched = (member: FamilyMemberRecord) => {
     const matchesGen = generation === 'all' || member.generation === Number(generation)
@@ -136,25 +157,74 @@ export default function FamilyPage({
     return treeMembers.filter((m) => normalizeText(m.name).includes(normalizedQuery)).slice(0, 6)
   }, [treeMembers, query])
 
+  const centerTreeViewport = (behavior: ScrollBehavior = 'auto') => {
+    const viewport = treeViewportRef.current
+    if (!viewport) return
+    const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
+    viewport.scrollTo({ left: Math.round(maxLeft / 2), top: 0, behavior })
+  }
+
+  const panTreeHorizontally = (direction: -1 | 1) => {
+    const viewport = treeViewportRef.current
+    if (!viewport) return
+    const delta = Math.max(240, Math.round(viewport.clientWidth * 0.65)) * direction
+    viewport.scrollBy({ left: delta, behavior: 'smooth' })
+  }
+
   const handleFocusMember = (memberId: string, scrollIntoView = false) => {
     setFocusId(memberId)
     setSelectedId(memberId)
     if (scrollIntoView) {
       window.requestAnimationFrame(() => {
-        const target = treeCanvasRef.current?.querySelector<HTMLElement>(`[data-member-id="${memberId}"]`)
-        target?.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' })
+        const viewport = treeViewportRef.current
+        const canvas = treeCanvasRef.current
+        const zoomBox = treeZoomBoxRef.current
+        const target = canvas?.querySelector<HTMLElement>(`[data-member-id="${memberId}"]`)
+        if (!viewport || !canvas || !zoomBox || !target) return
+        let x = 0
+        let y = 0
+        let node: HTMLElement | null = target
+        while (node && node !== canvas) {
+          x += node.offsetLeft
+          y += node.offsetTop
+          node = node.offsetParent as HTMLElement | null
+        }
+        const cx = (x + target.offsetWidth / 2) * effectiveTreeZoom + zoomBox.offsetLeft
+        const cy = (y + target.offsetHeight / 2) * effectiveTreeZoom + zoomBox.offsetTop
+        const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
+        const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+        viewport.scrollTo({
+          left: Math.max(0, Math.min(maxLeft, cx - viewport.clientWidth / 2)),
+          top: Math.max(0, Math.min(maxTop, cy - viewport.clientHeight / 2)),
+          behavior: 'smooth',
+        })
       })
     }
   }
 
   const handleFitTree = () => {
+    pendingZoomCenterRef.current = null
+    if (treeZoom === 'fit') {
+      centerTreeViewport('smooth')
+      return
+    }
+    shouldCenterScrollRef.current = true
     setTreeZoom('fit')
-    treeViewportRef.current?.scrollTo({ left: 0, top: 0, behavior: 'smooth' })
   }
 
   const stepTreeZoom = (delta: number) => {
-    const base = treeZoom === 'fit' ? fitScale : treeZoom
-    const next = Math.max(0.45, Math.min(1.4, Math.round((base + delta) * 20) / 20))
+    const viewport = treeViewportRef.current
+    const zoomBox = treeZoomBoxRef.current
+    const base = effectiveTreeZoom
+    const next = Math.max(0.15, Math.min(1.4, Math.round((base + delta) * 20) / 20))
+    if (next === base) return
+    if (viewport && zoomBox) {
+      pendingZoomCenterRef.current = {
+        canvasX: (viewport.scrollLeft + viewport.clientWidth / 2 - zoomBox.offsetLeft) / base,
+        canvasY: (viewport.scrollTop + viewport.clientHeight / 2 - zoomBox.offsetTop) / base,
+      }
+    }
+    shouldCenterScrollRef.current = false
     setTreeZoom(next)
   }
   const selectedMember = visibleMembers.find((member) => member.id === selectedId) ?? visibleMembers[0]
@@ -457,12 +527,30 @@ export default function FamilyPage({
       window.clearTimeout(treeTimer.current)
       return undefined
     }
+    shouldCenterScrollRef.current = true
     if (!hasOpenedTreeRef.current) {
       revealTree()
     } else {
       setTreeOpen(true)
     }
     return () => window.clearTimeout(treeTimer.current)
+  }, [tab])
+
+  useEffect(() => {
+    if (tab !== 'tree') return undefined
+    const viewport = treeViewportRef.current
+    if (!viewport) return undefined
+    const handleWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.metaKey) return
+      const canScrollH = viewport.scrollWidth > viewport.clientWidth + 2
+      const canScrollV = viewport.scrollHeight > viewport.clientHeight + 2
+      if (canScrollH && !canScrollV && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault()
+        viewport.scrollLeft += event.deltaY
+      }
+    }
+    viewport.addEventListener('wheel', handleWheel, { passive: false })
+    return () => viewport.removeEventListener('wheel', handleWheel)
   }, [tab])
 
   useEffect(() => {
@@ -494,10 +582,15 @@ export default function FamilyPage({
     if (canvasW > 0 && canvasH > 0) {
       setCanvasSize((prev) => (prev.width === canvasW && prev.height === canvasH ? prev : { width: canvasW, height: canvasH }))
       if (viewW > 0 && viewH > 0) {
-        const nextFit = Number(Math.max(0.42, Math.min(1, (viewW - 16) / canvasW, (viewH - 16) / canvasH)).toFixed(3))
+        setViewportWidth((prev) => (prev === viewW ? prev : viewW))
+        const nextFit = Number(Math.max(0.14, Math.min(1, (viewW - 36) / canvasW, (viewH - 28) / canvasH)).toFixed(3))
         setFitScale((prev) => (prev === nextFit ? prev : nextFit))
       }
     }
+    if (prevRowCountRef.current === 0 && displayedRows.length > 0) {
+      shouldCenterScrollRef.current = true
+    }
+    prevRowCountRef.current = displayedRows.length
 
     const getBox = (el: HTMLElement) => {
       let x = 0
@@ -584,6 +677,36 @@ export default function FamilyPage({
     )
   }, [tab, displayedRows, treeOpen])
 
+  useLayoutEffect(() => {
+    if (tab !== 'tree') return
+    const viewport = treeViewportRef.current
+    const zoomBox = treeZoomBoxRef.current
+    if (!viewport || !zoomBox || canvasSize.width === 0) return
+
+    if (pendingZoomCenterRef.current) {
+      const { canvasX, canvasY } = pendingZoomCenterRef.current
+      pendingZoomCenterRef.current = null
+      const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
+      const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+      viewport.scrollLeft = Math.max(
+        0,
+        Math.min(maxLeft, Math.round(canvasX * effectiveTreeZoom + zoomBox.offsetLeft - viewport.clientWidth / 2)),
+      )
+      viewport.scrollTop = Math.max(
+        0,
+        Math.min(maxTop, Math.round(canvasY * effectiveTreeZoom + zoomBox.offsetTop - viewport.clientHeight / 2)),
+      )
+      return
+    }
+
+    if (shouldCenterScrollRef.current) {
+      shouldCenterScrollRef.current = false
+      const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
+      viewport.scrollLeft = Math.round(maxLeft / 2)
+      viewport.scrollTop = 0
+    }
+  }, [tab, effectiveTreeZoom, canvasSize.width, canvasSize.height, displayedRows])
+
   return (
     <div className="family-page">
       <div className="family-stage">
@@ -599,9 +722,23 @@ export default function FamilyPage({
             {tab === 'tree' && (
               <div className="family-toolbar__actions">
                 <div className="family-zoom-group" role="group" aria-label="Thu phóng phả đồ">
-                  <button type="button" onClick={() => stepTreeZoom(-0.15)} aria-label="Thu nhỏ phả đồ">−</button>
+                  <button
+                    type="button"
+                    disabled={effectiveTreeZoom <= 0.15}
+                    onClick={() => stepTreeZoom(-0.1)}
+                    aria-label="Thu nhỏ phả đồ"
+                  >
+                    −
+                  </button>
                   <span>{Math.round(effectiveTreeZoom * 100)}%</span>
-                  <button type="button" onClick={() => stepTreeZoom(0.15)} aria-label="Phóng to phả đồ">＋</button>
+                  <button
+                    type="button"
+                    disabled={effectiveTreeZoom >= 1.4}
+                    onClick={() => stepTreeZoom(0.1)}
+                    aria-label="Phóng to phả đồ"
+                  >
+                    ＋
+                  </button>
                 </div>
                 <button type="button" onClick={handleFitTree}>⛶&nbsp; Vừa khung</button>
                 <button type="button" onClick={() => window.print()}>▣&nbsp; In phả đồ</button>
@@ -691,7 +828,12 @@ export default function FamilyPage({
                         <button
                           type="button"
                           className={`family-view-toggle${treeView === 'full' ? ' is-active' : ''}`}
-                          onClick={() => setTreeView((current) => current === 'full' ? 'three' : 'full')}
+                          onClick={() => {
+                            shouldCenterScrollRef.current = true
+                            pendingZoomCenterRef.current = null
+                            setTreeZoom('auto')
+                            setTreeView((current) => current === 'full' ? 'three' : 'full')
+                          }}
                           aria-pressed={treeView === 'full'}
                         >
                           {treeView === 'full' ? `Toàn bộ (${familyGenerations.length} đời)` : '3 đời quanh tâm điểm'}
@@ -704,8 +846,57 @@ export default function FamilyPage({
                         )}
                       </div>
 
-                      <div ref={treeViewportRef} className="family-tree-viewport">
+                      <div
+                        ref={treeViewportRef}
+                        className={`family-tree-viewport${isPanning ? ' is-dragging' : ''}`}
+                        onPointerDown={(event) => {
+                          if (event.pointerType !== 'mouse' || event.button !== 0) return
+                          const viewport = treeViewportRef.current
+                          if (!viewport) return
+                          panDragRef.current = {
+                            active: true,
+                            dragged: false,
+                            startX: event.clientX,
+                            startY: event.clientY,
+                            startScrollLeft: viewport.scrollLeft,
+                            startScrollTop: viewport.scrollTop,
+                          }
+                        }}
+                        onPointerMove={(event) => {
+                          const drag = panDragRef.current
+                          const viewport = treeViewportRef.current
+                          if (!drag.active || !viewport) return
+                          if (!drag.dragged && Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) <= 5) return
+                          if (!drag.dragged) {
+                            drag.dragged = true
+                            setIsPanning(true)
+                          }
+                          const factor = scrollScale > 0 ? scrollScale : 1
+                          viewport.scrollLeft = drag.startScrollLeft - (event.clientX - drag.startX) / factor
+                          viewport.scrollTop = drag.startScrollTop - (event.clientY - drag.startY) / factor
+                        }}
+                        onPointerUp={() => {
+                          if (panDragRef.current.dragged) {
+                            suppressClickUntilRef.current = Date.now() + 90
+                          }
+                          panDragRef.current.active = false
+                          panDragRef.current.dragged = false
+                          setIsPanning(false)
+                        }}
+                        onPointerCancel={() => {
+                          panDragRef.current.active = false
+                          panDragRef.current.dragged = false
+                          setIsPanning(false)
+                        }}
+                        onClickCapture={(event) => {
+                          if (Date.now() <= suppressClickUntilRef.current) {
+                            event.stopPropagation()
+                            event.preventDefault()
+                          }
+                        }}
+                      >
                         <div
+                          ref={treeZoomBoxRef}
                           className="family-tree-zoom-box"
                           style={
                             canvasSize.width > 0 && canvasSize.height > 0
@@ -781,6 +972,13 @@ export default function FamilyPage({
                           </div>
                         </div>
                       </div>
+                      {hasHorizontalOverflow && (
+                        <div className="family-tree-pan" role="group" aria-label="Cuộn ngang phả đồ">
+                          <button type="button" onClick={() => panTreeHorizontally(-1)} aria-label="Cuộn sang trái">◀ Trái</button>
+                          <button type="button" onClick={() => centerTreeViewport('smooth')}>⌖ Về gốc</button>
+                          <button type="button" onClick={() => panTreeHorizontally(1)} aria-label="Cuộn sang phải">Phải ▶</button>
+                        </div>
+                      )}
                     </div>
                   </div>
                   <img className="family-scroll__roller family-scroll__roller--left" src={scrollRollerImage} alt="" />
@@ -1232,6 +1430,13 @@ export default function FamilyPage({
                           Xem lại
                         </button>
                       </div>
+                      {hasHorizontalOverflow && (
+                        <div className="family-tree-pan" role="group" aria-label="Cuộn ngang phả đồ">
+                          <button type="button" onClick={() => panTreeHorizontally(-1)} aria-label="Cuộn sang trái">◀ Trái</button>
+                          <button type="button" onClick={() => centerTreeViewport('smooth')}>⌖ Về gốc</button>
+                          <button type="button" onClick={() => panTreeHorizontally(1)} aria-label="Cuộn sang phải">Phải ▶</button>
+                        </div>
+                      )}
                     </div>
                   )}
 
