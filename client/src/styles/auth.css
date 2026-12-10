@@ -1,9 +1,9 @@
-html.auth-is-open { scroll-snap-type: none; overflow: hidden; }
-html.home-is-open { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto; }
+html.auth-is-open { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto; }
+html.home-is-open { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
 .auth-page {
   width: 100%;
-  height: 100svh;
-  overflow: hidden;
+  min-height: 100svh;
+  overflow-x: hidden;
   display: grid;
   place-items: center;
   color: #344527;
@@ -12,8 +12,8 @@ html.home-is-open { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto
     radial-gradient(ellipse at 82% 24%, rgba(255, 255, 255, .62), transparent 42%),
     #f8f4e9;
 }
-.auth-stage { position: relative; flex: none; }
-.auth-canvas { position: absolute; left: 0; top: 0; width: 1672px; height: 941px; transform-origin: left top; }
+.auth-stage { position: relative; width: 100%; max-width: 1672px; min-height: 100svh; }
+.auth-canvas { position: relative; width: 100%; min-height: 100svh; display: flex; flex-direction: column; }
 .auth-header {
   position: relative;
   height: 100px;

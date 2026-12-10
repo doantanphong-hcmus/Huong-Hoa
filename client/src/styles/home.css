@@ -5,20 +5,34 @@
   color: #24331b;
   background: #f7f0df;
 }
-.home-stage { position: relative; flex: none; }
-.home-canvas { position: absolute; inset: 0 auto auto 0; width: 1672px; height: 1044px; transform-origin: left top; overflow: hidden; background: #f7f0df; }
+.home-stage { position: relative; width: 100%; max-width: 1672px; margin: 0 auto; min-height: 100svh; }
+.home-canvas { position: relative; width: 100%; min-height: 100svh; background: #f7f0df; }
 .home-header { height: 92px; display: grid; grid-template-columns: 512px 1fr 337px; align-items: center; border-bottom: 1px solid #a8905b; background: rgba(251, 247, 237, .98); }
 .home-brand { height: 100%; padding-left: 84px; display: flex; align-items: center; }
 .home-brand__name { font-family: "Lora", Georgia, serif; font-size: 40px; font-weight: 500; line-height: 1; letter-spacing: -2.2px; white-space: nowrap; }
 .home-brand__rule { width: 1px; height: 43px; margin: 0 21px 0 18px; background: #b89c62; }
 .home-brand__tagline { color: #6f4b25; font-size: 14px; font-weight: 500; line-height: 1.65; letter-spacing: 4px; white-space: nowrap; }
 .home-nav { height: 100%; display: flex; align-items: stretch; justify-content: center; gap: 57px; }
-.home-nav button { position: relative; border: 0; padding: 4px 0 0; color: #171914; background: transparent; font-family: "Lora", Georgia, serif; font-size: 21px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-.home-nav button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 18px; height: 3px; border-radius: 3px; background: transparent; }
+.home-nav button { position: relative; border: 0; padding: 4px 6px 0; color: #171914; background: transparent; font-family: "Lora", Georgia, serif; font-size: 21px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: color 150ms ease; }
+.home-nav button:hover { color: #324823; }
+.home-nav button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 18px; height: 3px; border-radius: 3px; background: transparent; transition: background-color 150ms ease; }
 .home-nav button.is-active { color: #324823; font-weight: 600; }
 .home-nav button.is-active::after { background: #3d5529; }
 .home-account { position: relative; height: 100%; border-left: 1px solid #b89c62; display: flex; align-items: center; }
-.home-account__bell { width: 70px; height: 100%; padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; }
+.home-account__bell { position: relative; width: 70px; height: 100%; padding: 0; border: 0; background: transparent; display: grid; place-items: center; cursor: pointer; }
+.home-account__badge { position: absolute; top: 22px; right: 12px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: #9d2920; color: #fffaf0; font-size: 11px; font-weight: 700; display: grid; place-items: center; line-height: 1; }
+.home-notif__dropdown { position: absolute; right: 12px; top: calc(100% + 6px); z-index: 60; width: 340px; max-width: calc(100vw - 24px); padding: 10px; border: 1px solid #b89c62; border-radius: 12px; background: #fbf7ee; box-shadow: 0 14px 36px rgba(28, 32, 18, .18); }
+.home-notif__head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 10px; border-bottom: 1px solid #e5d8bd; margin-bottom: 6px; }
+.home-notif__head strong { font-size: 15px; color: #263c1d; }
+.home-notif__head button { border: 0; background: transparent; color: #3d5529; font-size: 13px; font-weight: 600; cursor: pointer; }
+.home-notif__list { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; }
+.home-notif__item { width: 100%; padding: 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; display: flex; flex-direction: column; gap: 4px; }
+.home-notif__item.is-unread { background: rgba(215, 184, 112, 0.18); }
+.home-notif__item:hover { background: rgba(184, 156, 98, 0.24); }
+.home-notif__title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.home-notif__title strong { font-size: 14px; color: #24331b; }
+.home-notif__title small { font-size: 11px; color: #6c6454; white-space: nowrap; }
+.home-notif__item p { margin: 0; font-size: 13px; color: #4e4a3f; line-height: 1.4; }
 .home-account__bell img { width: 31px; height: 31px; }
 .home-account__rule { width: 1px; height: 44px; background: #b89c62; }
 .home-account__profile { height: 100%; min-width: 266px; padding: 0 24px 0 21px; border: 0; background: transparent; display: flex; align-items: center; gap: 14px; color: #11150f; font-size: 18px; cursor: pointer; }

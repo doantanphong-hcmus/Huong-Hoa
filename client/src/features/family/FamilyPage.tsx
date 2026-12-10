@@ -39,7 +39,6 @@ export default function FamilyPage({
   const familyName = 'Đoàn'
   const familyTitle = `Gia phả nhà họ ${familyName}`.toLocaleUpperCase('vi')
   const familyTitleSize = Math.max(18, Math.min(30, 920 / familyTitle.length))
-  const [scale, setScale] = useState(() => window.innerWidth / 1672)
   const [tab, setTab] = useState<'tree' | 'members' | 'tablet'>('tree')
   const [query, setQuery] = useState('')
   const [generation, setGeneration] = useState('all')
@@ -50,6 +49,8 @@ export default function FamilyPage({
   const [draft, setDraft] = useState<FamilyMemberDraft | null>(null)
   const [foodText, setFoodText] = useState('')
   const [formError, setFormError] = useState('')
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof FamilyMemberDraft, string>>>({})
+  const fieldRefs = useRef<Partial<Record<keyof FamilyMemberDraft, HTMLElement | null>>>({})
   const [saving, setSaving] = useState(false)
   const [uploadingPortrait, setUploadingPortrait] = useState(false)
   const [locatingGps, setLocatingGps] = useState(false)
@@ -174,9 +175,17 @@ export default function FamilyPage({
 
   const setField = <K extends keyof FamilyMemberDraft>(key: K, value: FamilyMemberDraft[K]) => {
     setFormError('')
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev
+      const next = { ...prev }
+      delete next[key]
+      return next
+    })
     setDraft((current) => current ? key === 'death_year' && value === null
       ? { ...current, death_year: null, lunar_day: null, lunar_month: null, death_lunar_year: null, death_lunar_leap: false }
-      : { ...current, [key]: value } : null)
+      : key === 'generation' && Number(value) <= 1
+        ? { ...current, generation: Number(value), father_id: null, mother_id: null }
+        : { ...current, [key]: value } : null)
   }
 
   const handlePortraitUpload = async (file?: File) => {
@@ -221,8 +230,50 @@ export default function FamilyPage({
     )
   }
 
+  const validateEditorFields = (member: FamilyMemberDraft): Partial<Record<keyof FamilyMemberDraft, string>> => {
+    const errors: Partial<Record<keyof FamilyMemberDraft, string>> = {}
+    const currentYear = new Date().getFullYear()
+    if (!member.name.trim()) errors.name = 'Vui lòng nhập họ và tên.'
+    if (!member.role.trim()) errors.role = 'Vui lòng nhập vai trò.'
+    if (!Number.isInteger(member.generation) || member.generation < 1 || member.generation > 20) {
+      errors.generation = 'Đời thứ phải là số nguyên từ 1 đến 20.'
+    }
+    if (member.birth_year !== null && (!Number.isInteger(member.birth_year) || member.birth_year < 1800 || member.birth_year > currentYear)) {
+      errors.birth_year = `Năm sinh phải nằm trong khoảng 1800–${currentYear}.`
+    }
+    if (member.death_year !== null) {
+      if (!Number.isInteger(member.death_year) || member.death_year < 1800 || member.death_year > currentYear) {
+        errors.death_year = `Năm mất phải nằm trong khoảng 1800–${currentYear}.`
+      } else if (member.birth_year !== null && member.death_year < member.birth_year) {
+        errors.death_year = 'Năm mất không được nhỏ hơn năm sinh.'
+      }
+      if (member.death_lunar_year != null && (!Number.isInteger(member.death_lunar_year) || member.death_lunar_year < 1800 || member.death_lunar_year > currentYear)) {
+        errors.death_lunar_year = `Năm mất âm lịch phải nằm trong khoảng 1800–${currentYear}.`
+      }
+      if (member.lunar_day !== null && (!Number.isInteger(member.lunar_day) || member.lunar_day < 1 || member.lunar_day > 30)) {
+        errors.lunar_day = 'Ngày giỗ âm phải từ 1 đến 30.'
+      }
+      if (member.lunar_month !== null && (!Number.isInteger(member.lunar_month) || member.lunar_month < 1 || member.lunar_month > 12)) {
+        errors.lunar_month = 'Tháng giỗ âm phải từ 1 đến 12.'
+      }
+      if (!member.eve_worship_time?.trim()) errors.eve_worship_time = 'Vui lòng chọn giờ Tiên thường.'
+      if (!member.default_worship_time?.trim()) errors.default_worship_time = 'Vui lòng chọn giờ Chính giỗ.'
+    }
+    return errors
+  }
+
   const saveEditor = async () => {
     if (!draft) return
+    const errors = validateEditorFields(draft)
+    const firstErrorKey = (Object.keys(errors) as Array<keyof FamilyMemberDraft>)[0]
+    if (firstErrorKey) {
+      setFieldErrors(errors)
+      setFormError('')
+      const target = fieldRefs.current[firstErrorKey]
+      target?.focus()
+      target?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      return
+    }
     const validationError = validateMemberDates(draft)
     if (validationError) {
       setFormError(validationError)
@@ -233,6 +284,8 @@ export default function FamilyPage({
     try {
       const id = await onSaveMember({
         ...draft,
+        father_id: draft.generation <= 1 ? null : draft.father_id,
+        mother_id: draft.generation <= 1 ? null : draft.mother_id,
         favorite_foods: foodText
           .split(',')
           .map((food) => food.trim())
@@ -255,6 +308,8 @@ export default function FamilyPage({
     setTogglingHidden(true)
     try {
       await onToggleHidden(member.id, !member.is_hidden)
+    } catch (cause) {
+      window.alert(cause instanceof Error ? cause.message : 'Không thể cập nhật trạng thái ẩn hồ sơ.')
     } finally {
       setTogglingHidden(false)
     }
@@ -269,10 +324,7 @@ export default function FamilyPage({
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
     window.scrollTo(0, 0)
-    const updateScale = () => setScale(window.innerWidth / 1672)
-    window.addEventListener('resize', updateScale)
     return () => {
-      window.removeEventListener('resize', updateScale)
       window.clearTimeout(treeTimer.current)
       document.documentElement.classList.remove('home-is-open')
     }
@@ -302,8 +354,8 @@ export default function FamilyPage({
 
   return (
     <div className="family-page">
-      <div className="family-stage" style={{ width: 1672 * scale, height: 1109 * scale }}>
-        <div className="family-canvas" style={{ transform: `scale(${scale})` }}>
+      <div className="family-stage">
+        <div className="family-canvas">
           <AppHeader user={user} active="family" onNavigate={(next) => next === 'family' ? revealTree() : onNavigate(next)} onLogout={onLogout} />
           <div className="family-toolbar">
             <h1>Nhà họ {familyName}</h1><span />
@@ -430,7 +482,7 @@ export default function FamilyPage({
                   <img src={phoenixDividerImage} alt="" />
                 </header>
                 <div className="family-members__filters">
-                  <label><span aria-hidden="true">⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên" /></label>
+                  <label><span aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Tìm theo tên" /></label>
                   <select value={generation} onChange={(event) => setGeneration(event.target.value)} aria-label="Lọc theo đời"><option value="all">Tất cả các đời</option>{familyGenerations.map((item) => <option value={item.members[0].generation} key={item.label}>Đời thứ {item.members[0].generation}</option>)}</select>
                   {isAdmin && (
                     <label className="family-members__hidden-toggle">
@@ -515,18 +567,25 @@ export default function FamilyPage({
       </div>
 
           {draft && (
-            <div className="family-editor-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}>
-              <form className="family-editor" onSubmit={(event) => { event.preventDefault(); void saveEditor() }}>
-                <h2>{draft.id ? 'Chỉnh sửa hồ sơ' : 'Thêm thành viên'}</h2>
+            <div
+              className="family-editor-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="family-editor-title"
+              onMouseDown={(event) => event.target === event.currentTarget && setDraft(null)}
+              onKeyDown={(event) => { if (event.key === 'Escape') setDraft(null) }}
+            >
+              <form className="family-editor" noValidate onSubmit={(event) => { event.preventDefault(); void saveEditor() }}>
+                <h2 id="family-editor-title">{draft.id ? 'Chỉnh sửa hồ sơ' : 'Thêm thành viên'}</h2>
                 <div className="family-editor__fields">
-                  <label>Họ và tên<input value={draft.name} onChange={(event) => setField('name', event.target.value)} maxLength={120} required /></label>
-                  <label>Vai trò<input value={draft.role} onChange={(event) => setField('role', event.target.value)} maxLength={80} required /></label>
-                  <label>Đời thứ<input type="number" min="1" max="20" value={draft.generation} onChange={(event) => setField('generation', Number(event.target.value))} required /></label>
+                  <label>Họ và tên<input ref={(el) => { fieldRefs.current.name = el }} aria-invalid={Boolean(fieldErrors.name)} value={draft.name} onChange={(event) => setField('name', event.target.value)} maxLength={120} />{fieldErrors.name && <span className="family-editor__error">{fieldErrors.name}</span>}</label>
+                  <label>Vai trò<input ref={(el) => { fieldRefs.current.role = el }} aria-invalid={Boolean(fieldErrors.role)} value={draft.role} onChange={(event) => setField('role', event.target.value)} maxLength={80} />{fieldErrors.role && <span className="family-editor__error">{fieldErrors.role}</span>}</label>
+                  <label>Đời thứ<input ref={(el) => { fieldRefs.current.generation = el }} aria-invalid={Boolean(fieldErrors.generation)} type="number" min="1" max="20" value={draft.generation} onChange={(event) => setField('generation', Number(event.target.value))} />{fieldErrors.generation && <span className="family-editor__error">{fieldErrors.generation}</span>}</label>
                   <label>Thứ bậc Nam Bộ<select value={draft.southern_rank ?? ''} onChange={(event) => setField('southern_rank', event.target.value || null)}><option value="">Chưa cập nhật</option>{['Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Út'].map((rank) => <option key={rank}>{rank}</option>)}</select></label>
-                  <label>Năm sinh<input type="number" min="1800" max={new Date().getFullYear()} value={draft.birth_year ?? ''} onChange={(event) => setField('birth_year', event.target.value ? Number(event.target.value) : null)} /></label>
-                  <label>Năm mất<input type="number" min="1800" max={new Date().getFullYear()} value={draft.death_year ?? ''} onChange={(event) => setField('death_year', event.target.value ? Number(event.target.value) : null)} /></label>
-                  <label>Cha<select value={draft.father_id ?? ''} onChange={(event) => setField('father_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-                  <label>Mẹ<select value={draft.mother_id ?? ''} onChange={(event) => setField('mother_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                  <label>Năm sinh<input ref={(el) => { fieldRefs.current.birth_year = el }} aria-invalid={Boolean(fieldErrors.birth_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.birth_year ?? ''} onChange={(event) => setField('birth_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.birth_year && <span className="family-editor__error">{fieldErrors.birth_year}</span>}</label>
+                  <label>Năm mất<input ref={(el) => { fieldRefs.current.death_year = el }} aria-invalid={Boolean(fieldErrors.death_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.death_year ?? ''} onChange={(event) => setField('death_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.death_year && <span className="family-editor__error">{fieldErrors.death_year}</span>}</label>
+                  <label>Cha<select disabled={draft.generation <= 1} value={draft.generation <= 1 ? '' : (draft.father_id ?? '')} onChange={(event) => setField('father_id', event.target.value || null)}><option value="">{draft.generation <= 1 ? 'Đời 1 không có cha trong phả đồ' : 'Chưa cập nhật'}</option>{draft.generation > 1 && members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id && (item.generation === draft.generation - 1 || item.id === draft.father_id)).map((item) => <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>)}</select></label>
+                  <label>Mẹ<select disabled={draft.generation <= 1} value={draft.generation <= 1 ? '' : (draft.mother_id ?? '')} onChange={(event) => setField('mother_id', event.target.value || null)}><option value="">{draft.generation <= 1 ? 'Đời 1 không có mẹ trong phả đồ' : 'Chưa cập nhật'}</option>{draft.generation > 1 && members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id && (item.generation === draft.generation - 1 || item.id === draft.mother_id)).map((item) => <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>)}</select></label>
                   <label>Vợ/chồng<select value={draft.spouse_id ?? ''} onChange={(event) => setField('spouse_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
                   <label>Món ăn yêu thích<input value={foodText} onChange={(event) => setFoodText(event.target.value)} placeholder="Bánh tét, chè trôi nước" /></label>
                   {draft.death_year !== null && (
@@ -544,14 +603,14 @@ export default function FamilyPage({
                           {HONORIFIC_SUGGESTIONS.map((item) => <option key={item} value={item} />)}
                         </datalist>
                       </label>
-                      <label>Năm mất âm lịch<input type="number" min="1800" max={new Date().getFullYear()} value={draft.death_lunar_year ?? ''} onChange={(event) => setField('death_lunar_year', event.target.value ? Number(event.target.value) : null)} /></label>
+                      <label>Năm mất âm lịch<input ref={(el) => { fieldRefs.current.death_lunar_year = el }} aria-invalid={Boolean(fieldErrors.death_lunar_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.death_lunar_year ?? ''} onChange={(event) => setField('death_lunar_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.death_lunar_year && <span className="family-editor__error">{fieldErrors.death_lunar_year}</span>}</label>
                       <label>Tháng mất<select value={draft.death_lunar_leap ? 'leap' : 'regular'} onChange={(event) => setField('death_lunar_leap', event.target.value === 'leap')}><option value="regular">Tháng thường</option><option value="leap">Tháng nhuận</option></select></label>
                       <label>Cúng khi có hai tháng cùng số<select value={draft.leap_policy ?? 'regular'} onChange={(event) => setField('leap_policy', event.target.value as 'regular' | 'leap' | 'both')}><option value="regular">Tháng chính (tháng thường)</option><option value="leap">Tháng nhuận; không có thì dùng tháng thường</option><option value="both">Cả tháng chính và tháng nhuận</option></select></label>
-                      <label>Giờ Tiên thường<input type="time" value={draft.eve_worship_time?.slice(0, 5) ?? '17:00'} onChange={(event) => setField('eve_worship_time', event.target.value)} required /></label>
+                      <label>Giờ Tiên thường<input ref={(el) => { fieldRefs.current.eve_worship_time = el }} aria-invalid={Boolean(fieldErrors.eve_worship_time)} type="time" value={draft.eve_worship_time?.slice(0, 5) ?? '17:00'} onChange={(event) => setField('eve_worship_time', event.target.value)} />{fieldErrors.eve_worship_time && <span className="family-editor__error">{fieldErrors.eve_worship_time}</span>}</label>
                       <p className="family-editor__full">Tiên thường trước Chính giỗ một ngày. Giỗ đầu và giỗ hết tính theo năm âm kế tiếp, không đếm đủ 12/24 tháng. Bổ sung năm mất âm lịch để phân loại giỗ.</p>
-                      <label>Ngày giỗ âm<input type="number" min="1" max="30" value={draft.lunar_day ?? ''} onChange={(event) => setField('lunar_day', event.target.value ? Number(event.target.value) : null)} /></label>
-                      <label>Tháng giỗ âm<input type="number" min="1" max="12" value={draft.lunar_month ?? ''} onChange={(event) => setField('lunar_month', event.target.value ? Number(event.target.value) : null)} /></label>
-                      <label>Giờ Chính giỗ<input type="time" value={draft.default_worship_time?.slice(0, 5) ?? '10:00'} onChange={(event) => setField('default_worship_time', event.target.value)} required /></label>
+                      <label>Ngày giỗ âm<input ref={(el) => { fieldRefs.current.lunar_day = el }} aria-invalid={Boolean(fieldErrors.lunar_day)} type="number" min="1" max="30" value={draft.lunar_day ?? ''} onChange={(event) => setField('lunar_day', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.lunar_day && <span className="family-editor__error">{fieldErrors.lunar_day}</span>}</label>
+                      <label>Tháng giỗ âm<input ref={(el) => { fieldRefs.current.lunar_month = el }} aria-invalid={Boolean(fieldErrors.lunar_month)} type="number" min="1" max="12" value={draft.lunar_month ?? ''} onChange={(event) => setField('lunar_month', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.lunar_month && <span className="family-editor__error">{fieldErrors.lunar_month}</span>}</label>
+                      <label>Giờ Chính giỗ<input ref={(el) => { fieldRefs.current.default_worship_time = el }} aria-invalid={Boolean(fieldErrors.default_worship_time)} type="time" value={draft.default_worship_time?.slice(0, 5) ?? '10:00'} onChange={(event) => setField('default_worship_time', event.target.value)} />{fieldErrors.default_worship_time && <span className="family-editor__error">{fieldErrors.default_worship_time}</span>}</label>
                       <label>
                         Ảnh thờ (URL hoặc tải lên)
                         <div className="family-editor__portrait-row">

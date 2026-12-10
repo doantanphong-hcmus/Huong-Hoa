@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import AppHeader from '../../components/AppHeader'
 import type { AuthUser } from '../../lib/api'
 import backgroundImage from '../../assets/images/home/background.png'
@@ -18,15 +18,10 @@ interface HomePageProps {
 }
 
 export default function HomePage({ user, calendarState, onPlan, occasions, onUpdateOccasion, onNavigate, onLogout }: HomePageProps) {
-  const [scale, setScale] = useState(() => window.innerWidth / 1672)
-
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
     window.scrollTo(0, 0)
-    const updateScale = () => setScale(window.innerWidth / 1672)
-    window.addEventListener('resize', updateScale)
     return () => {
-      window.removeEventListener('resize', updateScale)
       document.documentElement.classList.remove('home-is-open')
     }
   }, [])
@@ -45,14 +40,14 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
 
   return (
     <div className="home-page">
-      <div className="home-stage" style={{ width: 1672 * scale, height: 1044 * scale }}>
-        <div className="home-canvas" style={{ transform: `scale(${scale})` }}>
+      <div className="home-stage">
+        <div className="home-canvas">
           <AppHeader user={user} active="home" onNavigate={onNavigate} onLogout={onLogout} />
 
           <main className="home-content" style={{ backgroundImage: `url(${backgroundImage})` }}>
             <section className="home-welcome" aria-labelledby="home-greeting">
               <button className="home-family" type="button">Nhà họ Đoàn <img src={chevronDownIcon} alt="" /></button>
-              <h1 id="home-greeting">Chào Phong</h1>
+              <h1 id="home-greeting">Chào {user.full_name?.trim() || user.email}</h1>
               <div className="home-memorial">
                 <p className="home-memorial__eyebrow">NGÀY GIỖ SẮP TỚI</p>
                 <h2>{upcoming?.title ?? (calendarState === 'loading' ? 'Đang tải lịch giỗ…' : calendarState === 'error' ? 'Chưa tải được lịch giỗ' : 'Chưa có ngày giỗ sắp tới')}</h2>
@@ -67,8 +62,11 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
               <div className="home-task-card">
                 <h2 id="home-tasks-title">Việc của tôi</h2>
                 <div className="home-task-list">
+                  {visibleTasks.length === 0 && (
+                    <p className="home-task-empty" style={{ margin: '8px 0', color: '#5c5546', fontSize: 15 }}>Không còn công việc nào chưa hoàn thành.</p>
+                  )}
                   {visibleTasks.map((task) => (
-                    <button className="home-task" type="button" key={task.id} onClick={() => toggleTask(task.id)}>
+                    <button className="home-task" type="button" role="checkbox" aria-checked={false} key={task.id} onClick={() => toggleTask(task.id)}>
                       <span className="home-task__box" aria-hidden="true" />
                       <span className="home-task__copy"><strong>{task.title}</strong><small>{task.due && `Hạn ${task.due}`}</small></span>
                     </button>

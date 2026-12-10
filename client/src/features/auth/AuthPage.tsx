@@ -49,28 +49,25 @@ interface AuthPageProps {
 }
 
 export default function AuthPage({ onHome, onSubmit, error }: AuthPageProps) {
-  const [scale, setScale] = useState(() => Math.min(window.innerWidth / 1672, window.innerHeight / 941))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [localError, setLocalError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
   useEffect(() => {
     document.documentElement.classList.add('auth-is-open')
     window.scrollTo(0, 0)
-    const updateScale = () => setScale(Math.min(window.innerWidth / 1672, window.innerHeight / 941))
-    window.addEventListener('resize', updateScale)
     return () => {
-      window.removeEventListener('resize', updateScale)
       document.documentElement.classList.remove('auth-is-open')
     }
   }, [])
 
   return (
     <div className="auth-page auth-page--login">
-      <div className="auth-stage" style={{ width: 1672 * scale, height: 941 * scale }}>
-        <div className="auth-canvas" style={{ transform: `scale(${scale})` }}>
+      <div className="auth-stage">
+        <div className="auth-canvas">
         <header className="auth-header">
-          <AuthBrand />
+          <button type="button" className="auth-brand-btn" onClick={onHome} aria-label="Về trang chủ" style={{ border: 0, background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit' }}><AuthBrand /></button>
           <button className="auth-home" type="button" onClick={onHome}><span>←</span> Về trang chủ</button>
         </header>
         <main className="auth-main">
@@ -78,12 +75,26 @@ export default function AuthPage({ onHome, onSubmit, error }: AuthPageProps) {
           <section className="auth-panel" aria-labelledby="auth-title">
             <h1 id="auth-title">Đăng nhập</h1>
             <p className="auth-panel__intro">Chào mừng bạn trở về với nếp nhà.</p>
-            <form onSubmit={async (event) => { event.preventDefault(); setSubmitting(true); try { await onSubmit(email, password) } finally { setSubmitting(false) } }}>
-              <AuthField label="Email" type="email" placeholder="example@gmail.com" value={email} onChange={setEmail} />
-              <AuthField label="Mật khẩu" type="password" placeholder="Nhập mật khẩu" value={password} onChange={setPassword} />
+            <form noValidate onSubmit={async (event) => {
+              event.preventDefault()
+              const trimmedEmail = email.trim()
+              if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+                setLocalError('Vui lòng nhập địa chỉ email hợp lệ.')
+                return
+              }
+              if (!password) {
+                setLocalError('Vui lòng nhập mật khẩu.')
+                return
+              }
+              setLocalError('')
+              setSubmitting(true)
+              try { await onSubmit(trimmedEmail, password) } finally { setSubmitting(false) }
+            }}>
+              <AuthField label="Email" type="email" placeholder="example@gmail.com" value={email} onChange={(v) => { setLocalError(''); setEmail(v) }} />
+              <AuthField label="Mật khẩu" type="password" placeholder="Nhập mật khẩu" value={password} onChange={(v) => { setLocalError(''); setPassword(v) }} />
               <div className="auth-feedback" aria-live="polite">
-                {error ? (
-                  <p className="auth-feedback__error" role="alert">{error}</p>
+                {(localError || error) ? (
+                  <p className="auth-feedback__error" role="alert">{localError || error}</p>
                 ) : null}
               </div>
               <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Đang xử lý…' : 'Đăng nhập'}</button>

@@ -1,7 +1,7 @@
-.calendar-page { width: 100%; min-height: 100svh; overflow-x: hidden; color: #2d3f22; background: #efe4c9; }
-.calendar-stage { position: relative; }
-.calendar-canvas { position: absolute; inset: 0 auto auto 0; width: 1672px; height: 1200px; transform-origin: left top; overflow: hidden; background: #f7efdc; }
-.calendar-content { min-height: 1108px; padding: 42px 105px 70px; background: radial-gradient(circle at 16% 20%, rgba(255,255,255,.82), transparent 34%), radial-gradient(circle at 84% 72%, rgba(181,145,77,.12), transparent 34%), #f5ecd8; }
+.calendar-page { width: 100%; min-height: 100svh; overflow-x: hidden; color: #2d3f22; background: #f7f0df; }
+.calendar-stage { position: relative; width: 100%; max-width: 1672px; margin: 0 auto; min-height: 100svh; }
+.calendar-canvas { position: relative; width: 100%; min-height: 100svh; background: #f7f0df; }
+.calendar-content { min-height: calc(100svh - 92px); padding: 42px clamp(20px, 5vw, 84px) 70px; background: radial-gradient(circle at 16% 20%, rgba(255,255,255,.82), transparent 34%), radial-gradient(circle at 84% 72%, rgba(181,145,77,.12), transparent 34%), #f7f0df; }
 .calendar-heading { height: 112px; display: flex; align-items: flex-start; justify-content: space-between; }
 .calendar-heading p { margin: 3px 0 8px; color: #a54729; font-size: 14px; font-weight: 600; letter-spacing: 5px; }
 .calendar-heading h1 { margin: 0; font-family: "Lora", Georgia, serif; font-size: 54px; font-weight: 500; letter-spacing: -2px; }
@@ -12,7 +12,9 @@
 .calendar-bloc > img { position: absolute; inset: 0; width: 700px; height: 936px; object-fit: fill; display: block; }
 .calendar-sheet { position: absolute; left: 69px; top: 115px; width: 562px; color: #4a2f20; }
 .calendar-month-switcher { height: 93px; display: grid; grid-template-columns: 52px 1fr 52px; align-items: center; border-bottom: 1px solid rgba(153,55,34,.45); }
-.calendar-month-switcher button { width: 44px; height: 44px; border: 1px solid rgba(133,48,31,.48); border-radius: 50%; color: #9f3524; background: rgba(255,250,237,.58); font-family: Georgia, serif; font-size: 35px; line-height: 1; cursor: pointer; }
+.calendar-month-switcher button { width: 44px; height: 44px; padding: 0 0 4px; display: grid; place-items: center; border: 1px solid rgba(133,48,31,.48); border-radius: 50%; color: #9f3524; background: rgba(255,250,237,.58); font-family: Georgia, serif; font-size: 32px; line-height: 1; cursor: pointer; }
+.calendar-year-row { display: flex; flex-direction: row !important; align-items: center; justify-content: center; gap: 10px; }
+.calendar-month-switcher button.calendar-today-btn { width: auto; height: 28px; padding: 0 10px; border-radius: 999px; font-family: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .calendar-month-switcher div { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .calendar-month-switcher strong { color: #a73b26; font-family: "Lora", Georgia, serif; font-size: 29px; font-weight: 600; letter-spacing: 3px; }
 .calendar-month-switcher span { color: #725139; font-size: 16px; letter-spacing: 5px; }
@@ -45,3 +47,32 @@
 .calendar-event-detail p { margin: 7px 0; color: #5d594e; font-size: 17px; }
 .calendar-event-detail button { height: 46px; margin-top: 21px; padding: 0 20px; border: 0; border-radius: 8px; color: #fff9ec; background: #3b512a; display: inline-flex; align-items: center; gap: 35px; font-family: "Lora", Georgia, serif; font-size: 18px; cursor: pointer; }
 .calendar-event-detail button img { width: 22px; filter: brightness(0) invert(1); }
+
+.calendar-heading__actions { display: flex; gap: 12px; align-items: center; margin-top: 18px; }
+.calendar-heading__actions button { height: 48px; padding: 0 22px; border: 1px solid #3b512a; border-radius: 9px; color: #fffaf0; background: #3b512a; font-size: 17px; font-weight: 500; cursor: pointer; }
+.calendar-heading__actions button.is-secondary { color: #3b512a; background: rgba(255, 250, 239, .78); }
+
+.memorial-preview-backdrop { position: fixed; z-index: 1000; inset: 0; background: rgba(28, 30, 20, .72); display: flex; flex-direction: column; overscroll-behavior: contain; }
+.memorial-preview-toolbar { flex: none; height: 64px; padding: 0 28px; background: #26351c; color: #fffaf0; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid rgba(215, 184, 112, .35); }
+.memorial-preview-toolbar strong { font-family: "Lora", Georgia, serif; font-size: 20px; font-weight: 500; }
+.memorial-preview-toolbar__actions { display: flex; align-items: center; gap: 10px; }
+.memorial-preview-year { padding: 0 8px; font-weight: 600; font-size: 16px; color: #f0d79c; }
+.memorial-preview-btn { height: 38px; padding: 0 14px; border: 1px solid rgba(255, 250, 239, .35); border-radius: 7px; background: transparent; color: #fffaf0; font-size: 14px; font-weight: 500; cursor: pointer; }
+.memorial-preview-btn.is-primary { border-color: #d7b870; background: #d7b870; color: #1f2b16; font-weight: 700; }
+.memorial-preview-scroll { flex: 1; overflow-y: auto; padding: 28px 20px 44px; display: flex; justify-content: center; overscroll-behavior: contain; }
+
+.memorial-a4-sheet { width: 210mm; min-height: 297mm; padding: 14mm 12mm; background: #fff; color: #1f2419; box-shadow: 0 18px 48px rgba(0, 0, 0, .35); border: 1px solid #d5c5a9; display: flex; flex-direction: column; }
+.memorial-a4-header { text-align: center; padding-bottom: 14px; border-bottom: 2px solid #3b512a; margin-bottom: 16px; }
+.memorial-a4-header__brand { margin: 0 0 6px; font-size: 11pt; letter-spacing: 2.5px; color: #7d5b2d; font-weight: 600; }
+.memorial-a4-header h1 { margin: 0 0 6px; font-family: "Lora", Georgia, serif; font-size: 22pt; color: #223317; }
+.memorial-a4-header__sub { margin: 0; font-size: 11.5pt; color: #4c4a42; }
+
+.memorial-a4-table { width: 100%; border-collapse: collapse; font-size: 12pt; line-height: 1.45; }
+.memorial-a4-table th, .memorial-a4-table td { border: 1px solid #8a7c60; padding: 9px 8px; text-align: left; vertical-align: top; }
+.memorial-a4-table th { background: #f2ead8; color: #223317; font-weight: 700; font-size: 11.5pt; }
+.memorial-a4-table td.is-center, .memorial-a4-table th:first-child, .memorial-a4-table th:last-child { text-align: center; }
+.memorial-a4-table td span { display: block; font-weight: 600; }
+.memorial-a4-table td small { display: block; margin-top: 2px; font-size: 10.5pt; color: #544e41; }
+.memorial-a4-note { font-style: italic; color: #7d3c1f !important; }
+.memorial-a4-empty { padding: 36px 0; text-align: center; font-size: 13pt; color: #5d594e; }
+.memorial-a4-footer { margin-top: auto; padding-top: 14px; border-top: 1px solid #c8b994; display: flex; justify-content: space-between; font-size: 11pt; color: #4c4a42; }

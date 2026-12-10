@@ -77,12 +77,16 @@ function Header({ onLogin }: { onLogin: () => void }) {
         <button type="button">GIÁ TRỊ</button>
         <button className="nav__dropdown" type="button">TÍNH NĂNG <img src={chevronDown} alt="" /></button>
         <button className="nav__dropdown" type="button">CỘNG ĐỒNG <img src={chevronDown} alt="" /></button>
+        <div className="nav__mobile-actions">
+          <button className="button button--primary" type="button" onClick={onLogin}>Bắt đầu ngay</button>
+          <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
+        </div>
       </nav>
       <div className="header__actions">
-        <button className="button button--primary" type="button">Bắt đầu ngay</button>
+        <button className="button button--primary" type="button" onClick={onLogin}>Bắt đầu ngay</button>
         <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
-        <button className="icon-button header__search" type="button" aria-label="Tìm kiếm"><img src={searchIcon} alt="" /></button>
-        <button className="icon-button header__menu" type="button" aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenuOpen(!menuOpen)}>
+        <button className="icon-button header__search" type="button" aria-label="Tìm kiếm" onClick={() => document.querySelector('.showcase')?.scrollIntoView({ behavior: 'smooth' })}><img src={searchIcon} alt="" /></button>
+        <button className="icon-button header__menu" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenuOpen(!menuOpen)}>
           <img src={menuOpen ? closeIcon : menuIcon} alt="" />
         </button>
       </div>
@@ -317,11 +321,16 @@ function Footer() {
 
 
 export default function LandingPage({ onLogin }: { onLogin: () => void }) {
+  useEffect(() => {
+    document.documentElement.classList.add('landing-is-open')
+    return () => document.documentElement.classList.remove('landing-is-open')
+  }, [])
+
   return (
-    <>
+    <div className="landing-page">
       <Header onLogin={onLogin} />
       <main><ScrollShowcase /></main>
       <Footer />
-    </>
+    </div>
   )
 }
