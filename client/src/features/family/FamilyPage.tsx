@@ -37,6 +37,43 @@ interface FamilyPageProps {
 
 const HONORIFIC_SUGGESTIONS = ['Ông Cố', 'Bà Cố', 'Ông Nội', 'Bà Nội', 'Ông Hai', 'Bà Hai', 'Bác', 'Chú', 'Cô', 'Cậu', 'Dì']
 
+function getBoxInCanvas(el: HTMLElement, canvas: HTMLElement) {
+  let x = 0
+  let y = 0
+  let node: HTMLElement | null = el
+  while (node && node !== canvas) {
+    x += node.offsetLeft
+    y += node.offsetTop
+    node = node.offsetParent as HTMLElement | null
+  }
+  return {
+    top: y,
+    bottom: y + el.offsetHeight,
+    centerX: x + el.offsetWidth / 2,
+    centerY: y + el.offsetHeight / 2,
+  }
+}
+
+function scrollViewportToTreeRoot(
+  viewport: HTMLElement,
+  zoomBox: HTMLElement,
+  canvas: HTMLElement,
+  zoom: number,
+  behavior: ScrollBehavior,
+) {
+  const rootRow = canvas.querySelector<HTMLElement>('.family-generation__row')
+  const rootCenterCanvasX = rootRow ? getBoxInCanvas(rootRow, canvas).centerX : canvas.scrollWidth / 2
+  const targetCenterX = rootCenterCanvasX * zoom + zoomBox.offsetLeft
+  const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
+  const targetLeft = Math.max(0, Math.min(maxLeft, Math.round(targetCenterX - viewport.clientWidth / 2)))
+  if (behavior === 'auto') {
+    viewport.scrollLeft = targetLeft
+    viewport.scrollTop = 0
+  } else {
+    viewport.scrollTo({ left: targetLeft, top: 0, behavior })
+  }
+}
+
 export default function FamilyPage({
   members,
   error,
@@ -159,9 +196,10 @@ export default function FamilyPage({
 
   const centerTreeViewport = (behavior: ScrollBehavior = 'auto') => {
     const viewport = treeViewportRef.current
-    if (!viewport) return
-    const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
-    viewport.scrollTo({ left: Math.round(maxLeft / 2), top: 0, behavior })
+    const zoomBox = treeZoomBoxRef.current
+    const canvas = treeCanvasRef.current
+    if (!viewport || !zoomBox || !canvas) return
+    scrollViewportToTreeRoot(viewport, zoomBox, canvas, effectiveTreeZoom, behavior)
   }
 
   const panTreeHorizontally = (direction: -1 | 1) => {
@@ -181,16 +219,9 @@ export default function FamilyPage({
         const zoomBox = treeZoomBoxRef.current
         const target = canvas?.querySelector<HTMLElement>(`[data-member-id="${memberId}"]`)
         if (!viewport || !canvas || !zoomBox || !target) return
-        let x = 0
-        let y = 0
-        let node: HTMLElement | null = target
-        while (node && node !== canvas) {
-          x += node.offsetLeft
-          y += node.offsetTop
-          node = node.offsetParent as HTMLElement | null
-        }
-        const cx = (x + target.offsetWidth / 2) * effectiveTreeZoom + zoomBox.offsetLeft
-        const cy = (y + target.offsetHeight / 2) * effectiveTreeZoom + zoomBox.offsetTop
+        const box = getBoxInCanvas(target, canvas)
+        const cx = box.centerX * effectiveTreeZoom + zoomBox.offsetLeft
+        const cy = box.centerY * effectiveTreeZoom + zoomBox.offsetTop
         const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
         const maxTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
         viewport.scrollTo({
@@ -592,27 +623,10 @@ export default function FamilyPage({
     }
     prevRowCountRef.current = displayedRows.length
 
-    const getBox = (el: HTMLElement) => {
-      let x = 0
-      let y = 0
-      let node: HTMLElement | null = el
-      while (node && node !== canvas) {
-        x += node.offsetLeft
-        y += node.offsetTop
-        node = node.offsetParent as HTMLElement | null
-      }
-      return {
-        top: y,
-        bottom: y + el.offsetHeight,
-        centerX: x + el.offsetWidth / 2,
-        centerY: y + el.offsetHeight / 2,
-      }
-    }
-
-    const boxes = new Map<string, ReturnType<typeof getBox>>()
+    const boxes = new Map<string, ReturnType<typeof getBoxInCanvas>>()
     canvas.querySelectorAll<HTMLElement>('[data-member-id]').forEach((el) => {
       const id = el.dataset.memberId
-      if (id) boxes.set(id, getBox(el))
+      if (id) boxes.set(id, getBoxInCanvas(el, canvas))
     })
 
     const groups = new Map<string, { px: number; py: number; stemStartY: number; children: Array<{ cx: number; cy: number }> }>()
@@ -681,7 +695,9 @@ export default function FamilyPage({
     if (tab !== 'tree') return
     const viewport = treeViewportRef.current
     const zoomBox = treeZoomBoxRef.current
-    if (!viewport || !zoomBox || canvasSize.width === 0) return
+    const canvas = treeCanvasRef.current
+    if (!viewport || !zoomBox || !canvas || canvasSize.width === 0 || displayedRows.length === 0) return
+    if (canvas.scrollWidth !== canvasSize.width || canvas.scrollHeight !== canvasSize.height) return
 
     if (pendingZoomCenterRef.current) {
       const { canvasX, canvasY } = pendingZoomCenterRef.current
@@ -701,9 +717,7 @@ export default function FamilyPage({
 
     if (shouldCenterScrollRef.current) {
       shouldCenterScrollRef.current = false
-      const maxLeft = Math.max(0, viewport.scrollWidth - viewport.clientWidth)
-      viewport.scrollLeft = Math.round(maxLeft / 2)
-      viewport.scrollTop = 0
+      scrollViewportToTreeRoot(viewport, zoomBox, canvas, effectiveTreeZoom, 'auto')
     }
   }, [tab, effectiveTreeZoom, canvasSize.width, canvasSize.height, displayedRows])
 
@@ -901,8 +915,8 @@ export default function FamilyPage({
                           style={
                             canvasSize.width > 0 && canvasSize.height > 0
                               ? {
-                                  width: Math.round(canvasSize.width * effectiveTreeZoom),
-                                  height: Math.round(canvasSize.height * effectiveTreeZoom),
+                                  width: Math.ceil(canvasSize.width * effectiveTreeZoom),
+                                  height: Math.ceil(canvasSize.height * effectiveTreeZoom),
                                 }
                               : undefined
                           }

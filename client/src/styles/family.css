@@ -44,7 +44,7 @@
 .family-tree-viewport::-webkit-scrollbar-track { background: rgba(11, 22, 38, .62); border-radius: 999px; }
 .family-tree-viewport::-webkit-scrollbar-thumb { background: #c99538; border-radius: 999px; border: 2px solid rgba(11, 22, 38, .62); }
 .family-tree-viewport::-webkit-scrollbar-corner { background: transparent; }
-.family-tree-zoom-box { position: relative; margin: 0 auto; }
+.family-tree-zoom-box { position: relative; margin: 0 auto; overflow: hidden; }
 .family-tree-canvas { position: relative; width: max-content; display: flex; flex-direction: column; align-items: center; gap: 24px; padding: 8px 16px 14px; transform-origin: top left; }
 .family-tree-pan { position: absolute; z-index: 8; bottom: 8px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 4px; padding: 3px; border: 1px solid #c99538; border-radius: 999px; background: rgba(24, 34, 48, .88); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); }
 .family-tree-pan button { height: 26px; padding: 0 11px; border: 0; border-radius: 999px; background: transparent; color: #f8d47f; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background-color 140ms ease; }
