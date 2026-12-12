@@ -1,4 +1,4 @@
-export type AppView = 'landing' | 'login' | 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'
+export type AppView = 'landing' | 'login' | 'services' | 'purchase' | 'changePassword' | 'pickFamily' | 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'
 export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'>
 
 export interface MemorialTask {

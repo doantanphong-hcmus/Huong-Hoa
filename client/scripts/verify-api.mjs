@@ -21,22 +21,24 @@ try {
   globalThis.fetch = async () => Response.json({ message: 'Sai thông tin đăng nhập.' }, { status: 401 })
   await assert.rejects(request(), /Sai thông tin đăng nhập/)
   const storage = new Map()
-  globalThis.window = { localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) } }
-  const oldSession = { access_token: 'old', refresh_token: 'old-refresh', user: { id: 'old-user' } }
-  storage.set('huong_hoa_session', JSON.stringify(oldSession))
-  const invitationSession = { access_token: 'invited', refresh_token: 'invited-refresh', user: { id: 'invited-user' } }
-  globalThis.fetch = async () => Response.json({ session: invitationSession })
-  const invitation = await authApi.openInvitation({ token_hash: 'once' })
-  assert.equal(JSON.parse(storage.get('huong_hoa_session')).user.id, 'old-user')
-  globalThis.fetch = async () => Response.json({ message: 'Weak password' }, { status: 400 })
-  await assert.rejects(authApi.activate({ ...invitation, password: 'weak-password' }), /Weak password/)
-  assert.equal(JSON.parse(storage.get('huong_hoa_session')).user.id, 'old-user')
-  globalThis.fetch = async () => Response.json({ session: invitationSession })
-  await authApi.activate({ access_token: invitation.access_token, refresh_token: invitation.refresh_token, password: 'strong-password' })
-  assert.equal(JSON.parse(storage.get('huong_hoa_session')).user.id, 'invited-user')
-  authApi.clearSession()
-  assert.equal(storage.has('huong_hoa_session'), false)
-  console.log('API response check passed: HTML, JSON, malformed JSON and login errors')
+  globalThis.window = { localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) } }
+  const session = { access_token: 'token', refresh_token: 'refresh', user: { id: 'user-1' } }
+  storage.set('huong_hoa_session', JSON.stringify(session))
+  let sentFamily
+  globalThis.fetch = async (_url, init) => { sentFamily = new Headers(init?.headers).get('x-family-id'); return Response.json({ user: { id: 'user-1', role: 'Admin', family_owner_id: 'fam-1' } }) }
+  assert.equal((await authApi.selectFamily('fam-1')).user.role, 'Admin')
+  assert.equal(sentFamily, 'fam-1')
+  assert.equal(authApi.activeFamily(), 'fam-1')
+  globalThis.fetch = async () => Response.json({ message: 'Máy chủ bận' }, { status: 503 })
+  await assert.rejects(authApi.selectFamily('fam-2'), /Máy chủ bận/)
+  assert.equal(authApi.activeFamily(), null, 'a failed pick must not leave a half-selected family')
+  assert.equal(authApi.lastFamily(), 'fam-2')
+  assert.equal(JSON.parse(storage.get('huong_hoa_session')).user.id, 'user-1')
+  storage.set('huong_hoa_family', 'fam-1')
+  globalThis.fetch = async () => Response.json({ session: { ...session, user: { id: 'user-2' } } })
+  await authApi.login('a@b.vn', 'secret')
+  assert.equal(authApi.activeFamily(), null, 'every login goes through the family picker')
+  console.log('API response check passed: HTML, JSON, malformed JSON, login errors and family selection')
 } finally {
   globalThis.fetch = originalFetch
   globalThis.window = originalWindow

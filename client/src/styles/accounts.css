@@ -37,3 +37,10 @@
   .accounts-heading { align-items: flex-start; flex-direction: column; }
   .accounts-content { padding: 24px 16px; }
 }
+.accounts-seats { display: inline-block; margin-top: 4px; padding: 4px 12px; border-radius: 999px; background: #ece3cc; font-size: 14px; }
+.accounts-hint { margin: 0; color: #5b6650; font-size: 14px; }
+.accounts-issued { display: grid; gap: 12px; padding: 24px 28px; margin-bottom: 28px; border: 1px solid #a8894e; border-radius: 12px; background: #fff6df; }
+.accounts-issued h2, .accounts-issued p { margin: 0; }
+.accounts-issued code { justify-self: start; padding: 10px 16px; border-radius: 8px; background: #fffdf7; border: 1px dashed #a8894e; font-size: 22px; letter-spacing: 2px; }
+.accounts-issued div { display: flex; flex-wrap: wrap; gap: 12px; }
+.accounts-content .accounts-secondary { background: transparent; color: #3d5529; }

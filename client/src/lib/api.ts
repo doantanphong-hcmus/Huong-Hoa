@@ -1,19 +1,19 @@
-export interface Invitation { token_hash?: string; access_token?: string; refresh_token?: string }
-export function readInvitation(): Invitation | null {
-  const query = new URLSearchParams(window.location.search)
-  const hash = new URLSearchParams(window.location.hash.slice(1))
-  if (query.get('token_hash') && query.get('type') === 'invite') return { token_hash: query.get('token_hash')! }
-  if (hash.get('type') === 'invite' && hash.get('access_token')) return { access_token: hash.get('access_token')!, refresh_token: hash.get('refresh_token') ?? '' }
-  return null
-}
-
+export type PlanId = 'small' | 'big' | 'payg'
 export interface AuthUser {
-  role: 'Admin' | 'Member'
-  family_owner_id: string
   id: string
   email: string | null
   full_name: string | null
+  must_change_password: boolean
+  /** Chỉ có sau khi chọn gia phả. */
+  role?: 'Admin' | 'Member'
+  family_owner_id?: string
+  family_name?: string
+  plan?: PlanId
+  member_limit?: number | null
 }
+export interface FamilyChoice { family_id: string; name: string; role: 'Admin' | 'Member'; is_locked: boolean; plan: PlanId; member_count: number }
+export interface Plan { id: PlanId; name: string; tagline: string; price: number; price_unit: string; member_limit: number | null; highlight?: boolean; features: string[] }
+export interface CheckoutResult { family_id: string; family_name: string; plan: PlanId; amount: number; email: string; temp_password: string | null }
 
 export interface AuthSession {
   access_token: string
@@ -23,6 +23,17 @@ export interface AuthSession {
 }
 
 const SESSION_STORAGE_KEY = 'huong_hoa_session'
+// Gia phả đang mở (gửi kèm mọi request) và gia phả mở lần trước (chỉ để chọn sẵn).
+const FAMILY_STORAGE_KEY = 'huong_hoa_family'
+const LAST_FAMILY_STORAGE_KEY = 'huong_hoa_last_family'
+function readStorage(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
+function writeStorage(key: string, value: string | null) {
+  try { if (value) window.localStorage.setItem(key, value); else window.localStorage.removeItem(key) } catch { /* privacy mode */ }
+}
+function familyHeader(): Record<string, string> {
+  const family = readStorage(FAMILY_STORAGE_KEY)
+  return family ? { 'x-family-id': family } : {}
+}
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 
 function readStoredSession(): AuthSession | null {
@@ -68,7 +79,7 @@ async function readApiJson<T>(response: Response): Promise<T> {
 async function refreshStoredSession(refreshToken: string): Promise<AuthSession | null> {
   const response = await fetch(`${API_BASE}/api/auth/refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...familyHeader() },
     body: JSON.stringify({ refresh_token: refreshToken }),
   })
   if (!response.ok) {
@@ -96,7 +107,10 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, authRe
     if (init.body && !isFormData && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
     }
-    if (token) headers.set('Authorization', `Bearer ${token}`)
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
+      for (const [name, value] of Object.entries(familyHeader())) headers.set(name, value)
+    }
     return fetch(`${API_BASE}${path}`, { ...init, headers })
   }
 
@@ -132,15 +146,25 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, authRe
 }
 
 export const authApi = {
-  clearSession() { writeStoredSession(null) },
-  async openInvitation(invitation: Invitation): Promise<AuthSession> {
-    const { session } = await apiRequest<{ session: AuthSession }>('/api/auth/invitation', { method: 'POST', body: JSON.stringify(invitation) }, false)
-    return session
+  storedSession: readStoredSession,
+  activeFamily: () => readStorage(FAMILY_STORAGE_KEY),
+  lastFamily: () => readStorage(LAST_FAMILY_STORAGE_KEY),
+  async families(): Promise<FamilyChoice[]> {
+    return apiRequest<FamilyChoice[]>('/api/auth/families')
   },
-  async activate(body: { access_token: string; refresh_token: string; password: string }): Promise<AuthSession> {
-    const { session } = await apiRequest<{ session: AuthSession }>('/api/auth/activate', { method: 'POST', body: JSON.stringify(body) }, false)
-    writeStoredSession(session)
-    return session
+  /** Mở một gia phả: lưu lựa chọn rồi hỏi lại quyền của mình trong gia đình đó. */
+  async selectFamily(familyId: string): Promise<AuthSession | null> {
+    writeStorage(FAMILY_STORAGE_KEY, familyId)
+    writeStorage(LAST_FAMILY_STORAGE_KEY, familyId)
+    try { return await authApi.restoreSession() } catch (error) { writeStorage(FAMILY_STORAGE_KEY, null); throw error }
+  },
+  async changePassword(password: string): Promise<AuthSession | null> {
+    const { user } = await apiRequest<{ user: AuthUser }>('/api/auth/password', { method: 'POST', body: JSON.stringify({ password }) })
+    const current = readStoredSession()
+    if (!current) return null
+    const updated = { ...current, user: { ...current.user, ...user } }
+    writeStoredSession(updated)
+    return updated
   },
   async restoreSession(): Promise<AuthSession | null> {
     const stored = readStoredSession()
@@ -164,6 +188,7 @@ export const authApi = {
       { method: 'POST', body: JSON.stringify({ email, password }) },
       false,
     )
+    writeStorage(FAMILY_STORAGE_KEY, null)
     writeStoredSession(session)
     return session
   },
@@ -175,8 +200,17 @@ export const authApi = {
         await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' })
       }
     } finally {
+      writeStorage(FAMILY_STORAGE_KEY, null)
       writeStoredSession(null)
     }
   },
 }
+
+export const plansApi = {
+  list: () => apiRequest<Plan[]>('/api/plans', {}, false),
+  checkout: (body: { plan_id: PlanId; family_name: string; email: string; full_name: string }) =>
+    apiRequest<CheckoutResult>('/api/plans/checkout', { method: 'POST', body: JSON.stringify(body) }, false),
+}
+
+export const formatVnd = (amount: number) => amount.toLocaleString('vi-VN') + 'đ'
 

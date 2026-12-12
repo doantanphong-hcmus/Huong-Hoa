@@ -82,8 +82,11 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
           <div className="home-account__dropdown" role="menu">
             <div className="home-account__meta">
               <strong>{displayName}</strong>
-              {storedUser?.email && <span>{storedUser.email}</span>}<span>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</span>
+              {storedUser?.email && <span>{storedUser.email}</span>}
+              {storedUser?.family_name && <span>Gia phả: {storedUser.family_name}</span>}
+              <span>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</span>
             </div>
+            <button type="button" role="menuitem" onClick={() => { setMenuOpen(false); onNavigate('pickFamily') }}>Đổi gia phả</button>
             <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Hồ sơ tài khoản</button>
             <button type="button" role="menuitem" onClick={() => setMenuOpen(false)}>Cài đặt gia đình</button>
             <hr />
