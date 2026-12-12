@@ -6,6 +6,7 @@ import { getCalendarDays } from '../../data/calendar'
 import calendarScrollImage from '../../assets/images/calendar/calendar-scroll.webp'
 import arrowRightIcon from '../../assets/images/home/icons/arrow-right.svg'
 import type { MemorialEvent, Navigate } from '../../types/app'
+import MemorialPrintPreview from './MemorialPrintPreview'
 
 const monthNames = ['THÁNG MỘT', 'THÁNG HAI', 'THÁNG BA', 'THÁNG TƯ', 'THÁNG NĂM', 'THÁNG SÁU', 'THÁNG BẢY', 'THÁNG TÁM', 'THÁNG CHÍN', 'THÁNG MƯỜI', 'THÁNG MƯỜI MỘT', 'THÁNG MƯỜI HAI']
 const weekDays = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']
@@ -25,6 +26,7 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
   const [visibleMonth, setVisibleMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [selectedDate, setSelectedDate] = useState('')
   const [yearDraft, setYearDraft] = useState(() => String(new Date().getFullYear()))
+  const [printPreviewOpen, setPrintPreviewOpen] = useState(false)
 
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
@@ -77,7 +79,10 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
           <main className="calendar-content">
             <div className="calendar-heading">
               <div><p>GÌN GIỮ NGÀY ĐOÀN VIÊN</p><h1>Lịch giỗ gia đình</h1></div>
-              <button type="button" onClick={() => onNavigate('family')}>Cấu hình ngày giỗ</button>
+              <div className="calendar-heading__actions">
+                <button type="button" className="is-secondary" onClick={() => setPrintPreviewOpen(true)}>▣&nbsp; Xem trước &amp; In lịch A4</button>
+                <button type="button" onClick={() => onNavigate('family')}>Cấu hình ngày giỗ</button>
+              </div>
             </div>
 
             {status && <div className="calendar-status">{status}</div>}
@@ -144,6 +149,19 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
           </main>
         </div>
       </div>
+      {printPreviewOpen && (
+        <MemorialPrintPreview
+          year={year}
+          occasions={occasions}
+          onYearChange={(nextYear) => {
+            setVisibleMonth(new Date(nextYear, month, 1))
+            setYearDraft(String(nextYear))
+            setSelectedDate('')
+            onYearChange(nextYear)
+          }}
+          onClose={() => setPrintPreviewOpen(false)}
+        />
+      )}
     </div>
   )
 }
