@@ -111,9 +111,21 @@ describe('AuthService', () => {
       data: { user: { id: 'u', email: 'e@x.vn', app_metadata: {} } },
       error: null,
     });
+    const signInWithPassword = vi.fn().mockResolvedValue({
+      data: {
+        session: {
+          access_token: 'new-a',
+          refresh_token: 'new-r',
+          expires_at: 1,
+          user: { id: 'u', email: 'e@x.vn', app_metadata: {} },
+        },
+      },
+      error: null,
+    });
     const service = new AuthService({
       createAnonClient: () => ({
         auth: {
+          signInWithPassword,
           getUser: async () => ({
             data: {
               user: {
@@ -130,10 +142,22 @@ describe('AuthService', () => {
     await expect(
       service.changePassword('jwt', { password: 'short' }),
     ).rejects.toBeInstanceOf(BadRequestException);
-    await service.changePassword('jwt', { password: 'mat-khau-moi' });
+    const { session } = await service.changePassword('jwt', {
+      password: 'mat-khau-moi',
+    });
     expect(updateUserById).toHaveBeenCalledWith('u', {
       password: 'mat-khau-moi',
       app_metadata: { provider: 'email', hh_must_change_password: false },
+    });
+    // Phiên cũ bị Supabase thu hồi khi đổi mật khẩu: phải trả phiên mới.
+    expect(signInWithPassword).toHaveBeenCalledWith({
+      email: 'e@x.vn',
+      password: 'mat-khau-moi',
+    });
+    expect(session).toMatchObject({
+      access_token: 'new-a',
+      refresh_token: 'new-r',
+      user: { must_change_password: false },
     });
   });
 

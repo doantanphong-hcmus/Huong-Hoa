@@ -159,12 +159,10 @@ export const authApi = {
     try { return await authApi.restoreSession() } catch (error) { writeStorage(FAMILY_STORAGE_KEY, null); throw error }
   },
   async changePassword(password: string): Promise<AuthSession | null> {
-    const { user } = await apiRequest<{ user: AuthUser }>('/api/auth/password', { method: 'POST', body: JSON.stringify({ password }) })
-    const current = readStoredSession()
-    if (!current) return null
-    const updated = { ...current, user: { ...current.user, ...user } }
-    writeStoredSession(updated)
-    return updated
+    // Đổi mật khẩu làm phiên cũ hết hạn; server trả phiên mới đăng nhập bằng mật khẩu mới.
+    const { session } = await apiRequest<{ session: AuthSession }>('/api/auth/password', { method: 'POST', body: JSON.stringify({ password }) })
+    writeStoredSession(session)
+    return session
   },
   async restoreSession(): Promise<AuthSession | null> {
     const stored = readStoredSession()

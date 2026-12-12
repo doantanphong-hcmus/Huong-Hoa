@@ -170,7 +170,7 @@ export class AuthService {
   async changePassword(
     accessToken: string,
     dto: ChangePasswordDto,
-  ): Promise<{ user: AuthUser }> {
+  ): Promise<{ session: AuthSessionResponse }> {
     if (
       typeof dto?.password !== 'string' ||
       dto.password.length < 8 ||
@@ -188,7 +188,18 @@ export class AuthService {
       throw new BadRequestException(
         error?.message ?? 'Chưa đổi được mật khẩu. Vui lòng thử lại.',
       );
-    return { user: this.mapUser(data.user) };
+    // Supabase thu hồi mọi phiên (kể cả phiên hiện tại) khi admin đổi mật khẩu, nên đăng nhập lại để trả phiên mới.
+    const { data: signIn, error: signInError } = await this.supabaseService
+      .createAnonClient()
+      .auth.signInWithPassword({
+        email: data.user.email ?? '',
+        password: dto.password,
+      });
+    if (signInError || !signIn.session)
+      throw new ServiceUnavailableException(
+        'Đã đổi mật khẩu. Vui lòng đăng xuất rồi đăng nhập lại bằng mật khẩu mới.',
+      );
+    return { session: await this.mapSession(signIn.session) };
   }
 
   async logout(accessToken: string): Promise<{ ok: boolean }> {
