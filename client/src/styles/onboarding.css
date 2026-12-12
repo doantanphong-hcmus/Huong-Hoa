@@ -1,7 +1,7 @@
 /* Trang ngoài ứng dụng chính: dịch vụ, mua gói, đổi mật khẩu lần đầu, chọn gia phả. */
 html:has(.onb) { scroll-snap-type: none; }
 .onb { min-height: 100svh; color: #24331b; background: radial-gradient(circle at 70% 0%, #fffaf0, #f7f0df 70%); }
-.onb__bar { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px clamp(16px, 4vw, 48px); border-bottom: 1px solid #e3d7bd; }
+.onb__bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px clamp(16px, 4vw, 48px); border-bottom: 1px solid #e3d7bd; background: rgba(255, 250, 240, .94); backdrop-filter: blur(6px); }
 .onb__brand { display: flex; align-items: baseline; gap: 14px; }
 .onb__name { font-family: "Lora", Georgia, serif; font-size: 28px; font-weight: 500; color: var(--green); }
 .onb__tagline { font-size: 11px; letter-spacing: 2px; color: var(--gold); }
