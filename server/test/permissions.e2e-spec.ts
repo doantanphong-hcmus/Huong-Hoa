@@ -26,24 +26,10 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
   let locked = false,
     role = 'Member',
     revoked = false;
-  const createUser = vi
-    .fn()
-    .mockImplementation(async (body: { app_metadata: object }) => ({
-      data: {
-        user: {
-          id: memberId,
-          app_metadata: body.app_metadata,
-          email_confirmed_at:
-            body.app_metadata['hh_setup_mode'] === 'password'
-              ? '2026-12-08'
-              : null,
-        },
-      },
-      error: null,
-    }));
-  const inviteUserByEmail = vi
-    .fn()
-    .mockResolvedValue({ data: { user: { id: memberId } }, error: null });
+  const createUser = vi.fn().mockResolvedValue({
+    data: { user: { id: memberId, app_metadata: {} } },
+    error: null,
+  });
   const rpc = vi.fn(async (name: string, token: string) => {
     if (name === 'revoke_family_session') {
       revoked = true;
@@ -96,6 +82,7 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
                       id: token,
                       email: token + '@example.com',
                       user_metadata: {},
+                      app_metadata: { hh_must_change_password: token === 'fresh' },
                     },
             },
             error: token === 'bad' ? { message: 'Invalid token' } : null,
@@ -109,7 +96,7 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
         },
       }),
       createAdminClient: () => ({
-        auth: { admin: { createUser, inviteUserByEmail } },
+        auth: { admin: { createUser } },
       }),
     };
     const module = await Test.createTestingModule({
@@ -223,37 +210,40 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
       .set('Authorization', 'Bearer member')
       .expect(403);
   });
-  it('creates a Member using an initial password without returning credentials', async () => {
+  it('creates a Member with a temp password shown once to the Admin', async () => {
     const result = await request(app.getHttpServer())
       .post('/api/accounts')
       .set('Authorization', 'Bearer admin')
-      .send({
-        full_name: 'Member',
-        email: 'member@example.com',
-        password: 'unit-test-password',
-      })
+      .send({ full_name: 'Member', email: 'member@example.com' })
       .expect(201);
     expect(createUser).toHaveBeenCalledWith(
       expect.objectContaining({
         email_confirm: true,
-        password: 'unit-test-password',
+        app_metadata: { hh_setup_family: 'family', hh_must_change_password: true },
       }),
     );
-    expect(result.body).toEqual({ ok: true, invited: false, recovered: false });
+    expect(result.body).toMatchObject({ ok: true, created: true });
+    expect(result.body.temp_password).toMatch(/^.{4}-.{4}-.{4}$/);
   });
-  it('supports invitation and blocks Member from creating an Auth user', async () => {
+  it('blocks Member from creating an Auth user', async () => {
     await request(app.getHttpServer())
       .post('/api/accounts')
       .set('Authorization', 'Bearer member')
       .send({ full_name: 'Member', email: 'member@example.com' })
       .expect(403);
-    expect(inviteUserByEmail).not.toHaveBeenCalled();
+    expect(createUser).not.toHaveBeenCalled();
+  });
+  it('blocks family data until the temp password is changed, and rejects a malformed family id', async () => {
+    const blocked = await request(app.getHttpServer())
+      .get('/api/family')
+      .set('Authorization', 'Bearer fresh')
+      .expect(403);
+    expect(blocked.body.code).toBe('PASSWORD_CHANGE_REQUIRED');
     await request(app.getHttpServer())
-      .post('/api/accounts')
-      .set('Authorization', 'Bearer admin')
-      .send({ full_name: 'Member', email: 'member@example.com' })
-      .expect(201);
-    expect(inviteUserByEmail).toHaveBeenCalled();
+      .get('/api/family')
+      .set('Authorization', 'Bearer member')
+      .set('x-family-id', "x' or 1=1")
+      .expect(400);
   });
   it('rejects invalid role, password and account identifiers', async () => {
     await request(app.getHttpServer())
@@ -262,7 +252,7 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
       .send({
         full_name: 'Member',
         email: 'member@example.com',
-        password: 'short',
+        role: 'Owner',
       })
       .expect(400);
     await request(app.getHttpServer())
