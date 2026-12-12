@@ -10,8 +10,8 @@ import { SupabaseService } from '../supabase/supabase.service.js';
 import type {
   AuthSessionResponse,
   AuthUser,
-  ActivateDto,
-  InvitationDto,
+  ChangePasswordDto,
+  FamilyAccess,
   LoginDto,
   RegisterDto,
 } from './auth.dto.js';
@@ -20,7 +20,7 @@ import type {
 export class AuthService {
   constructor(private readonly supabaseService: SupabaseService) {}
 
-  private mapUser(user: User): Omit<AuthUser, 'role' | 'family_owner_id'> {
+  private mapUser(user: User): AuthUser {
     const fullName =
       typeof user.user_metadata?.full_name === 'string'
         ? user.user_metadata.full_name
@@ -29,14 +29,27 @@ export class AuthService {
       id: user.id,
       email: user.email ?? null,
       full_name: fullName,
+      must_change_password: user.app_metadata?.hh_must_change_password === true,
     };
+  }
+
+  private async user(accessToken: string): Promise<User> {
+    const { data, error } = await this.supabaseService
+      .createAnonClient()
+      .auth.getUser(accessToken);
+    if (error || !data.user)
+      throw new UnauthorizedException(
+        error?.message ?? 'Phiên đăng nhập không hợp lệ.',
+      );
+    return data.user;
   }
 
   private async access(
     token: string,
-  ): Promise<Pick<AuthUser, 'role' | 'family_owner_id'>> {
+    familyId?: string,
+  ): Promise<FamilyAccess> {
     const { data, error } = await this.supabaseService
-      .createUserClient(token)
+      .createUserClient(token, familyId)
       .rpc('get_family_access');
     if (error?.code === 'PGRST202')
       throw new ServiceUnavailableException(
@@ -51,17 +64,21 @@ export class AuthService {
         message: error?.message ?? 'Tài khoản chưa được cấp quyền gia đình.',
         code: 'ACCESS_REVOKED',
       });
-    return data as Pick<AuthUser, 'role' | 'family_owner_id'>;
+    return data as FamilyAccess;
   }
 
-  private async mapSession(session: Session): Promise<AuthSessionResponse> {
+  /** Đăng nhập chưa có gia đình (người dùng chọn sau); refresh giữ gia đình đang chọn nếu có. */
+  private async mapSession(
+    session: Session,
+    familyId?: string,
+  ): Promise<AuthSessionResponse> {
     return {
       access_token: session.access_token,
       refresh_token: session.refresh_token,
       expires_at: session.expires_at ?? null,
       user: {
         ...this.mapUser(session.user),
-        ...(await this.access(session.access_token)),
+        ...(familyId ? await this.access(session.access_token, familyId) : {}),
       },
     };
   }
@@ -94,6 +111,7 @@ export class AuthService {
 
   async refresh(
     refreshToken: string,
+    familyId?: string,
   ): Promise<{ session: AuthSessionResponse }> {
     if (!refreshToken?.trim()) {
       throw new BadRequestException('Thiếu refresh_token.');
@@ -110,90 +128,67 @@ export class AuthService {
       );
     }
 
-    return { session: await this.mapSession(data.session) };
+    return { session: await this.mapSession(data.session, familyId) };
   }
 
-  async getSessionUser(accessToken: string): Promise<{ user: AuthUser }> {
-    const client = this.supabaseService.createAnonClient();
-    const { data, error } = await client.auth.getUser(accessToken);
-
-    if (error || !data.user) {
-      throw new UnauthorizedException(
-        error?.message ?? 'Phiên đăng nhập không hợp lệ.',
-      );
-    }
-
+  async getSessionUser(
+    accessToken: string,
+    familyId?: string,
+  ): Promise<{ user: AuthUser }> {
+    const user = await this.user(accessToken);
     return {
-      user: { ...this.mapUser(data.user), ...(await this.access(accessToken)) },
+      user: {
+        ...this.mapUser(user),
+        ...(await this.access(accessToken, familyId)),
+      },
     };
   }
 
-  async openInvitation(
-    dto: InvitationDto,
-  ): Promise<{ session: AuthSessionResponse }> {
-    if (
-      dto.token_hash !== undefined &&
-      (typeof dto.token_hash !== 'string' || !dto.token_hash.trim())
-    )
-      throw new BadRequestException('Mã lời mời không hợp lệ.');
-    if (
-      !dto.token_hash &&
-      (typeof dto.access_token !== 'string' ||
-        typeof dto.refresh_token !== 'string' ||
-        !dto.access_token ||
-        !dto.refresh_token)
-    )
-      throw new BadRequestException('Thiếu phiên kích hoạt lời mời.');
-    const client = this.supabaseService.createAnonClient();
-    const result =
-      typeof dto.token_hash === 'string' && dto.token_hash
-        ? await client.auth.verifyOtp({
-            token_hash: dto.token_hash,
-            type: 'invite',
-          })
-        : await client.auth.setSession({
-            access_token: dto.access_token ?? '',
-            refresh_token: dto.refresh_token ?? '',
-          });
-    if (result.error || !result.data.session)
-      throw new UnauthorizedException(
-        'Lời mời hết hạn hoặc không hợp lệ. Vui lòng liên hệ Admin.',
+  /** Màn hình chọn gia phả: mọi gia đình của người đăng nhập, kể cả gia đình đã khóa (hiện mờ). */
+  async families(accessToken: string) {
+    const user = await this.user(accessToken);
+    if (user.app_metadata?.hh_must_change_password === true)
+      throw new ForbiddenException({
+        message: 'Vui lòng đặt mật khẩu mới trước khi tiếp tục.',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+      });
+    const { data, error } = await this.supabaseService
+      .createUserClient(accessToken)
+      .rpc('list_my_families');
+    if (error?.code === 'PGRST202')
+      throw new ServiceUnavailableException(
+        'Cần chạy migration 202612120001_plan_multi_family.sql cho cơ sở dữ liệu.',
       );
-    return { session: await this.mapSession(result.data.session) };
+    if (error)
+      throw new ServiceUnavailableException(
+        'Chưa tải được danh sách gia đình. Vui lòng thử lại.',
+      );
+    return data ?? [];
   }
 
-  async activate(dto: ActivateDto): Promise<{ session: AuthSessionResponse }> {
+  /** Lần đầu đăng nhập bằng mật khẩu tạm: đổi mật khẩu và gỡ cờ bắt buộc (chỉ Auth admin sửa được app_metadata). */
+  async changePassword(
+    accessToken: string,
+    dto: ChangePasswordDto,
+  ): Promise<{ user: AuthUser }> {
     if (
-      typeof dto.password !== 'string' ||
+      typeof dto?.password !== 'string' ||
       dto.password.length < 8 ||
       dto.password.length > 128
     )
       throw new BadRequestException('Mật khẩu cần từ 8 đến 128 ký tự.');
-    if (
-      typeof dto.access_token !== 'string' ||
-      typeof dto.refresh_token !== 'string' ||
-      !dto.access_token ||
-      !dto.refresh_token
-    )
-      throw new BadRequestException('Thiếu phiên kích hoạt lời mời.');
-    const client = this.supabaseService.createAnonClient();
-    const result = await client.auth.setSession({
-      access_token: dto.access_token ?? '',
-      refresh_token: dto.refresh_token ?? '',
-    });
-    if (result.error || !result.data.session)
-      throw new UnauthorizedException(
-        'Lời mời hết hạn hoặc không hợp lệ. Vui lòng liên hệ Admin.',
+    const user = await this.user(accessToken);
+    const { data, error } = await this.supabaseService
+      .createAdminClient()
+      .auth.admin.updateUserById(user.id, {
+        password: dto.password,
+        app_metadata: { ...user.app_metadata, hh_must_change_password: false },
+      });
+    if (error || !data.user)
+      throw new BadRequestException(
+        error?.message ?? 'Chưa đổi được mật khẩu. Vui lòng thử lại.',
       );
-    await this.access(result.data.session.access_token);
-    const { error } = await client.auth.updateUser({ password: dto.password });
-    if (error) throw new BadRequestException(error.message);
-    const latest = await client.auth.getSession();
-    if (latest.error || !latest.data.session)
-      throw new UnauthorizedException(
-        'Không đọc được phiên sau khi cập nhật mật khẩu. Vui lòng đăng nhập lại.',
-      );
-    return { session: await this.mapSession(latest.data.session) };
+    return { user: this.mapUser(data.user) };
   }
 
   async logout(accessToken: string): Promise<{ ok: boolean }> {
