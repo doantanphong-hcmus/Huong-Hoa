@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AccountsPage from '../features/accounts/AccountsPage'
-import ActivateAccountPage from '../features/accounts/ActivateAccountPage'
 import '../styles/accounts.css'
 import AuthPage from '../features/auth/AuthPage'
+import ChangePasswordPage from '../features/auth/ChangePasswordPage'
+import FamilyPicker from '../features/auth/FamilyPicker'
+import PurchasePage from '../features/plans/PurchasePage'
+import ServicesPage from '../features/plans/ServicesPage'
 import CalendarPage from '../features/calendar/CalendarPage'
 import FamilyPage from '../features/family/FamilyPage'
 import HomePage from '../features/home/HomePage'
@@ -12,14 +15,16 @@ import type { MemorialEvent } from '../types/app'
 import { apiRequest } from '../lib/api'
 import { saveFamilyMember, setMemberHidden } from '../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../data/familyStore'
-import { authApi, readInvitation } from '../lib/api'
-import type { AuthSession } from '../lib/api'
+import { authApi } from '../lib/api'
+import type { AuthSession, PlanId } from '../lib/api'
 import type { AppView, UpdateOccasion } from '../types/app'
 
 interface CalendarResult { year: number; events: MemorialEvent[]; warnings: string[] }
+// Dữ liệu gia phả gắn với cặp (người dùng, gia phả đang mở): đổi gia phả thì tải lại từ đầu.
+const familyScope = (session: AuthSession | null) => session?.user.family_owner_id ? `${session.user.id}:${session.user.family_owner_id}` : undefined
 
 export default function App() {
-  const [invitation, setInvitation] = useState(readInvitation)
+  const [purchasePlan, setPurchasePlan] = useState<PlanId | null>(null)
   const [view, setView] = useState<AppView>('landing')
   const [session, setSession] = useState<AuthSession | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
@@ -36,8 +41,7 @@ export default function App() {
   const [calendarFailed, setCalendarFailed] = useState(false)
   const [familyRevision, setFamilyRevision] = useState(0)
   const calendarCache = useRef<{ userId: string; revision: number; years: Map<number, CalendarResult> } | null>(null)
-  const userId = session?.user.id
-  const initialInvitation = useRef(invitation)
+  const userId = familyScope(session)
   const currentSession = useRef(session)
   const currentView = useRef(view)
   const familyLoadedAt = useRef(0)
@@ -46,7 +50,11 @@ export default function App() {
   const updateOccasion: UpdateOccasion = (id, updater) => setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
 
   useEffect(() => {
-    if (initialInvitation.current) { window.history.replaceState(null, '', window.location.pathname); setCheckingSession(false); return }
+    const stored = authApi.storedSession()
+    if (!stored) { setCheckingSession(false); return }
+    if (stored.user.must_change_password || !authApi.activeFamily()) {
+      setSession(stored); setView(stored.user.must_change_password ? 'changePassword' : 'pickFamily'); setCheckingSession(false); return
+    }
     let active = true
     void authApi.restoreSession().then((restored) => {
       if (!active) return
@@ -119,29 +127,42 @@ export default function App() {
       if (document.hidden || inFlight || Date.now() - lastCheck < 10000) return
       lastCheck = Date.now(); inFlight = true
       void authApi.restoreSession().then((restored) => {
-        if (!active || currentSession.current?.user.id !== userId) return
-        const roleChanged = restored?.user.role !== currentSession.current.user.role
+        if (!active || familyScope(currentSession.current) !== userId) return
+        const roleChanged = restored?.user.role !== currentSession.current?.user.role
         setSession(restored)
         if (restored?.user.role !== 'Admin') setView((current) => current === 'accounts' ? 'home' : current)
         if (roleChanged) { setFamily([]); setOccasions([]); setCalendarWarnings([]) }
         if (restored && (roleChanged || (currentView.current === 'family' && familyLoadedAt.current > 0 && Date.now() - familyLoadedAt.current >= 120000))) refreshFamily()
       }).catch(() => {}).finally(() => { inFlight = false })
     }
-    const ended = (event: Event) => { currentSession.current = null; setSession(null); setFamily([]); setView('login'); setAuthError((event as CustomEvent<string>).detail) }
     const visible = () => { if (!document.hidden) refresh() }
     window.addEventListener('focus', refresh)
     document.addEventListener('visibilitychange', visible)
-    window.addEventListener('huong-hoa-session-ended', ended)
     const timer = window.setInterval(refresh, 30000)
-    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', visible); window.removeEventListener('huong-hoa-session-ended', ended) }
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', visible) }
   }, [userId, refreshFamily])
+
+  // Phiên hết hạn có thể xảy ra cả lúc đang ở màn chọn gia phả hay đổi mật khẩu.
+  useEffect(() => {
+    const ended = (event: Event) => { currentSession.current = null; setSession(null); setFamily([]); setView('login'); setAuthError((event as CustomEvent<string>).detail) }
+    window.addEventListener('huong-hoa-session-ended', ended)
+    return () => window.removeEventListener('huong-hoa-session-ended', ended)
+  }, [])
+
+  const showPasswordChange = useCallback(() => setView('changePassword'), [])
+  const pickFamily = async (familyId: string) => {
+    const opened = await authApi.selectFamily(familyId)
+    currentSession.current = opened
+    setSession(opened)
+    setView(opened ? 'home' : 'login')
+  }
 
   const submitAuth = async (email: string, password: string) => {
     setAuthError('')
     try {
       const result = await authApi.login(email, password)
       setSession(result)
-      setView('home')
+      setView(result.user.must_change_password ? 'changePassword' : 'pickFamily')
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Không kết nối được tới máy chủ backend.')
     }
@@ -176,12 +197,17 @@ export default function App() {
     setFamilyRevision(revision => revision + 1)
   }
 
-  if (invitation) return <ActivateAccountPage invitation={invitation} onComplete={(result) => { setSession(result); setInvitation(null); setView('home') }} onCancel={() => { authApi.clearSession(); currentSession.current = null; setSession(null); setFamily([]); setInvitation(null); setAuthError(''); setView('login') }} />
   if (checkingSession) return <main style={{ padding: 32 }}>Đang kiểm tra phiên đăng nhập…</main>
   if (view === 'login') {
-    return <AuthPage onHome={() => setView('landing')} onSubmit={submitAuth} error={authError} />
+    return <AuthPage onHome={() => setView('landing')} onServices={() => setView('services')} onSubmit={submitAuth} error={authError} />
   }
-  if (!session) return <LandingPage onLogin={() => { setAuthError(''); setView('login') }} />
+  const openLogin = () => { setAuthError(''); setView(session ? 'pickFamily' : 'login') }
+  const buy = (plan: PlanId | null) => { setPurchasePlan(plan); setView('purchase') }
+  if (view === 'services') return <ServicesPage onHome={() => setView(session ? 'pickFamily' : 'landing')} onLogin={openLogin} onBuy={buy} />
+  if (view === 'purchase') return <PurchasePage key={purchasePlan ?? 'any'} initialPlan={purchasePlan} lockedEmail={session?.user.email} onHome={() => setView(session ? 'pickFamily' : 'landing')} onServices={() => setView('services')} onLogin={() => { setAuthError(''); setView('login') }} />
+  if (!session) return <LandingPage onLogin={openLogin} onServices={() => setView('services')} onBuy={() => buy(null)} />
+  if (view === 'changePassword' || session.user.must_change_password) return <ChangePasswordPage user={session.user} onDone={(updated) => { if (updated) { currentSession.current = updated; setSession(updated) } setView('pickFamily') }} onLogout={() => { void logout() }} />
+  if (view === 'pickFamily' || !session.user.role) return <FamilyPicker user={session.user} onPick={pickFamily} onPasswordRequired={showPasswordChange} onServices={() => setView('services')} onLogout={() => { void logout() }} />
   if (view === 'accounts') return session.user.role === 'Admin' ? <AccountsPage user={session.user} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} /> : <main>Bạn không có quyền quản trị tài khoản. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
   const calendarStatus = (calendarLoading || calendarError || calendarWarnings.length > 0) && <aside aria-label="Thông báo lịch giỗ">
     {calendarLoading ? <span role="status">Đang tải lịch giỗ…</span> : calendarError ? <span role="alert">{calendarError}</span> : <details>
@@ -194,5 +220,5 @@ export default function App() {
   if (view === 'calendar') return <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'preparation') return <PreparationPage user={session.user} initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'family') return <FamilyPage user={session.user} members={family} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
-  return <LandingPage onLogin={() => setView('login')} />
+  return <LandingPage onLogin={openLogin} onServices={() => setView('services')} onBuy={() => buy(null)} />
 }
