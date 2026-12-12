@@ -7,11 +7,11 @@ import {
 } from '@nestjs/common';
 import type { User } from '@supabase/supabase-js';
 import { SupabaseService } from '../supabase/supabase.service.js';
+import { emailExists, findUserByEmail, tempPassword } from './provisioning.js';
 export interface InviteAccountDto {
   email: string;
   full_name: string;
   role?: 'Admin' | 'Member';
-  password?: string;
 }
 export interface ChangeAccountDto {
   role?: 'Admin' | 'Member';
@@ -26,109 +26,87 @@ export class AccountsService {
       throw new ConflictException(error.message);
     throw new BadRequestException(error.message);
   }
-  async list(token: string) {
+  async list(token: string, familyId?: string) {
     const { data, error } = await this.supabase
-      .createUserClient(token)
+      .createUserClient(token, familyId)
       .rpc('list_family_accounts');
     if (error) this.fail(error);
     return data ?? [];
   }
-  async invite(token: string, body: InviteAccountDto) {
+  /** Admin mời người thân: tạo tài khoản với mật khẩu tạm (hiện một lần cho Admin gửi), hoặc thêm tài khoản sẵn có (người đã ở gia đình khác). */
+  async invite(token: string, familyId: string | undefined, body: InviteAccountDto) {
     if (
       typeof body.email !== 'string' ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email.trim()) ||
       typeof body.full_name !== 'string' ||
       !body.full_name.trim() ||
       body.full_name.trim().length > 120 ||
-      !['Admin', 'Member'].includes(body.role ?? 'Member') ||
-      (body.password !== undefined &&
-        (typeof body.password !== 'string' ||
-          body.password.length < 8 ||
-          body.password.length > 128))
+      !['Admin', 'Member'].includes(body.role ?? 'Member')
     )
-      throw new BadRequestException(
-        'Nhập đúng họ tên, email, vai trò và mật khẩu tối thiểu 8 ký tự nếu có.',
-      );
-    const client = this.supabase.createUserClient(token);
+      throw new BadRequestException('Nhập đúng họ tên, email và vai trò.');
+    const client = this.supabase.createUserClient(token, familyId);
     // Re-check in SQL before using the elevated Auth client.
     const { data: access, error: accessError } =
       await client.rpc('get_family_access');
     if (accessError) this.fail(accessError);
     if (access?.role !== 'Admin')
       throw new ForbiddenException('Chỉ Admin được thêm tài khoản.');
+    const family = access.family_owner_id as string;
     const admin = this.supabase.createAdminClient().auth.admin;
+    const email = body.email.trim();
+    let password: string | null = tempPassword();
     const { data, error } = await admin.createUser({
-      email: body.email.trim(),
-      password: body.password,
-      email_confirm: Boolean(body.password),
+      email,
+      password,
+      email_confirm: true,
       user_metadata: { full_name: body.full_name.trim() },
-      // Only the Auth admin can set this recovery marker. It grants no family role.
-      app_metadata: {
-        hh_setup_family: access.family_owner_id,
-        hh_setup_mode: body.password ? 'password' : 'invite',
-      },
+      // Only the Auth admin can set these markers. They grant no family role.
+      app_metadata: { hh_setup_family: family, hh_must_change_password: true },
     });
     let account: User | null = data.user;
-    const recovered = Boolean(error || !account);
-    if (recovered) {
-      // Retry only accounts created by this app for this family; never reset a password.
-      account = null;
-      if (
-        error?.code === 'email_exists' ||
-        error?.code === 'user_already_exists'
-      ) {
-        for (let page = 1; ; page++) {
-          const result = await admin.listUsers({ page, perPage: 100 });
-          if (result.error)
-            throw new ServiceUnavailableException(
-              'Chưa kiểm tra được tài khoản đã tạo. Vui lòng thử lại.',
-            );
-          account =
-            result.data.users.find(
-              (user) =>
-                user.email?.toLowerCase() === body.email.trim().toLowerCase() &&
-                user.app_metadata.hh_setup_family === access.family_owner_id,
-            ) ?? null;
-          if (account || result.data.users.length < 100) break;
-        }
-      }
-      if (!account)
+    const created = Boolean(account && !error);
+    if (!created) {
+      if (!emailExists(error))
         throw new BadRequestException(
-          'Không tạo được tài khoản. Email có thể đã được sử dụng hoặc mật khẩu không đạt yêu cầu.',
+          error?.message ?? 'Không tạo được tài khoản.',
         );
+      account = await findUserByEmail(admin, email);
+      if (!account) throw new BadRequestException('Không tạo được tài khoản.');
+      if (
+        !account.last_sign_in_at &&
+        account.app_metadata?.hh_setup_family === family
+      ) {
+        // Mời lại người do chính gia đình này tạo mà chưa từng đăng nhập: cấp mật khẩu tạm mới.
+        const reset = await admin.updateUserById(account.id, {
+          password,
+          app_metadata: { ...account.app_metadata, hh_must_change_password: true },
+        });
+        if (reset.error)
+          throw new ServiceUnavailableException(
+            'Chưa cấp lại được mật khẩu tạm. Vui lòng thử lại.',
+          );
+      } else {
+        // Người đã có tài khoản (ví dụ Admin bên nội): giữ nguyên mật khẩu của họ.
+        password = null;
+      }
     }
-    if (!account) throw new BadRequestException('Không tạo được tài khoản.');
     const { error: grantError } = await client.rpc('add_family_account', {
-      p_user_id: account.id,
+      p_user_id: account!.id,
       p_role: body.role ?? 'Member',
     });
-    if (grantError)
-      throw new ServiceUnavailableException({
-        code: 'ACCOUNT_SETUP_PENDING',
-        message:
-          'Tài khoản đã tạo nhưng chưa hoàn tất cấp quyền gia đình. Giữ nguyên thông tin và thử lại; hệ thống sẽ tiếp tục tài khoản này.',
-      });
-    const invited =
-      account.app_metadata.hh_setup_mode === 'invite' &&
-      !account.email_confirmed_at;
-    if (invited) {
-      // Grant membership before sending a link that may be opened immediately.
-      const invitation = await admin.inviteUserByEmail(body.email.trim(), {
-        redirectTo:
-          process.env.APP_URL?.trim() ||
-          process.env.CLIENT_ORIGIN?.split(',')[0]?.trim() ||
-          'http://localhost:5173',
-      });
-      if (invitation.error)
-        throw new ServiceUnavailableException({
-          code: 'INVITATION_PENDING',
-          message:
-            'Tài khoản đã được cấp quyền nhưng chưa xác nhận gửi được lời mời. Giữ nguyên thông tin và thử lại để gửi lại lời mời.',
-        });
+    if (grantError) {
+      // Không để lại tài khoản mồ côi khi hết chỗ trong gói hoặc mất quyền giữa chừng.
+      if (created) await admin.deleteUser(account!.id);
+      this.fail(grantError);
     }
-    return { ok: true, invited, recovered };
+    return { ok: true, created, temp_password: password };
   }
-  async change(token: string, id: string, body: ChangeAccountDto) {
+  async change(
+    token: string,
+    familyId: string | undefined,
+    id: string,
+    body: ChangeAccountDto,
+  ) {
     if (
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
         id,
@@ -139,7 +117,7 @@ export class AccountsService {
     )
       throw new BadRequestException('Thay đổi tài khoản không hợp lệ.');
     const { error } = await this.supabase
-      .createUserClient(token)
+      .createUserClient(token, familyId)
       .rpc('change_family_account', {
         p_user_id: id,
         p_role: body.role ?? null,
