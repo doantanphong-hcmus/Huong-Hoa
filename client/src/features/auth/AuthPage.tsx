@@ -44,11 +44,12 @@ function AuthField({ label, type = 'text', placeholder, value, onChange }: AuthF
 
 interface AuthPageProps {
   onHome: () => void
+  onServices: () => void
   onSubmit: (email: string, password: string) => Promise<void>
   error: string
 }
 
-export default function AuthPage({ onHome, onSubmit, error }: AuthPageProps) {
+export default function AuthPage({ onHome, onServices, onSubmit, error }: AuthPageProps) {
   const [scale, setScale] = useState(() => Math.min(window.innerWidth / 1672, window.innerHeight / 941))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -88,7 +89,8 @@ export default function AuthPage({ onHome, onSubmit, error }: AuthPageProps) {
               </div>
               <button className="auth-submit" type="submit" disabled={submitting}>{submitting ? 'Đang xử lý…' : 'Đăng nhập'}</button>
             </form>
-            <p className="auth-switch">Tài khoản do Admin gia đình cấp. Liên hệ Admin để được mời.</p>
+            <p className="auth-switch">Quên mật khẩu? Nhờ Admin gia đình cấp lại mật khẩu tạm.</p>
+            <p className="auth-switch">Chưa có tài khoản? Nhờ Admin gia đình mời bạn, hoặc <button type="button" onClick={onServices}>xem gói dịch vụ</button>.</p>
           </section>
         </main>
         </div>

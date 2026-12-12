@@ -155,7 +155,7 @@ describe('FamilyService', () => {
       events: [],
       warnings: [],
     });
-    expect(load).toHaveBeenCalledWith('token');
+    expect(load).toHaveBeenCalledWith('token', undefined);
   });
 
   it.each([false, true])(
@@ -376,18 +376,13 @@ describe('FamilyService', () => {
         .mockResolvedValue({ data: { signedUrl }, error: null }),
       getPublicUrl: () => ({ data: { publicUrl: base } }),
     };
-    const rpc = vi.fn().mockResolvedValue({ data: 'm1', error: null });
+    const rpc = vi.fn(async (name: string) =>
+      name === 'get_family_access'
+        ? { data: { family_owner_id: 'admin', role: 'Admin' }, error: null }
+        : { data: 'm1', error: null },
+    );
     const service = new FamilyService({
-      createUserClient: () => ({
-        rpc,
-        storage: { from: () => bucket },
-        auth: {
-          getUser: async () => ({
-            data: { user: { id: 'admin' } },
-            error: null,
-          }),
-        },
-      }),
+      createUserClient: () => ({ rpc, storage: { from: () => bucket } }),
     } as unknown as SupabaseService);
     const result = await service.uploadPortrait('token', {
       buffer: Buffer.from('fixture'),

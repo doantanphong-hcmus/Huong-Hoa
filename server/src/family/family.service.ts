@@ -4,7 +4,6 @@ import {
   ServiceUnavailableException,
   Logger,
   ForbiddenException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { buildMemorials } from './memorial.js';
 import { dateKey as dateKeyForValidation, lunarToSolar } from './lunar.js';
@@ -132,8 +131,11 @@ export class FamilyService {
     }
   }
 
-  async loadFamily(accessToken: string): Promise<FamilyMemberRecord[]> {
-    const client = this.supabaseService.createUserClient(accessToken);
+  async loadFamily(
+    accessToken: string,
+    familyId?: string,
+  ): Promise<FamilyMemberRecord[]> {
+    const client = this.supabaseService.createUserClient(accessToken, familyId);
 
     const [members, profiles, foods] = await Promise.all([
       client
@@ -214,13 +216,21 @@ export class FamilyService {
     });
   }
 
-  async loadMemorials(accessToken: string, year: number) {
-    const { calendars } = await this.loadMemorialCalendars(accessToken, [year]);
+  async loadMemorials(accessToken: string, year: number, familyId?: string) {
+    const { calendars } = await this.loadMemorialCalendars(
+      accessToken,
+      [year],
+      familyId,
+    );
     const { events, warnings } = calendars[0];
     return { events, warnings };
   }
 
-  async loadMemorialCalendars(accessToken: string, years: number[]) {
+  async loadMemorialCalendars(
+    accessToken: string,
+    years: number[],
+    familyId?: string,
+  ) {
     if (
       !years.length ||
       years.length > 3 ||
@@ -231,7 +241,7 @@ export class FamilyService {
       throw new BadRequestException(
         'Chọn từ 1 đến 3 năm nguyên trong khoảng 1801–2198.',
       );
-    const members = await this.loadFamily(accessToken);
+    const members = await this.loadFamily(accessToken, familyId);
     return {
       members,
       calendars: [...new Set(years)].map((year) => ({
@@ -244,6 +254,7 @@ export class FamilyService {
   async saveMember(
     accessToken: string,
     member: SaveFamilyMemberDto,
+    familyId?: string,
   ): Promise<{ id: string }> {
     this.validateMemberDates(member);
     if (
@@ -304,7 +315,7 @@ export class FamilyService {
       }
     }
 
-    const client = this.supabaseService.createUserClient(accessToken);
+    const client = this.supabaseService.createUserClient(accessToken, familyId);
     const { data, error } = await client.rpc('save_family_member', {
       p_death_lunar_year: member.death_lunar_year ?? null,
       p_death_lunar_leap: member.death_lunar_leap ?? false,
@@ -352,11 +363,12 @@ export class FamilyService {
     accessToken: string,
     memberId: string,
     hidden: boolean,
+    familyId?: string,
   ): Promise<{ ok: boolean }> {
     if (!memberId?.trim()) {
       throw new BadRequestException('Thiếu mã hồ sơ thành viên.');
     }
-    const client = this.supabaseService.createUserClient(accessToken);
+    const client = this.supabaseService.createUserClient(accessToken, familyId);
     const { error } = await client.rpc('set_deceased_hidden', {
       p_member_id: memberId.trim(),
       p_hidden: Boolean(hidden),
@@ -372,6 +384,7 @@ export class FamilyService {
   async uploadPortrait(
     accessToken: string,
     file?: UploadedPortraitFile,
+    familyId?: string,
   ): Promise<{ url: string }> {
     if (!file) {
       throw new BadRequestException('Vui lòng chọn tệp ảnh thờ.');
@@ -383,16 +396,18 @@ export class FamilyService {
       throw new BadRequestException('Ảnh thờ không được vượt quá 5MB.');
     }
 
-    const client = this.supabaseService.createUserClient(accessToken);
-    const { data: userData, error: userError } =
-      await client.auth.getUser(accessToken);
-    if (userError || !userData.user) {
-      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ.');
-    }
+    const client = this.supabaseService.createUserClient(accessToken, familyId);
+    // Ảnh nằm trong thư mục id gia đình: Storage policy xét quyền theo thư mục, không theo header.
+    const { data: access, error: accessError } =
+      await client.rpc('get_family_access');
+    if (accessError || !access?.family_owner_id)
+      throw new ForbiddenException(
+        accessError?.message ?? 'Tài khoản chưa được cấp quyền gia đình.',
+      );
 
     const ext = file.originalname.split('.').pop()?.toLowerCase() || 'jpg';
     const safeExt = ext.replace(/[^a-z0-9]/g, '') || 'jpg';
-    const path = `${userData.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+    const path = `${access.family_owner_id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
 
     const { error: uploadError } = await client.storage
       .from('portraits')

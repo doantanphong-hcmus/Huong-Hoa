@@ -1,13 +1,12 @@
 import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
 import type {
-  ActivateDto,
-  InvitationDto,
+  ChangePasswordDto,
   LoginDto,
   RefreshTokenDto,
   RegisterDto,
 } from './auth.dto.js';
 import { AuthService } from './auth.service.js';
-import { extractBearerToken } from './bearer-token.js';
+import { extractBearerToken, familyIdFrom } from './bearer-token.js';
 
 @Controller('api/auth')
 export class AuthController {
@@ -18,30 +17,44 @@ export class AuthController {
     return this.authService.register(body);
   }
 
-  @Post('activate')
-  activate(@Body() body: ActivateDto) {
-    return this.authService.activate(body);
-  }
-
-  @Post('invitation')
-  invitation(@Body() body: InvitationDto) {
-    return this.authService.openInvitation(body);
-  }
-
   @Post('login')
   login(@Body() body: LoginDto) {
     return this.authService.login(body);
   }
 
   @Post('refresh')
-  refresh(@Body() body: RefreshTokenDto) {
-    return this.authService.refresh(body.refresh_token);
+  refresh(
+    @Body() body: RefreshTokenDto,
+    @Headers('x-family-id') familyId?: string,
+  ) {
+    return this.authService.refresh(body.refresh_token, familyIdFrom(familyId));
   }
 
   @Get('session')
-  getSession(@Headers('authorization') authorization?: string) {
-    const token = extractBearerToken(authorization);
-    return this.authService.getSessionUser(token);
+  getSession(
+    @Headers('authorization') authorization?: string,
+    @Headers('x-family-id') familyId?: string,
+  ) {
+    return this.authService.getSessionUser(
+      extractBearerToken(authorization),
+      familyIdFrom(familyId),
+    );
+  }
+
+  @Get('families')
+  families(@Headers('authorization') authorization?: string) {
+    return this.authService.families(extractBearerToken(authorization));
+  }
+
+  @Post('password')
+  changePassword(
+    @Body() body: ChangePasswordDto,
+    @Headers('authorization') authorization?: string,
+  ) {
+    return this.authService.changePassword(
+      extractBearerToken(authorization),
+      body,
+    );
   }
 
   @Post('logout')

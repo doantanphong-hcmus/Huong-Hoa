@@ -9,7 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminOnly, FamilyAccessGuard } from '../auth/family-access.guard.js';
-import { extractBearerToken } from '../auth/bearer-token.js';
+import { extractBearerToken, familyIdFrom } from '../auth/bearer-token.js';
 import {
   AccountsService,
   type InviteAccountDto,
@@ -21,22 +21,39 @@ import {
 export class AccountsController {
   constructor(private readonly accounts: AccountsService) {}
   @Get()
-  list(@Headers('authorization') authorization?: string) {
-    return this.accounts.list(extractBearerToken(authorization));
+  list(
+    @Headers('authorization') authorization?: string,
+    @Headers('x-family-id') familyId?: string,
+  ) {
+    return this.accounts.list(
+      extractBearerToken(authorization),
+      familyIdFrom(familyId),
+    );
   }
   @Post()
   invite(
     @Headers('authorization') authorization: string | undefined,
+    @Headers('x-family-id') familyId: string | undefined,
     @Body() body: InviteAccountDto,
   ) {
-    return this.accounts.invite(extractBearerToken(authorization), body);
+    return this.accounts.invite(
+      extractBearerToken(authorization),
+      familyIdFrom(familyId),
+      body,
+    );
   }
   @Patch(':id')
   change(
     @Headers('authorization') authorization: string | undefined,
+    @Headers('x-family-id') familyId: string | undefined,
     @Param('id') id: string,
     @Body() body: ChangeAccountDto,
   ) {
-    return this.accounts.change(extractBearerToken(authorization), id, body);
+    return this.accounts.change(
+      extractBearerToken(authorization),
+      familyIdFrom(familyId),
+      id,
+      body,
+    );
   }
 }
