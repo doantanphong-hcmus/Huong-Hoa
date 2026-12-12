@@ -4,7 +4,7 @@ import { createServer } from 'vite'
 
 const server = await createServer({ root: fileURLToPath(new URL('..', import.meta.url)), server: { middlewareMode: true }, appType: 'custom' })
 try {
-  const { planCost, cheapestPlan, familyTitle, givenName, emailSuggestion, oneYearLater, CITIES, PROVINCES } = await server.ssrLoadModule('/src/features/plans/checkout.ts')
+  const { planCost, cheapestPlan, familyTitle, givenName, emailSuggestion, oneYearLater, CITIES, PROVINCES, vndInWords } = await server.ssrLoadModule('/src/features/plans/checkout.ts')
   const plans = [
     { id: 'small', price: 99000, member_limit: 31 },
     { id: 'big', price: 249000, member_limit: 100 },
@@ -14,6 +14,11 @@ try {
   assert.equal(planCost(plans[0], 32), null)
   assert.equal(planCost(plans[2], 40), 140000)
   assert.equal(cheapestPlan(plans, 20).id, 'payg')
+  assert.equal(vndInWords(249000), 'Hai trăm bốn mươi chín nghìn đồng')
+  assert.equal(vndInWords(3500), 'Ba nghìn năm trăm đồng')
+  assert.equal(vndInWords(1005000), 'Một triệu không trăm linh năm nghìn đồng')
+  assert.equal(vndInWords(21015), 'Hai mươi mốt nghìn không trăm mười lăm đồng')
+  assert.equal(vndInWords(0), 'Không đồng')
   assert.equal(cheapestPlan(plans, 30).id, 'small')
   assert.equal(cheapestPlan(plans, 80).id, 'big')
   assert.equal(cheapestPlan(plans, 500).id, 'payg')

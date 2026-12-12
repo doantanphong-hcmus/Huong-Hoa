@@ -49,3 +49,27 @@ export const PROVINCES = [
   'Hưng Yên', 'Khánh Hòa', 'Lai Châu', 'Lâm Đồng', 'Lạng Sơn', 'Lào Cai', 'Nghệ An', 'Ninh Bình', 'Phú Thọ', 'Quảng Ngãi',
   'Quảng Ninh', 'Quảng Trị', 'Sơn La', 'Tây Ninh', 'Thái Nguyên', 'Thanh Hóa', 'Tuyên Quang', 'Vĩnh Long',
 ]
+
+const DIGITS = ['không', 'một', 'hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín']
+/** Đọc một nhóm 3 chữ số; `full` = không phải nhóm đầu nên phải đọc cả "không trăm", "linh". */
+function readGroup(n: number, full: boolean) {
+  const [a, b, c] = [Math.floor(n / 100), Math.floor(n / 10) % 10, n % 10]
+  const words: string[] = []
+  if (full || a) words.push(DIGITS[a], 'trăm')
+  if (b === 0 && c && (full || a)) words.push('linh')
+  else if (b === 1) words.push('mười')
+  else if (b > 1) words.push(DIGITS[b], 'mươi')
+  if (c === 1 && b > 1) words.push('mốt')
+  else if (c === 5 && b > 0) words.push('lăm')
+  else if (c) words.push(DIGITS[c])
+  return words
+}
+
+/** 249000 → "Hai trăm bốn mươi chín nghìn đồng" (dòng "viết bằng chữ" trên biên nhận). shortcut: chỉ tới hàng trăm tỷ, đủ cho giá gói. */
+export function vndInWords(amount: number) {
+  const groups: number[] = []
+  for (let n = Math.round(amount); n > 0; n = Math.floor(n / 1000)) groups.push(n % 1000)
+  const words = groups.map((g, i) => g ? [...readGroup(g, i < groups.length - 1), ['', 'nghìn', 'triệu', 'tỷ'][i]] : []).reverse().flat()
+  const text = `${words.length ? words.filter(Boolean).join(' ') : 'không'} đồng`
+  return text[0].toUpperCase() + text.slice(1)
+}

@@ -3,13 +3,14 @@ import OnboardingShell from '../../components/OnboardingShell'
 import { formatVnd, plansApi, type CheckoutResult, type Plan, type PlanId } from '../../lib/api'
 import { cheapestPlan, emailSuggestion, familyTitle, formatDate, givenName, oneYearLater, planCost, CITIES, PROVINCES, seatPhrase, titleCase } from './checkout'
 import PlanCard from './PlanCard'
+import Receipt from './Receipt'
 import TermsOfUse from './TermsOfUse'
 import { seatText, usePlans } from './usePlans'
 
 type Step = 1 | 2 | 3
 const STEPS = ['Chọn gói', 'Gia đình', 'Xác nhận'] as const
 
-function Success({ result, plan, start, onLogin }: { result: CheckoutResult; plan?: Plan; start: Date; onLogin: () => void }) {
+function Success({ result, plan, start, buyer, onLogin }: { result: CheckoutResult; plan?: Plan; start: Date; buyer: string; onLogin: () => void }) {
   const [copied, setCopied] = useState(false)
   return (
     <section className="purchase-done" aria-labelledby="done-title">
@@ -40,6 +41,7 @@ function Success({ result, plan, start, onLogin }: { result: CheckoutResult; pla
         {result.temp_password && <button type="button" className="onb-btn onb-btn--ghost" onClick={() => { void navigator.clipboard.writeText(`Email: ${result.email}\nMật khẩu tạm: ${result.temp_password}`).then(() => setCopied(true)) }}>{copied ? 'Đã sao chép ✓' : 'Sao chép thông tin'}</button>}
         <button type="button" className="onb-btn onb-btn--ghost" onClick={() => window.print()}>In biên nhận</button>
       </div>
+      <Receipt result={result} plan={plan} start={start} buyer={buyer} />
     </section>
   )
 }
@@ -68,7 +70,7 @@ export default function PurchasePage({ initialPlan, lockedEmail, onHome, onServi
   const field = (key: keyof typeof form) => ({ value: form[key], onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [key]: e.target.value }) })
   const actions = <><button type="button" className="onb-link" onClick={onHome}>← Trang chủ</button>{!lockedEmail && <button type="button" className="onb-btn onb-btn--ghost" onClick={onLogin}>Đăng nhập</button>}</>
 
-  if (result) return <OnboardingShell actions={actions}><Success result={result} plan={plan} start={start} onLogin={onLogin} /></OnboardingShell>
+  if (result) return <OnboardingShell actions={actions}><Success result={result} plan={plan} start={start} buyer={titleCase(form.full_name)} onLogin={onLogin} /></OnboardingShell>
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setError('')

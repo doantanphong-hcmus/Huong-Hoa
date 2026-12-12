@@ -117,11 +117,51 @@ html:has(.onb) { scroll-snap-type: none; }
 .order-plan__tag { grid-column: 1 / -1; }
 .order-perday { margin: -10px 0 16px; text-align: right; font-size: 13px; color: #5b6650; }
 .purchase-done__tools { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.receipt { display: none; }
+@page receipt { size: A4 portrait; margin: 0; }
 @media print {
-  .purchase-done, .purchase-done * { visibility: visible !important; }
-  .purchase-done { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; }
-  .purchase-done button { display: none !important; }
+  /* print.css đặt khổ ngang cho cây gia phả; trang có biên nhận thì in dọc, không cắt trang. */
+  html:has(.receipt), html:has(.receipt) body, html:has(.receipt) #root { width: auto; height: auto; overflow: visible !important; page: receipt; }
+  .receipt, .receipt * { visibility: visible !important; }
+  .receipt {
+    /* Lề nằm trong biên nhận: hộp thoại in của Chrome hay bỏ qua lề của @page. */
+    display: block; position: absolute; inset: 0 0 auto 0; box-sizing: border-box; min-height: 297mm; padding: 16mm 18mm; overflow: hidden;
+    color: #24331b; font: 14.5px/1.6 "Be Vietnam Pro", Arial, sans-serif; text-align: left;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
 }
+.receipt-brand { display: flex; align-items: center; gap: 12px; color: #2f4222; }
+.receipt-brand__name { font: 500 30px/1 "Lora", Georgia, serif; letter-spacing: -1px; white-space: nowrap; }
+.receipt-brand__rule { width: 1px; height: 30px; background: #a88c59; }
+.receipt-brand__tagline { font-size: 9.5px; font-weight: 600; letter-spacing: 2px; line-height: 1.35; color: #a88c59; }
+.receipt__watermark { position: absolute; top: 52%; left: 50%; width: max-content; flex-direction: column; gap: 14px; transform: translate(-50%, -50%) rotate(-22deg); opacity: .08; pointer-events: none; }
+.receipt__watermark .receipt-brand__name { font-size: 112px; letter-spacing: -4px; }
+.receipt__watermark .receipt-brand__rule { width: 70%; height: 3px; }
+.receipt__watermark .receipt-brand__tagline { font-size: 26px; letter-spacing: 10px; text-align: center; }
+.receipt__watermark .receipt-brand__tagline br { display: none; }
+.receipt__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 12px; border-bottom: 2px solid #2f4222; box-shadow: 0 3px 0 -2px #a88c59; }
+.receipt__contact { margin: 8px 0 0; font-size: 11.5px; color: #5b6650; }
+.receipt__no { margin: 4px 0 0; white-space: nowrap; }
+.receipt .receipt__title { margin: 40px 0 4px; font: 600 26px/1.2 "Lora", Georgia, serif; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+.receipt__date { margin: 0 0 34px; text-align: center; font-style: italic; color: #5b6650; }
+.receipt__fields { display: grid; grid-template-columns: max-content 1fr; gap: 12px 14px; margin: 0 0 24px; }
+.receipt__fields dd { margin: 0; font-weight: 600; border-bottom: 1px dotted #a88c59; }
+.receipt__table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+.receipt__table th, .receipt__table td { border: 1px solid #8f957f; padding: 10px 12px; vertical-align: top; }
+.receipt__table th { background: #f1ead6; font-weight: 600; text-align: center; }
+.receipt__table td:first-child { width: 44px; text-align: center; }
+.receipt__table td:nth-child(3) { width: 110px; text-align: right; white-space: nowrap; }
+.receipt__table td:last-child { width: 190px; }
+.receipt__table td:last-child small { white-space: nowrap; }
+.receipt__table small { color: #5b6650; }
+.receipt__table tfoot td { font-weight: 700; }
+.receipt > p { margin: 0 0 6px; }
+.receipt em { font-weight: 600; }
+.receipt__signs { display: grid; grid-template-columns: 1fr 1fr; margin-top: 40px; text-align: center; }
+.receipt__signs div { display: flex; flex-direction: column; }
+.receipt__signs small { font-style: italic; color: #5b6650; }
+.receipt__signs span { margin-top: 90px; font-weight: 600; }
+.receipt .receipt__foot { margin-top: 36px; padding-top: 10px; border-top: 1px solid #d9caa8; font-size: 11px; font-style: italic; color: #5b6650; text-align: center; }
 .plan-dialog { border: 0; padding: 0; background: transparent; width: min(440px, calc(100vw - 32px)); }
 .plan-dialog::backdrop { background: rgba(36, 51, 27, .45); }
 .plan-dialog__actions { display: flex; gap: 12px; }
