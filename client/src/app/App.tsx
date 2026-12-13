@@ -133,7 +133,22 @@ export default function App() {
       window.history.pushState(null, '', targetPath)
     }
   }, [view, session, checkingSession])
-  const updateOccasion: UpdateOccasion = (id, updater) => setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
+  const updateOccasion: UpdateOccasion = useCallback((id, updater) => {
+    setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
+    if (calendarCache.current) {
+      for (const [year, calendar] of calendarCache.current.years.entries()) {
+        let changed = false
+        const nextEvents = calendar.events.map((item) => {
+          if ((item.id ?? item.date) !== id) return item
+          changed = true
+          return updater(item)
+        })
+        if (changed) {
+          calendarCache.current.years.set(year, { ...calendar, events: nextEvents })
+        }
+      }
+    }
+  }, [])
 
   useEffect(() => {
     const stored = authApi.storedSession()
@@ -189,7 +204,7 @@ export default function App() {
         for (const calendar of result.calendars) cache.years.set(calendar.year, calendar)
       }
       const events = Array.from(new Map([...cache.years.values()].flatMap((r) => r.events).map((e) => [e.id, e])).values()).sort((a, b) => a.date.localeCompare(b.date))
-      setOccasions((old) => events.map((e) => { const previous = old.find((p) => p.id === e.id); return previous ? { ...e, tasks: previous.tasks, households: previous.households } : e }))
+      setOccasions(events)
       setCalendarWarnings(Array.from(new Set(years.flatMap(year => cache.years.get(year)?.warnings ?? []))))
     }).catch((error: unknown) => { if (active && calendarCache.current === cache) { setCalendarFailed(true); setCalendarError(error instanceof Error ? error.message : 'Không tải được lịch giỗ.'); if (invalidated) setFamilyError('Chưa tải được gia phả và lịch giỗ mới nhất. Vui lòng tải lại trang.') } }).finally(() => { if (active && calendarCache.current === cache) setCalendarLoading(false) })
     return () => { active = false }

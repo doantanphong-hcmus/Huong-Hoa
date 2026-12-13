@@ -1,19 +1,30 @@
 export type AppView = 'landing' | 'login' | 'services' | 'purchase' | 'changePassword' | 'pickFamily' | 'home' | 'calendar' | 'preparation' | 'family' | 'memories' | 'accounts'
 export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family' | 'memories' | 'accounts'>
 
+export type HouseholdResponse = '' | 'Chưa trả lời' | 'Có về' | 'Không về'
+
 export interface MemorialTask {
   id: string | number
+  occasion_key?: string
   title: string
   due: string
   done: boolean
+  assigned_to?: string | null
+  created_by?: string | null
+  created_at?: string
+  updated_at?: string
 }
 
 export interface Household {
   id: string | number
+  occasion_key?: string
   name: string
   invited: boolean
-  response: string
+  response: HouseholdResponse | string
   people: number | ''
+  created_by?: string | null
+  created_at?: string
+  updated_at?: string
 }
 
 export interface MemorialEvent {
@@ -30,6 +41,34 @@ export interface MemorialEvent {
   place: string
   tasks: MemorialTask[]
   households: Household[]
+}
+
+export type MemoryMediaKind = 'image' | 'video'
+
+export interface MemoryMediaItem {
+  id: string
+  kind: MemoryMediaKind
+  name: string
+  path?: string
+  url: string
+  mime_type?: string
+  size?: number
+}
+
+export interface MemoryEntry {
+  id: string
+  occasionKey: string
+  occasionTitle: string
+  author: string
+  authorId: string
+  createdAt: string
+  created_at?: string
+  updated_at?: string
+  title: string
+  content: string
+  media: MemoryMediaItem[]
+  likes: number
+  liked: boolean
 }
 
 export interface FamilyMemberData {

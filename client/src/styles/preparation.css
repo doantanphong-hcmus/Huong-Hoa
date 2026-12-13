@@ -75,3 +75,9 @@
   .prep-modal { padding: 20px 18px; }
   .prep-toast { left: 16px; right: 16px; bottom: 16px; }
 }
+
+.prep-alert { margin: 0 0 16px; padding: 10px 14px; border: 1px solid #d9b0a9; border-radius: 8px; background: #fdf1ee; color: #9d2920; font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.prep-alert button { border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.prep-status { margin: 0 0 14px; color: #5b5446; font-size: 14px; }
+.prep-task-check:disabled, .prep-done-check:disabled { opacity: 0.55; cursor: not-allowed; }
+.prep-row-actions button:disabled { opacity: 0.55; cursor: not-allowed; }

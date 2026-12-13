@@ -1,3 +1,11 @@
+import type {
+  Household,
+  HouseholdResponse,
+  MemorialTask,
+  MemoryEntry,
+  MemoryMediaItem,
+} from '../types/app'
+
 export type PlanId = 'small' | 'big' | 'payg'
 export interface AuthUser {
   id: string
@@ -208,6 +216,148 @@ export const plansApi = {
   list: () => apiRequest<Plan[]>('/api/plans', {}, false),
   checkout: (body: { plan_id: PlanId; family_name: string; email: string; full_name: string }) =>
     apiRequest<CheckoutResult>('/api/plans/checkout', { method: 'POST', body: JSON.stringify(body) }, false),
+}
+
+export interface PreparationsListResponse {
+  tasks: MemorialTask[]
+  households: Household[]
+}
+
+export interface CreateMemorialTaskBody {
+  occasion_key: string
+  title: string
+  due?: string
+  done?: boolean
+  assigned_to?: string | null
+}
+
+export interface UpdateMemorialTaskBody {
+  title?: string
+  due?: string
+  done?: boolean
+  assigned_to?: string | null
+}
+
+export interface CreateMemorialHouseholdBody {
+  occasion_key: string
+  name: string
+  invited?: boolean
+  response?: HouseholdResponse
+  people?: number | '' | null
+}
+
+export interface UpdateMemorialHouseholdBody {
+  name?: string
+  invited?: boolean
+  response?: HouseholdResponse
+  people?: number | '' | null
+}
+
+export const preparationsApi = {
+  list: (occasionKey?: string) => {
+    const query = occasionKey ? `?occasion_key=${encodeURIComponent(occasionKey)}` : ''
+    return apiRequest<PreparationsListResponse>(`/api/preparations${query}`)
+  },
+  createTask: (body: CreateMemorialTaskBody) =>
+    apiRequest<MemorialTask>('/api/preparations/tasks', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateTask: (id: string, body: UpdateMemorialTaskBody) =>
+    apiRequest<MemorialTask>(`/api/preparations/tasks/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  updateTaskStatus: (id: string, done: boolean) =>
+    apiRequest<MemorialTask>(`/api/preparations/tasks/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ done }),
+    }),
+  deleteTask: (id: string) =>
+    apiRequest<{ ok: true; id: string }>(`/api/preparations/tasks/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  createHousehold: (body: CreateMemorialHouseholdBody) =>
+    apiRequest<Household>('/api/preparations/households', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateHousehold: (id: string, body: UpdateMemorialHouseholdBody) =>
+    apiRequest<Household>(`/api/preparations/households/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  deleteHousehold: (id: string) =>
+    apiRequest<{ ok: true; id: string }>(`/api/preparations/households/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+}
+
+export interface MemoriesListResponse {
+  memories: MemoryEntry[]
+  total: number
+  page: number
+  limit: number
+}
+
+export interface SaveMemoryBody {
+  occasionKey: string
+  occasionTitle?: string
+  title: string
+  content: string
+  media?: MemoryMediaItem[]
+}
+
+export interface UpdateMemoryBody {
+  occasionKey?: string
+  occasionTitle?: string
+  title?: string
+  content?: string
+  media?: MemoryMediaItem[]
+}
+
+export const memoriesApi = {
+  list: (params?: { occasionKey?: string; page?: number; limit?: number }) => {
+    const search = new URLSearchParams()
+    if (params?.occasionKey && params.occasionKey !== 'all') {
+      search.set('occasion_key', params.occasionKey)
+    }
+    if (params?.page !== undefined) search.set('page', String(params.page))
+    if (params?.limit !== undefined) search.set('limit', String(params.limit))
+    const qs = search.toString()
+    return apiRequest<MemoriesListResponse>(`/api/memories${qs ? `?${qs}` : ''}`)
+  },
+  uploadMedia: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return apiRequest<MemoryMediaItem>('/api/memories/media', {
+      method: 'POST',
+      body: formData,
+    })
+  },
+  getSignedMediaUrl: (path: string) =>
+    apiRequest<{ path: string; url: string }>(
+      `/api/memories/media/signed-url?path=${encodeURIComponent(path)}`,
+    ),
+  create: (body: SaveMemoryBody) =>
+    apiRequest<MemoryEntry>('/api/memories', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  update: (id: string, body: UpdateMemoryBody) =>
+    apiRequest<MemoryEntry>(`/api/memories/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+  remove: (id: string) =>
+    apiRequest<{ ok: true; id: string }>(`/api/memories/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  toggleLike: (id: string) =>
+    apiRequest<{ id: string; liked: boolean; likes: number }>(
+      `/api/memories/${encodeURIComponent(id)}/like`,
+      { method: 'POST' },
+    ),
 }
 
 export const formatVnd = (amount: number) => amount.toLocaleString('vi-VN') + 'đ'

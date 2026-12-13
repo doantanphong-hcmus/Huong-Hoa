@@ -90,3 +90,10 @@
   .memory-card { padding: 18px 16px; }
   .memories-composer { padding: 20px 18px; }
 }
+
+.memories-alert { margin: 0 0 18px; padding: 10px 14px; border: 1px solid #d9b0a9; border-radius: 8px; background: #fdf1ee; color: #9d2920; font-size: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.memories-alert button { border: 0; background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.memories-upload-btn.is-uploading { opacity: 0.72; cursor: wait; }
+.memories-composer__actions button:disabled, .memory-like-btn:disabled, .memory-edit-btn:disabled, .memory-delete-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.memories-retry-btn { margin-top: 12px; height: 36px; padding: 0 16px; border: 1px solid #344527; border-radius: 8px; background: #fffaf0; color: #344527; font-size: 14px; font-weight: 600; cursor: pointer; }
+.memories-retry-btn:hover { background: #f2e8d4; }

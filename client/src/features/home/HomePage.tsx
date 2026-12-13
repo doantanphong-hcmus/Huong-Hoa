@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
+import { preparationsApi } from '../../lib/api'
 import type { AuthUser } from '../../lib/api'
 import { countdownLabel, formatFullDate, formatShortDate, getUpcomingOccasions } from '../../data/calendar'
+import { canToggleMemorialTask } from '../../data/preparation'
 import backgroundImage from '../../assets/images/home/background.png'
 import arrowRightIcon from '../../assets/images/home/icons/arrow-right.svg'
 import chevronDownIcon from '../../assets/images/home/icons/chevron-down.svg'
@@ -19,6 +21,9 @@ interface HomePageProps {
 }
 
 export default function HomePage({ user, calendarState, onPlan, occasions, onUpdateOccasion, onNavigate, onLogout }: HomePageProps) {
+  const [togglingTaskId, setTogglingTaskId] = useState<string | null>(null)
+  const [taskError, setTaskError] = useState('')
+
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
     window.scrollTo(0, 0)
@@ -35,10 +40,25 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
   const visibleTasks = (upcoming?.tasks ?? []).filter((task) => !task.done).slice(0, 3)
   const familyLabel = user.family_name?.trim() || 'Gia đình'
 
-  const toggleTask = (taskId: MemorialTask['id']) => upcoming && onUpdateOccasion(upcoming.id ?? upcoming.date, (occasion) => ({
-    ...occasion,
-    tasks: occasion.tasks.map((task) => task.id === taskId ? { ...task, done: !task.done } : task),
-  }))
+  const toggleTask = async (task: MemorialTask) => {
+    if (!upcoming || !canToggleMemorialTask(task, user)) return
+    const taskId = String(task.id)
+    if (togglingTaskId === taskId) return
+    const occasionKey = upcoming.id ?? upcoming.date
+    setTaskError('')
+    setTogglingTaskId(taskId)
+    try {
+      const updated = await preparationsApi.updateTaskStatus(taskId, !task.done)
+      onUpdateOccasion(occasionKey, (occasion) => ({
+        ...occasion,
+        tasks: occasion.tasks.map((item) => String(item.id) === taskId ? updated : item),
+      }))
+    } catch (error) {
+      setTaskError(error instanceof Error ? error.message : 'Chưa cập nhật được trạng thái công việc.')
+    } finally {
+      setTogglingTaskId((current) => current === taskId ? null : current)
+    }
+  }
 
   return (
     <div className="home-page">
@@ -69,13 +89,27 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
                   {visibleTasks.length === 0 && (
                     <p className="home-task-empty">Không còn công việc nào chưa hoàn thành.</p>
                   )}
-                  {visibleTasks.map((task) => (
-                    <button className="home-task" type="button" role="checkbox" aria-checked={false} key={task.id} onClick={() => toggleTask(task.id)}>
-                      <span className="home-task__box" aria-hidden="true" />
-                      <span className="home-task__copy"><strong>{task.title}</strong><small>{task.due && `Hạn ${task.due}`}</small></span>
-                    </button>
-                  ))}
+                  {visibleTasks.map((task) => {
+                    const allowed = canToggleMemorialTask(task, user)
+                    const busy = togglingTaskId === String(task.id)
+                    return (
+                      <button
+                        className="home-task"
+                        type="button"
+                        role="checkbox"
+                        aria-checked={false}
+                        disabled={!allowed || busy}
+                        title={!allowed ? 'Công việc này được phân công cho thành viên khác' : undefined}
+                        key={task.id}
+                        onClick={() => void toggleTask(task)}
+                      >
+                        <span className="home-task__box" aria-hidden="true" />
+                        <span className="home-task__copy"><strong>{task.title}</strong><small>{task.due && `Hạn ${task.due}`}</small></span>
+                      </button>
+                    )
+                  })}
                 </div>
+                {taskError && <p className="home-task-error" role="alert">{taskError}</p>}
                 <button className="home-task-more" type="button" onClick={() => onNavigate('preparation')}>Xem tất cả công việc <img src={arrowRightIcon} alt="" /></button>
               </div>
             </section>

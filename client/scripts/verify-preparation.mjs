@@ -9,7 +9,7 @@ const server = await createServer({
 })
 
 try {
-  const { splitByStatus } = await server.ssrLoadModule('/src/data/preparation.ts')
+  const { splitByStatus, canToggleMemorialTask, validateHouseholdInput } = await server.ssrLoadModule('/src/data/preparation.ts')
 
   // Fixture matching GET /api/family/memorials MemorialEvent contract
   const occasion = {
@@ -19,10 +19,10 @@ try {
     lunar: '20/10/2026 âm lịch',
     place: 'Từ đường',
     tasks: [
-      { id: 't-1', title: 'Xác nhận số người tham dự', due: '22/11', done: false },
-      { id: 't-2', title: 'Đặt trái cây cúng', due: '25/11', done: false },
-      { id: 't-3', title: 'Gọi mời cô Ba', due: '27/11', done: false },
-      { id: 't-4', title: 'Chốt giờ cúng', due: '', done: true },
+      { id: 't-1', title: 'Xác nhận số người tham dự', due: '22/11', done: false, assigned_to: null },
+      { id: 't-2', title: 'Đặt trái cây cúng', due: '25/11', done: false, assigned_to: 'user-2' },
+      { id: 't-3', title: 'Gọi mời cô Ba', due: '27/11', done: false, assigned_to: 'user-1' },
+      { id: 't-4', title: 'Chốt giờ cúng', due: '', done: true, assigned_to: null },
     ],
     households: [
       { id: 'h-1', name: 'Nhà chú Tư', invited: false, response: '', people: '' },
@@ -42,6 +42,20 @@ try {
 
   const [emptyPending, emptyDone] = splitByStatus([])
   assert.deepEqual([emptyPending.length, emptyDone.length], [0, 0])
+
+  const adminUser = { id: 'admin-1', role: 'Admin' }
+  const memberUser = { id: 'user-1', role: 'Member' }
+  assert.equal(canToggleMemorialTask(occasion.tasks[1], adminUser), true)
+  assert.equal(canToggleMemorialTask(occasion.tasks[0], memberUser), true)
+  assert.equal(canToggleMemorialTask(occasion.tasks[2], memberUser), true)
+  assert.equal(canToggleMemorialTask(occasion.tasks[1], memberUser), false)
+  assert.equal(canToggleMemorialTask(occasion.tasks[0], null), false)
+
+  assert.deepEqual(validateHouseholdInput('Chưa trả lời', 5), { ok: true, response: '', people: null })
+  assert.deepEqual(validateHouseholdInput('Không về', 2), { ok: true, response: 'Không về', people: null })
+  assert.deepEqual(validateHouseholdInput('Có về', '4'), { ok: true, response: 'Có về', people: 4 })
+  assert.equal(validateHouseholdInput('Có về', 0).ok, false)
+  assert.equal(validateHouseholdInput('Có về', 51).ok, false)
 
   console.log('preparation data check passed')
 } finally {
