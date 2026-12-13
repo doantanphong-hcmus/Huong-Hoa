@@ -1,7 +1,7 @@
 # ADR-001: Tích hợp Cổng Thanh toán & Gia cố Bảo mật (Payment Gateway & Security Hardening)
 
 - **Mã quyết định:** ADR-001 (`S3-12`)
-- **Trạng thái:** Proposed — Chốt thiết kế kỹ thuật tại Sprint 3 để triển khai ở Sprint 4
+- **Trạng thái:** Proposed — Chốt thiết kế kỹ thuật ở cuối Sprint 2 để triển khai ở Sprint 3
 - **Phạm vi mã nguồn hiện hữu liên quan:**
   - `server/src/plans/plans.service.ts` (`PLANS`: `small`, `big`, `payg`; `checkout()`)
   - `server/src/auth/auth.controller.ts` (`/api/auth/login`, `/api/auth/refresh`, `/api/auth/password`)
@@ -20,7 +20,7 @@ Trên baseline hiện tại (`server/src/plans/plans.service.ts:82`), endpoint `
 Ba gói dịch vụ cần hỗ trợ trong `PLANS`:
 - `small`: **99,000 VND / năm** (`member_limit: 31`)
 - `big`: **249,000 VND / năm** (`member_limit: 100`)
-- `payg`: **3,500 VND / tài khoản / năm** (`member_limit: null`; Sprint 4 cần nhân theo số ghế khởi tạo hoặc chu kỳ nạp)
+- `payg`: **3,500 VND / tài khoản / năm** (`member_limit: null`; Sprint 3 cần nhân theo số ghế khởi tạo hoặc chu kỳ nạp)
 
 ---
 
@@ -37,9 +37,9 @@ Ba gói dịch vụ cần hỗ trợ trong `PLANS`:
 
 ### Quyết định kiến trúc (Decision)
 
-1. **Chọn PayOS làm cổng thanh toán chính (Primary Gateway)** cho Sprint 4 vì hỗ trợ VietQR chuẩn, tiền về trực tiếp, xác thực webhook bằng **HMAC-SHA256**, SDK/REST đơn giản (1–2 ngày tích hợp) và phù hợp các gói giá `99k` / `249k` / `payg`.
+1. **Chọn PayOS làm cổng thanh toán chính (Primary Gateway)** cho Sprint 3 vì hỗ trợ VietQR chuẩn, tiền về trực tiếp, xác thực webhook bằng **HMAC-SHA256**, SDK/REST đơn giản (1–2 ngày tích hợp) và phù hợp các gói giá `99k` / `249k` / `payg`.
 2. **Thiết kế tầng Payment Abstraction (`PaymentProvider` interface)** trong NestJS để dễ bổ sung **VNPay** (cho thẻ quốc tế / kiều bào) hoặc **SePay** (dự phòng ngân hàng) mà không sửa bảng `payment_transactions`.
-3. **Trong khi chưa kích hoạt cổng thật (Sprint 3):** Mọi UI/API liên quan (`PurchasePage`, `Receipt`) phải hiển thị rõ nhãn `[SANDBOX / MOCK PAYMENT]` theo nguyên tắc Contract-First.
+3. **Trong khi chưa kích hoạt cổng thật (cuối Sprint 2):** Mọi UI/API liên quan (`PurchasePage`, `Receipt`) phải hiển thị rõ nhãn `[SANDBOX / MOCK PAYMENT]` theo nguyên tắc Contract-First.
 
 ---
 
@@ -125,7 +125,7 @@ Client poll GET /api/plans/orders/:orderCode (hoặc nhận redirect returnUrl)
 
 ---
 
-## 4. Đặc tả Gia cố Bảo mật cho Sprint 4 (Security Hardening)
+## 4. Đặc tả Gia cố Bảo mật cho Sprint 3 (Security Hardening)
 
 ### 4.1. Rate Limiting với `@nestjs/throttler` `[PROPOSED]`
 
@@ -146,7 +146,7 @@ Cài đặt `@nestjs/throttler` trong `server/package.json` và cấu hình đa 
 
 Hiện tại cả `PlansService.checkout()` và `AccountsService.invite()` đều gọi `admin.auth.admin.createUser({ ..., email_confirm: true })`, tức là chưa kiểm chứng người tạo gia đình có thực sự sở hữu email nhập vào hay không (có nguy cơ kẻ xấu đăng ký bằng email người khác hoặc sai chính tả email dẫn đến mất quyền khôi phục).
 
-**Thiết kế khắc phục cho Sprint 4:**
+**Thiết kế khắc phục cho Sprint 3:**
 
 1. **Với người mua mới qua `PlansService` (Self-service Checkout):**
    - Không cấp `email_confirm: true` ngay khi tạo đơn `pending`.
@@ -156,6 +156,6 @@ Hiện tại cả `PlansService.checkout()` và `AccountsService.invite()` đề
 2. **Với Admin mời người thân qua `AccountsService.invite()`:**
    - Giữ tùy chọn mật khẩu tạm dùng 1 lần cho người lớn tuổi ít dùng email cá nhân, nhưng bổ sung luồng **gửi link kích hoạt qua email** (`inviteUserByEmail`) làm mặc định khuyến nghị khi cấu hình SMTP/Resend trên Supabase Auth.
    - Bắt buộc đổi mật khẩu (`hh_must_change_password: true`) ngay lần đăng nhập đầu tiên vẫn được giữ nguyên qua `FamilyAccessGuard`.
-3. **Biến môi trường bổ sung dự kiến cho Sprint 4:**
+3. **Biến môi trường bổ sung dự kiến cho Sprint 3:**
    - `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` (hoặc `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`)
    - `THROTTLE_TTL_MS`, `THROTTLE_LIMIT` (tùy chọn override qua env cho môi trường E2E test)

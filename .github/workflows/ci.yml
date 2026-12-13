@@ -4,17 +4,36 @@ on:
   push:
     branches:
       - main
-      - Develop
   pull_request:
     branches:
       - main
-      - Develop
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  hygiene:
+    name: Repo Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check root package files and migration naming
+        run: |
+          if [ -e package.json ] || [ -e package-lock.json ]; then
+            echo "Error: root package.json / package-lock.json must not exist."
+            exit 1
+          fi
+          for f in supabase/migrations/*.sql; do
+            base="$(basename "$f")"
+            if ! [[ "$base" =~ ^[0-9]{12}_[a-z0-9_]+\.sql$ ]]; then
+              echo "Error: invalid migration filename '$base' (expected YYYYMMDDNN_<name>.sql)."
+              exit 1
+            fi
+          done
+
   client:
     name: Client Checks
     runs-on: ubuntu-latest

@@ -31,7 +31,7 @@ Tài liệu SSOT quy định kỷ luật phối hợp cho toàn đội ngũ và 
 5. **Tách bạch Tài liệu Học thuật & Tài liệu Kỹ thuật:**
    - Báo cáo môn học được cô lập trong `docs/archive/academic/` với nhãn `[ACADEMIC COURSE REPORT - NOT CODE SSOT]`.
 6. **Quản trị Backlog & Tracking sống:**
-   - Cập nhật duy nhất tại [sprint-3-tracking.md](sprint-3-tracking.md) trong chính PR đóng task; không tạo thêm file tracking rời rạc ở gốc `docs/`.
+   - Cập nhật duy nhất tại `docs/sprints/sprint-3-tracking.md` (đang chờ hoàn thiện) trong chính PR đóng task; không tạo thêm file tracking rời rạc ở gốc `docs/`.
 
 ---
 
