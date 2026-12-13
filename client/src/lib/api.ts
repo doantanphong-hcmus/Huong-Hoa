@@ -1,8 +1,19 @@
+export type PlanId = 'small' | 'big' | 'payg'
 export interface AuthUser {
   id: string
   email: string | null
   full_name: string | null
+  must_change_password: boolean
+  /** Chỉ có sau khi chọn gia phả. */
+  role?: 'Admin' | 'Member'
+  family_owner_id?: string
+  family_name?: string
+  plan?: PlanId
+  member_limit?: number | null
 }
+export interface FamilyChoice { family_id: string; name: string; role: 'Admin' | 'Member'; is_locked: boolean; plan: PlanId; member_count: number }
+export interface Plan { id: PlanId; name: string; tagline: string; price: number; price_unit: string; member_limit: number | null; highlight?: boolean; features: string[] }
+export interface CheckoutResult { family_id: string; family_name: string; plan: PlanId; amount: number; email: string; temp_password: string | null }
 
 export interface AuthSession {
   access_token: string
@@ -12,6 +23,17 @@ export interface AuthSession {
 }
 
 const SESSION_STORAGE_KEY = 'huong_hoa_session'
+// Gia phả đang mở (gửi kèm mọi request) và gia phả mở lần trước (chỉ để chọn sẵn).
+const FAMILY_STORAGE_KEY = 'huong_hoa_family'
+const LAST_FAMILY_STORAGE_KEY = 'huong_hoa_last_family'
+function readStorage(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
+function writeStorage(key: string, value: string | null) {
+  try { if (value) window.localStorage.setItem(key, value); else window.localStorage.removeItem(key) } catch { /* privacy mode */ }
+}
+function familyHeader(): Record<string, string> {
+  const family = readStorage(FAMILY_STORAGE_KEY)
+  return family ? { 'x-family-id': family } : {}
+}
 const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? ''
 
 function readStoredSession(): AuthSession | null {
@@ -46,21 +68,38 @@ async function parseErrorMessage(response: Response): Promise<string> {
   return `Yêu cầu thất bại (${response.status}).`
 }
 
+async function readApiJson<T>(response: Response): Promise<T> {
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new Error('Không kết nối đúng máy chủ dữ liệu. Vui lòng tải lại trang và thử lại.')
+  }
+  try { return await response.json() as T }
+  catch { throw new Error('Máy chủ trả về dữ liệu không hợp lệ. Vui lòng thử lại.') }
+}
+
 async function refreshStoredSession(refreshToken: string): Promise<AuthSession | null> {
   const response = await fetch(`${API_BASE}/api/auth/refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...familyHeader() },
     body: JSON.stringify({ refresh_token: refreshToken }),
   })
   if (!response.ok) {
-    writeStoredSession(null)
-    return null
+    const payload = await response.clone().json().catch(() => ({})) as { code?: string }
+    const message = await parseErrorMessage(response)
+    if (response.status === 401 || payload.code === 'ACCESS_REVOKED') expireSession(message)
+    throw new ApiError(message, response.status, payload.code)
   }
-  const data = (await response.json()) as { session: AuthSession }
+  const data = await readApiJson<{ session: AuthSession }>(response)
+  if (readStoredSession()?.refresh_token !== refreshToken) return readStoredSession()
   writeStoredSession(data.session)
   return data.session
 }
 
+export class ApiError extends Error { constructor(message: string, public status: number, public code?: string) { super(message) } }
+function expireSession(message: string) {
+  writeStoredSession(null)
+  window.dispatchEvent(new CustomEvent('huong-hoa-session-ended', { detail: message }))
+}
+let refreshInFlight: Promise<AuthSession | null> | null = null
 export async function apiRequest<T>(path: string, init: RequestInit = {}, authRequired = true): Promise<T> {
   const send = (token?: string) => {
     const headers = new Headers(init.headers)
@@ -68,7 +107,10 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, authRe
     if (init.body && !isFormData && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
     }
-    if (token) headers.set('Authorization', `Bearer ${token}`)
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`)
+      for (const [name, value] of Object.entries(familyHeader())) headers.set(name, value)
+    }
     return fetch(`${API_BASE}${path}`, { ...init, headers })
   }
 
@@ -86,36 +128,55 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, authRe
   }
 
   if (response.status === 401 && authRequired && session?.refresh_token) {
-    const refreshed = await refreshStoredSession(session.refresh_token)
+    refreshInFlight ??= refreshStoredSession(session.refresh_token).finally(() => { refreshInFlight = null })
+    const refreshed = await refreshInFlight
     if (refreshed) {
       response = await send(refreshed.access_token)
     }
   }
 
   if (!response.ok) {
-    if (response.status === 401 && authRequired) writeStoredSession(null)
-    throw new Error(await parseErrorMessage(response))
+    const payload = await response.clone().json().catch(() => ({})) as { code?: string }
+    const message = await parseErrorMessage(response)
+    if (authRequired && (response.status === 401 || payload.code === 'ACCESS_REVOKED')) expireSession(message)
+    throw new ApiError(message, response.status, payload.code)
   }
 
-  return (await response.json()) as T
-}
-
-export function getStoredUser(): AuthUser | null {
-  return readStoredSession()?.user ?? null
+  return readApiJson<T>(response)
 }
 
 export const authApi = {
+  storedSession: readStoredSession,
+  activeFamily: () => readStorage(FAMILY_STORAGE_KEY),
+  lastFamily: () => readStorage(LAST_FAMILY_STORAGE_KEY),
+  async families(): Promise<FamilyChoice[]> {
+    return apiRequest<FamilyChoice[]>('/api/auth/families')
+  },
+  /** Mở một gia phả: lưu lựa chọn rồi hỏi lại quyền của mình trong gia đình đó. */
+  async selectFamily(familyId: string): Promise<AuthSession | null> {
+    writeStorage(FAMILY_STORAGE_KEY, familyId)
+    writeStorage(LAST_FAMILY_STORAGE_KEY, familyId)
+    try { return await authApi.restoreSession() } catch (error) { writeStorage(FAMILY_STORAGE_KEY, null); throw error }
+  },
+  async changePassword(password: string): Promise<AuthSession | null> {
+    // Đổi mật khẩu làm phiên cũ hết hạn; server trả phiên mới đăng nhập bằng mật khẩu mới.
+    const { session } = await apiRequest<{ session: AuthSession }>('/api/auth/password', { method: 'POST', body: JSON.stringify({ password }) })
+    writeStoredSession(session)
+    return session
+  },
   async restoreSession(): Promise<AuthSession | null> {
     const stored = readStoredSession()
     if (!stored) return null
     try {
       const { user } = await apiRequest<{ user: AuthUser }>('/api/auth/session')
-      const updated = { ...readStoredSession()!, user }
+      const current = readStoredSession()
+      if (!current || current.user.id !== stored.user.id) return current
+      const updated = { ...current, user }
       writeStoredSession(updated)
       return updated
-    } catch {
-      writeStoredSession(null)
-      return null
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.code === 'ACCESS_REVOKED')) writeStoredSession(null)
+      throw error
     }
   },
 
@@ -125,18 +186,9 @@ export const authApi = {
       { method: 'POST', body: JSON.stringify({ email, password }) },
       false,
     )
+    writeStorage(FAMILY_STORAGE_KEY, null)
     writeStoredSession(session)
     return session
-  },
-
-  async register(email: string, password: string, name: string): Promise<{ session: AuthSession | null }> {
-    const data = await apiRequest<{ session: AuthSession | null }>(
-      '/api/auth/register',
-      { method: 'POST', body: JSON.stringify({ email, password, name }) },
-      false,
-    )
-    if (data.session) writeStoredSession(data.session)
-    return { session: data.session }
   },
 
   async logout(): Promise<void> {
@@ -146,8 +198,17 @@ export const authApi = {
         await apiRequest<{ ok: boolean }>('/api/auth/logout', { method: 'POST' })
       }
     } finally {
+      writeStorage(FAMILY_STORAGE_KEY, null)
       writeStoredSession(null)
     }
   },
 }
+
+export const plansApi = {
+  list: () => apiRequest<Plan[]>('/api/plans', {}, false),
+  checkout: (body: { plan_id: PlanId; family_name: string; email: string; full_name: string }) =>
+    apiRequest<CheckoutResult>('/api/plans/checkout', { method: 'POST', body: JSON.stringify(body) }, false),
+}
+
+export const formatVnd = (amount: number) => amount.toLocaleString('vi-VN') + 'đ'
 

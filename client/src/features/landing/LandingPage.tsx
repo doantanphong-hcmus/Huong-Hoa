@@ -14,7 +14,6 @@ import mailIcon from '../../assets/images/landing/icons/mail.svg'
 import mapPinIcon from '../../assets/images/landing/icons/map-pin.svg'
 import menuIcon from '../../assets/images/landing/icons/menu.svg'
 import phoneIcon from '../../assets/images/landing/icons/phone.svg'
-import searchIcon from '../../assets/images/landing/icons/search.svg'
 import youtubeIcon from '../../assets/images/landing/icons/youtube.svg'
 
 interface Slide {
@@ -67,7 +66,9 @@ function Brand() {
   )
 }
 
-function Header({ onLogin }: { onLogin: () => void }) {
+interface LandingActions { onLogin: () => void; onServices: () => void; onBuy: () => void }
+
+function Header({ onLogin, onServices, onBuy }: LandingActions) {
   const [menuOpen, setMenuOpen] = useState(false)
   return (
     <header className="header">
@@ -76,12 +77,11 @@ function Header({ onLogin }: { onLogin: () => void }) {
         <button type="button">CÂU CHUYỆN</button>
         <button type="button">GIÁ TRỊ</button>
         <button className="nav__dropdown" type="button">TÍNH NĂNG <img src={chevronDown} alt="" /></button>
-        <button className="nav__dropdown" type="button">CỘNG ĐỒNG <img src={chevronDown} alt="" /></button>
+        <button type="button" onClick={onServices}>DỊCH VỤ</button>
       </nav>
       <div className="header__actions">
-        <button className="button button--primary" type="button">Bắt đầu ngay</button>
+        <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
         <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
-        <button className="icon-button header__search" type="button" aria-label="Tìm kiếm"><img src={searchIcon} alt="" /></button>
         <button className="icon-button header__menu" type="button" aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenuOpen(!menuOpen)}>
           <img src={menuOpen ? closeIcon : menuIcon} alt="" />
         </button>
@@ -278,7 +278,7 @@ function FooterColumn({ title, children }: { title: string; children: ReactNode 
   return <div className="footer__column"><h2>{title}</h2>{children}</div>
 }
 
-function Footer() {
+function Footer({ onServices, onBuy }: Pick<LandingActions, 'onServices' | 'onBuy'>) {
   return (
     <section id="footer" className="footer-view" aria-label="Thông tin Hương Hỏa">
       <img className="footer__panorama" src={footerIllustration} alt="Gia đình quây quần bên ngôi nhà Việt" />
@@ -287,7 +287,7 @@ function Footer() {
         <div className="footer__intro">
           <div className="footer__brand">Hương Hỏa</div>
           <div className="footer__tagline">GÌN GIỮ NẾP NHÀ VIỆT</div>
-          <p>Không chỉ là một ứng dụng, Hương Hỏa là<br />không gian số để gìn giữ ký ức tổ tiên, tổ chức<br />ngày giỗ và gắn kết các thế hệ trong gia đình.</p>
+          <p>Không chỉ là một ứng dụng, Hương Hỏa là không gian số để gìn giữ ký ức tổ tiên, tổ chức ngày giỗ và gắn kết các thế hệ trong gia đình.</p>
           <div className="socials">
             <button type="button" aria-label="Facebook"><img src={facebookIcon} alt="" /></button>
             <button type="button" aria-label="YouTube"><img src={youtubeIcon} alt="" /></button>
@@ -300,8 +300,8 @@ function Footer() {
         <FooterColumn title="Tính năng">
           <button type="button">Quản lý gia đình</button><button type="button">Lịch giỗ âm – dương</button><button type="button">Chuẩn bị đám giỗ</button><button type="button">Lưu giữ ký ức</button><button type="button">Phân quyền thành viên</button>
         </FooterColumn>
-        <FooterColumn title="Cộng đồng">
-          <button type="button">Chia sẻ nếp nhà</button><button type="button">Câu chuyện gia đình</button><button type="button">Góp ý &amp; hỗ trợ</button><button type="button">Hỏi đáp thường gặp</button>
+        <FooterColumn title="Dịch vụ">
+          <button type="button" onClick={onServices}>Gói gia đình nhỏ</button><button type="button" onClick={onServices}>Gói đại gia đình</button><button type="button" onClick={onServices}>Pay as you go</button><button type="button" onClick={onBuy}>Mua tài khoản</button>
         </FooterColumn>
         <FooterColumn title="Liên hệ">
           <div className="contact"><img src={mapPinIcon} alt="" /><span>TP. Hồ Chí Minh, Việt Nam</span></div>
@@ -316,12 +316,12 @@ function Footer() {
 }
 
 
-export default function LandingPage({ onLogin }: { onLogin: () => void }) {
+export default function LandingPage({ onLogin, onServices, onBuy }: LandingActions) {
   return (
     <>
-      <Header onLogin={onLogin} />
+      <Header onLogin={onLogin} onServices={onServices} onBuy={onBuy} />
       <main><ScrollShowcase /></main>
-      <Footer />
+      <Footer onServices={onServices} onBuy={onBuy} />
     </>
   )
 }

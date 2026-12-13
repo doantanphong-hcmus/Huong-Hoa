@@ -1,6 +1,5 @@
-export type AppView = 'landing' | 'login' | 'register' | 'home' | 'calendar' | 'preparation' | 'family'
-export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family'>
-export type AuthMode = Extract<AppView, 'login' | 'register'>
+export type AppView = 'landing' | 'login' | 'services' | 'purchase' | 'changePassword' | 'pickFamily' | 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'
+export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family' | 'accounts'>
 
 export interface MemorialTask {
   id: string | number
@@ -18,6 +17,13 @@ export interface Household {
 }
 
 export interface MemorialEvent {
+  id?: string
+  kind?: string
+  note?: string
+  time?: string
+  eve_date?: string
+  eve_lunar?: string
+  eve_time?: string
   date: string
   title: string
   lunar: string

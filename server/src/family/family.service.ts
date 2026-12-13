@@ -1,8 +1,12 @@
 import {
   BadRequestException,
   Injectable,
-  UnauthorizedException,
+  ServiceUnavailableException,
+  Logger,
+  ForbiddenException,
 } from '@nestjs/common';
+import { buildMemorials } from './memorial.js';
+import { dateKey as dateKeyForValidation, lunarToSolar } from './lunar.js';
 import { SupabaseService } from '../supabase/supabase.service.js';
 import type {
   FamilyMemberRecord,
@@ -24,6 +28,10 @@ interface MemberRow {
 
 interface DeceasedProfileRow {
   member_id: string;
+  death_lunar_year: number | null;
+  death_lunar_leap: boolean;
+  leap_policy: 'regular' | 'leap' | 'both';
+  eve_worship_time: string;
   lunar_day: number | null;
   lunar_month: number | null;
   default_worship_time: string | null;
@@ -57,7 +65,33 @@ const MAX_PORTRAIT_BYTES = 5 * 1024 * 1024;
 
 @Injectable()
 export class FamilyService {
+  private readonly logger = new Logger(FamilyService.name);
   constructor(private readonly supabaseService: SupabaseService) {}
+
+  private fail(error: { code?: string; message: string }): never {
+    if (error.code === '42501') throw new ForbiddenException(error.message);
+    throw new BadRequestException(error.message);
+  }
+  private portraitPath(url: string, base?: string): string | null {
+    if (!base) return null;
+    try {
+      const value = new URL(url),
+        root = new URL(base);
+      if (value.origin !== root.origin) return null;
+      const match = value.pathname.match(
+        /^\/storage\/v1\/object\/(?:public|sign)\/portraits\/(.+)$/,
+      );
+      return match ? decodeURIComponent(match[1]) : null;
+    } catch {
+      return null;
+    }
+  }
+  private canonicalPortrait(url: string, base?: string): string {
+    const path = this.portraitPath(url, base);
+    return path && base
+      ? base + path.split('/').map(encodeURIComponent).join('/')
+      : url;
+  }
 
   private validateMemberDates(member: SaveFamilyMemberDto): void {
     const currentYear = new Date().getFullYear();
@@ -82,13 +116,14 @@ export class FamilyService {
       member.death_year !== null &&
       member.death_year < member.birth_year
     ) {
-      throw new BadRequestException(
-        'Năm mất phải lớn hơn hoặc bằng năm sinh.',
-      );
+      throw new BadRequestException('Năm mất phải lớn hơn hoặc bằng năm sinh.');
     }
     if (
       member.death_year === null &&
-      (member.lunar_day !== null || member.lunar_month !== null)
+      (member.lunar_day !== null ||
+        member.lunar_month !== null ||
+        member.death_lunar_year != null ||
+        member.death_lunar_leap)
     ) {
       throw new BadRequestException(
         'Chỉ nhập ngày giỗ âm lịch khi đã có năm mất.',
@@ -96,13 +131,11 @@ export class FamilyService {
     }
   }
 
-  async loadFamily(accessToken: string): Promise<FamilyMemberRecord[]> {
-    const client = this.supabaseService.createUserClient(accessToken);
-
-    const seeded = await client.rpc('seed_mvp_family');
-    if (seeded.error) {
-      throw new BadRequestException(seeded.error.message);
-    }
+  async loadFamily(
+    accessToken: string,
+    familyId?: string,
+  ): Promise<FamilyMemberRecord[]> {
+    const client = this.supabaseService.createUserClient(accessToken, familyId);
 
     const [members, profiles, foods] = await Promise.all([
       client
@@ -114,29 +147,64 @@ export class FamilyService {
         .order('birth_year'),
       client
         .from('deceased_profiles')
-        .select(
-          'member_id,lunar_day,lunar_month,default_worship_time,honorific,portrait_url,biography,grave_location,grave_map_url,is_hidden',
-        ),
+        // Map only the public fields below; old databases may not have S2-03 columns yet.
+        .select('*'),
       client.from('favorite_foods').select('member_id,name').order('name'),
     ]);
 
-    if (members.error) throw new BadRequestException(members.error.message);
-    if (profiles.error) throw new BadRequestException(profiles.error.message);
-    if (foods.error) throw new BadRequestException(foods.error.message);
+    if (members.error) this.fail(members.error);
+    if (profiles.error) this.fail(profiles.error);
+    if (foods.error) this.fail(foods.error);
 
     const memberRows = (members.data ?? []) as MemberRow[];
     const profileRows = (profiles.data ?? []) as DeceasedProfileRow[];
     const foodRows = (foods.data ?? []) as FavoriteFoodRow[];
 
+    const bucket = client.storage?.from('portraits');
+    const base = bucket?.getPublicUrl('').data.publicUrl;
+    const paths = profileRows
+      .map((p) => p.portrait_url && this.portraitPath(p.portrait_url, base))
+      .filter((p): p is string => Boolean(p));
+    const urls = new Map<string, string>();
+    if (paths.length) {
+      try {
+        const signed = await bucket!.createSignedUrls(paths, 300);
+        if (signed.error)
+          this.logger.warn(
+            'Không ký được URL ảnh thờ; trả hồ sơ với ảnh mặc định.',
+          );
+        else
+          for (const item of signed.data ?? []) {
+            if (item.path && item.signedUrl && !item.error)
+              urls.set(item.path, item.signedUrl);
+            else
+              this.logger.warn(
+                'Một ảnh thờ không có bản xem được; dùng ảnh mặc định.',
+              );
+          }
+      } catch {
+        this.logger.warn(
+          'Dịch vụ ảnh thờ không phản hồi; vẫn trả danh sách gia phả.',
+        );
+      }
+    }
     return memberRows.map((member) => {
       const profile = profileRows.find((item) => item.member_id === member.id);
       return {
         ...member,
+        death_lunar_year: profile?.death_lunar_year ?? null,
+        death_lunar_leap: profile?.death_lunar_leap ?? false,
+        leap_policy: profile?.leap_policy ?? 'regular',
+        eve_worship_time: profile?.eve_worship_time ?? '17:00',
         lunar_day: profile?.lunar_day ?? null,
         lunar_month: profile?.lunar_month ?? null,
         default_worship_time: profile?.default_worship_time ?? null,
         honorific: profile?.honorific ?? null,
-        portrait_url: profile?.portrait_url ?? null,
+        portrait_url: profile?.portrait_url
+          ? this.portraitPath(profile.portrait_url, base)
+            ? (urls.get(this.portraitPath(profile.portrait_url, base)!) ?? null)
+            : profile.portrait_url
+          : null,
         biography: profile?.biography ?? '',
         grave_location: profile?.grave_location ?? '',
         grave_map_url: profile?.grave_map_url ?? null,
@@ -148,14 +216,111 @@ export class FamilyService {
     });
   }
 
+  async loadMemorials(accessToken: string, year: number, familyId?: string) {
+    const { calendars } = await this.loadMemorialCalendars(
+      accessToken,
+      [year],
+      familyId,
+    );
+    const { events, warnings } = calendars[0];
+    return { events, warnings };
+  }
+
+  async loadMemorialCalendars(
+    accessToken: string,
+    years: number[],
+    familyId?: string,
+  ) {
+    if (
+      !years.length ||
+      years.length > 3 ||
+      years.some(
+        (year) => !Number.isInteger(year) || year < 1801 || year > 2198,
+      )
+    )
+      throw new BadRequestException(
+        'Chọn từ 1 đến 3 năm nguyên trong khoảng 1801–2198.',
+      );
+    const members = await this.loadFamily(accessToken, familyId);
+    return {
+      members,
+      calendars: [...new Set(years)].map((year) => ({
+        year,
+        ...buildMemorials(members, year),
+      })),
+    };
+  }
+
   async saveMember(
     accessToken: string,
     member: SaveFamilyMemberDto,
+    familyId?: string,
   ): Promise<{ id: string }> {
     this.validateMemberDates(member);
+    if (
+      (member.lunar_day != null) !== (member.lunar_month != null) ||
+      (member.lunar_day != null &&
+        (!Number.isInteger(member.lunar_day) ||
+          member.lunar_day < 1 ||
+          member.lunar_day > 30)) ||
+      (member.lunar_month != null &&
+        (!Number.isInteger(member.lunar_month) ||
+          member.lunar_month < 1 ||
+          member.lunar_month > 12)) ||
+      (member.death_lunar_leap && member.death_lunar_year == null)
+    ) {
+      throw new BadRequestException(
+        'Nhập đủ ngày tháng âm hợp lệ; tháng nhuận cần có năm mất âm lịch.',
+      );
+    }
+    if (
+      !['regular', 'leap', 'both'].includes(member.leap_policy ?? 'regular') ||
+      (member.death_lunar_leap !== undefined &&
+        typeof member.death_lunar_leap !== 'boolean') ||
+      !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(
+        member.eve_worship_time ?? '17:00',
+      ) ||
+      !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(
+        member.default_worship_time ?? '10:00',
+      )
+    ) {
+      throw new BadRequestException('Cấu hình lịch giỗ không hợp lệ.');
+    }
+    if (member.death_lunar_year != null) {
+      try {
+        if (
+          member.death_year === null ||
+          !member.lunar_day ||
+          !member.lunar_month
+        )
+          throw new Error();
+        const death = lunarToSolar(
+          member.lunar_day,
+          member.lunar_month,
+          member.death_lunar_year,
+          member.death_lunar_leap ?? false,
+        );
+        const todayVietnam = new Date(Date.now() + 7 * 3600000)
+          .toISOString()
+          .slice(0, 10);
+        if (
+          death.year !== member.death_year ||
+          dateKeyForValidation(death) > todayVietnam
+        )
+          throw new Error();
+      } catch {
+        throw new BadRequestException(
+          'Ngày mất âm lịch không tồn tại, ở tương lai hoặc không khớp năm mất dương lịch.',
+        );
+      }
+    }
 
-    const client = this.supabaseService.createUserClient(accessToken);
+    const client = this.supabaseService.createUserClient(accessToken, familyId);
     const { data, error } = await client.rpc('save_family_member', {
+      p_death_lunar_year: member.death_lunar_year ?? null,
+      p_death_lunar_leap: member.death_lunar_leap ?? false,
+      p_leap_policy: member.leap_policy ?? 'regular',
+      p_eve_worship_time: member.eve_worship_time ?? '17:00',
       p_id: member.id ?? null,
       p_name: member.name,
       p_role: member.role,
@@ -171,14 +336,24 @@ export class FamilyService {
       p_worship_time: member.default_worship_time,
       p_favorite_foods: member.favorite_foods,
       p_honorific: member.honorific ?? null,
-      p_portrait_url: member.portrait_url ?? null,
+      p_portrait_url: member.portrait_url
+        ? this.canonicalPortrait(
+            member.portrait_url,
+            client.storage?.from('portraits').getPublicUrl('').data.publicUrl,
+          )
+        : null,
       p_biography: member.biography ?? '',
       p_grave_location: member.grave_location ?? '',
       p_grave_map_url: member.grave_map_url ?? null,
     });
 
     if (error) {
-      throw new BadRequestException(error.message);
+      if (error.code === 'PGRST202') {
+        throw new ServiceUnavailableException(
+          'Cơ sở dữ liệu chưa cập nhật S2-03. Cần chạy migration 202612070001_s2_03_memorial_calendar.sql trước khi lưu cấu hình lịch giỗ. Hồ sơ hiện có vẫn được giữ nguyên.',
+        );
+      }
+      this.fail(error);
     }
 
     return { id: data as string };
@@ -188,18 +363,19 @@ export class FamilyService {
     accessToken: string,
     memberId: string,
     hidden: boolean,
+    familyId?: string,
   ): Promise<{ ok: boolean }> {
     if (!memberId?.trim()) {
       throw new BadRequestException('Thiếu mã hồ sơ thành viên.');
     }
-    const client = this.supabaseService.createUserClient(accessToken);
+    const client = this.supabaseService.createUserClient(accessToken, familyId);
     const { error } = await client.rpc('set_deceased_hidden', {
       p_member_id: memberId.trim(),
       p_hidden: Boolean(hidden),
     });
 
     if (error) {
-      throw new BadRequestException(error.message);
+      this.fail(error);
     }
 
     return { ok: true };
@@ -208,29 +384,30 @@ export class FamilyService {
   async uploadPortrait(
     accessToken: string,
     file?: UploadedPortraitFile,
+    familyId?: string,
   ): Promise<{ url: string }> {
     if (!file) {
       throw new BadRequestException('Vui lòng chọn tệp ảnh thờ.');
     }
     if (!ALLOWED_IMAGE_TYPES.has(file.mimetype)) {
-      throw new BadRequestException(
-        'Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc GIF.',
-      );
+      throw new BadRequestException('Chỉ hỗ trợ ảnh JPG, PNG, WEBP hoặc GIF.');
     }
     if (file.size > MAX_PORTRAIT_BYTES) {
       throw new BadRequestException('Ảnh thờ không được vượt quá 5MB.');
     }
 
-    const client = this.supabaseService.createUserClient(accessToken);
-    const { data: userData, error: userError } =
-      await client.auth.getUser(accessToken);
-    if (userError || !userData.user) {
-      throw new UnauthorizedException('Phiên đăng nhập không hợp lệ.');
-    }
+    const client = this.supabaseService.createUserClient(accessToken, familyId);
+    // Ảnh nằm trong thư mục id gia đình: Storage policy xét quyền theo thư mục, không theo header.
+    const { data: access, error: accessError } =
+      await client.rpc('get_family_access');
+    if (accessError || !access?.family_owner_id)
+      throw new ForbiddenException(
+        accessError?.message ?? 'Tài khoản chưa được cấp quyền gia đình.',
+      );
 
     const ext = file.originalname.split('.').pop()?.toLowerCase() || 'jpg';
     const safeExt = ext.replace(/[^a-z0-9]/g, '') || 'jpg';
-    const path = `${userData.user.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
+    const path = `${access.family_owner_id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${safeExt}`;
 
     const { error: uploadError } = await client.storage
       .from('portraits')
@@ -243,10 +420,14 @@ export class FamilyService {
       throw new BadRequestException(uploadError.message);
     }
 
-    const { data: publicData } = client.storage
+    const { data: preview, error: previewError } = await client.storage
       .from('portraits')
-      .getPublicUrl(path);
-
-    return { url: publicData.publicUrl };
+      .createSignedUrl(path, 300);
+    if (previewError || !preview)
+      throw new BadRequestException(
+        'Ảnh đã tải lên nhưng chưa tạo được bản xem trước.',
+      );
+    // saveMember removes the temporary signature before persisting this URL.
+    return { url: preview.signedUrl };
   }
 }
