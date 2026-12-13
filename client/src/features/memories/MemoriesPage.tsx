@@ -326,7 +326,7 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
     <div className="memories-page">
       <div className="memories-stage">
         <div className="memories-canvas">
-          <AppHeader user={user} active="memories" onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader user={user} active="memories" occasions={occasions} onNavigate={onNavigate} onLogout={onLogout} />
           <main className="memories-content">
             <div className="memories-header-row">
               <div>

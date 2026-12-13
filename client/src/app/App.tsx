@@ -26,6 +26,19 @@ const familyScope = (session: AuthSession | null) => session?.user.family_owner_
 
 const DEFAULT_FAMILY_SLUG = 'ho-doan'
 
+function slugifyFamilyName(name?: string): string {
+  if (!name?.trim()) return ''
+  return name
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
 const STATIC_VIEW_PATHS: Partial<Record<AppView, string>> = {
   landing: '/',
   login: '/login',
@@ -46,16 +59,20 @@ const FAMILY_SUB_PATHS: Partial<Record<AppView, string>> = {
 
 const PROTECTED_VIEWS = new Set<AppView>(['changePassword', 'pickFamily', 'home', 'family', 'calendar', 'preparation', 'memories', 'accounts'])
 
-function extractFamilySlug(pathname: string): string {
+function extractFamilySlug(pathname: string, session: AuthSession | null): string {
+  const fromName = slugifyFamilyName(session?.user.family_name)
+  if (fromName) return fromName
+  const fromOwner = session?.user.family_owner_id?.trim()
+  if (fromOwner) return fromOwner.slice(0, 8)
   const match = pathname.match(/^\/dashboard\/([^/]+)\//)
   return match?.[1] || DEFAULT_FAMILY_SLUG
 }
 
-function pathForView(view: AppView, currentPathname: string): string {
+function pathForView(view: AppView, currentPathname: string, session: AuthSession | null): string {
   const staticPath = STATIC_VIEW_PATHS[view]
   if (staticPath) return staticPath
   const subPath = FAMILY_SUB_PATHS[view]
-  if (subPath) return `/dashboard/${extractFamilySlug(currentPathname)}/${subPath}`
+  if (subPath) return `/dashboard/${extractFamilySlug(currentPathname, session)}/${subPath}`
   return '/'
 }
 
@@ -111,7 +128,7 @@ export default function App() {
       setView('login')
       return
     }
-    const targetPath = pathForView(view, window.location.pathname)
+    const targetPath = pathForView(view, window.location.pathname, session)
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath)
     }
@@ -281,9 +298,9 @@ export default function App() {
   if (view === 'services') return <ServicesPage onHome={() => setView(session ? 'pickFamily' : 'landing')} onLogin={openLogin} onBuy={buy} />
   if (view === 'purchase') return <PurchasePage key={purchasePlan ?? 'any'} initialPlan={purchasePlan} lockedEmail={session?.user.email} onHome={() => setView(session ? 'pickFamily' : 'landing')} onServices={() => setView('services')} onLogin={() => { setAuthError(''); setView('login') }} />
   if (!session) return <LandingPage onLogin={openLogin} onServices={() => setView('services')} onBuy={() => buy(null)} />
-  if (view === 'changePassword' || session.user.must_change_password) return <ChangePasswordPage user={session.user} onDone={(updated) => { if (updated) { currentSession.current = updated; setSession(updated) } setView('pickFamily') }} onLogout={() => { void logout() }} />
+  if (view === 'changePassword' || session.user.must_change_password) return <ChangePasswordPage user={session.user} onDone={(updated) => { const nextSession = updated ?? currentSession.current; if (updated) { currentSession.current = updated; setSession(updated) } setView(nextSession?.user.role ? 'home' : 'pickFamily') }} onCancel={session.user.role ? () => setView('home') : undefined} onLogout={() => { void logout() }} />
   if (view === 'pickFamily' || !session.user.role) return <FamilyPicker user={session.user} onPick={pickFamily} onPasswordRequired={showPasswordChange} onServices={() => setView('services')} onLogout={() => { void logout() }} />
-  if (view === 'accounts') return session.user.role === 'Admin' ? <AccountsPage user={session.user} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} /> : <main>Bạn không có quyền quản trị tài khoản. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
+  if (view === 'accounts') return session.user.role === 'Admin' ? <AccountsPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} /> : <main>Bạn không có quyền quản trị tài khoản. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
   const calendarStatus = (calendarLoading || calendarError || calendarWarnings.length > 0) && <aside aria-label="Thông báo lịch giỗ">
     {calendarLoading ? <span role="status">Đang tải lịch giỗ…</span> : calendarError ? <span role="alert">{calendarError}</span> : <details>
       <summary>{calendarWarnings.length} hồ sơ cần bổ sung thông tin lịch giỗ — xem chi tiết</summary>
@@ -292,9 +309,9 @@ export default function App() {
     </details>}
   </aside>
   if (view === 'home') return <HomePage user={session.user} calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'calendar') return <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'calendar') return <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} family={family} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'preparation') return <PreparationPage user={session.user} initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'family') return <FamilyPage user={session.user} members={family} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'family') return <FamilyPage user={session.user} members={family} occasions={occasions} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'memories') return <MemoriesPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   return <LandingPage onLogin={openLogin} onServices={() => setView('services')} onBuy={() => buy(null)} />
 }

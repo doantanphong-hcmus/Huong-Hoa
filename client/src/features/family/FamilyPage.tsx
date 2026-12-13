@@ -11,7 +11,7 @@ import preserveTraditionCalligraphy from '../../assets/images/family/calligraphy
 import rememberRootsCalligraphy from '../../assets/images/family/calligraphy-remember-roots.png'
 import scrollRollerImage from '../../assets/images/family/scroll-roller.webp'
 import phoenixDividerImage from '../../assets/images/family/phoenix-divider.png'
-import type { Navigate } from '../../types/app'
+import type { MemorialEvent, Navigate } from '../../types/app'
 import DigitalTabletPanel from './DigitalTabletPanel'
 import FamilyTreeNodes from './FamilyTreeNodes'
 import FamilyTreePrintPreview from './FamilyTreePrintPreview'
@@ -29,6 +29,7 @@ import type { EditorMode } from './tabletQuickAdd'
 
 interface FamilyPageProps {
   members: FamilyMemberRecord[]
+  occasions?: MemorialEvent[]
   error: string
   user: AuthUser
   onSaveMember: (member: FamilyMemberDraft) => Promise<string>
@@ -78,6 +79,7 @@ function scrollViewportToTreeRoot(
 
 export default function FamilyPage({
   members,
+  occasions,
   error,
   user,
   onSaveMember,
@@ -86,8 +88,10 @@ export default function FamilyPage({
   onLogout,
 }: FamilyPageProps) {
   const isAdmin = user.role === 'Admin'
-  const familyName = 'Đoàn'
-  const familyTitle = `Gia phả nhà họ ${familyName}`.toLocaleUpperCase('vi')
+  const rawFamilyName = user.family_name?.trim() ?? ''
+  const familyName = rawFamilyName || 'Gia đình'
+  const familyHeading = /^(nhà|họ|gia\s+đình|dòng\s+họ)\b/i.test(familyName) ? familyName : `Nhà họ ${familyName}`
+  const familyTitle = (/^gia\s+phả\b/i.test(familyName) ? familyName : `Gia phả ${familyHeading}`).toLocaleUpperCase('vi')
   const familyTitleSize = Math.max(18, Math.min(30, 920 / familyTitle.length))
   const [tab, setTab] = useState<'tree' | 'members' | 'tablet'>('tree')
   const [query, setQuery] = useState('')
@@ -728,9 +732,9 @@ export default function FamilyPage({
     <div className="family-page">
       <div className="family-stage">
         <div className="family-canvas">
-          <AppHeader user={user} active="family" onNavigate={(next) => next === 'family' ? revealTree() : onNavigate(next)} onLogout={onLogout} />
+          <AppHeader user={user} active="family" occasions={occasions} onNavigate={(next) => next === 'family' ? revealTree() : onNavigate(next)} onLogout={onLogout} />
           <div className="family-toolbar">
-            <h1>Nhà họ {familyName}</h1><span />
+            <h1>{familyHeading}</h1><span />
             <div className="family-tabs" role="tablist">
               <button className={tab === 'tree' ? 'is-active' : ''} type="button" role="tab" aria-selected={tab === 'tree'} onClick={() => tab === 'tree' ? revealTree() : setTab('tree')}>Gia phả</button>
               <button className={tab === 'members' ? 'is-active' : ''} type="button" role="tab" aria-selected={tab === 'members'} onClick={() => setTab('members')}>Thành viên</button>
@@ -776,7 +780,7 @@ export default function FamilyPage({
                 <section
                   className={`family-scroll${treeOpen ? ' is-open' : ''}`}
                   style={scrollScale < 1 ? { transform: `scale(${scrollScale})` } : undefined}
-                  aria-label="Gia phả nhà họ Đoàn"
+                  aria-label={familyTitle}
                 >
                   <div className="family-scroll__sheet">
                     <div className="family-scroll__paper">

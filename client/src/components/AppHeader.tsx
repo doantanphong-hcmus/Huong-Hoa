@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import bellIcon from '../assets/images/home/icons/bell.svg'
 import avatarIcon from '../assets/images/home/icons/avatar-default.svg'
 import chevronDownIcon from '../assets/images/home/icons/chevron-down.svg'
-import type { AuthUser } from '../lib/api'
-import type { AppSection, Navigate } from '../types/app'
+import { countdownLabel, formatFullDate, getUpcomingOccasions } from '../data/calendar'
+import type { AuthUser, PlanId } from '../lib/api'
+import type { AppSection, MemorialEvent, Navigate } from '../types/app'
 
 function HomeBrand() {
   return (
@@ -23,9 +24,16 @@ const appNavigation = [
   ['memories', 'Ký ức'],
 ] as const satisfies ReadonlyArray<readonly [AppSection, string]>
 
+const PLAN_LABELS: Record<PlanId, string> = {
+  small: 'Gói gia đình nhỏ (tối đa 31 tài khoản)',
+  big: 'Gói đại gia đình (tối đa 100 tài khoản)',
+  payg: 'Pay as you go (không giới hạn tài khoản)',
+}
+
 interface AppHeaderProps {
   user: AuthUser
   active: AppSection
+  occasions?: MemorialEvent[]
   onNavigate: Navigate
   onLogout: () => void
 }
@@ -36,56 +44,34 @@ interface AppNotification {
   detail: string
   time: string
   target: AppSection
-  unread: boolean
 }
 
-const INITIAL_NOTIFICATIONS: AppNotification[] = [
-  {
-    id: 'notif-1',
-    title: 'Sắp tới ngày giỗ Ông Hai (Đoàn Văn Hải)',
-    detail: '10/11 âm lịch · Chuẩn bị mâm cúng và nhắc bà con tham dự.',
-    time: 'Hôm nay',
-    target: 'calendar',
-    unread: true,
-  },
-  {
-    id: 'notif-2',
-    title: 'Còn công việc chuẩn bị lễ cần hoàn tất',
-    detail: 'Kiểm tra danh sách đặt bánh tét, hoa huệ và xác nhận khách mời.',
-    time: '2 giờ trước',
-    target: 'preparation',
-    unread: true,
-  },
-  {
-    id: 'notif-3',
-    title: 'Ký ức mới trong sổ gia đình',
-    detail: 'Đoàn Tấn Phong vừa chia sẻ "Cuốn sổ tay gia phả viết tay của Ông Hai".',
-    time: 'Hôm qua',
-    target: 'memories',
-    unread: true,
-  },
-  {
-    id: 'notif-4',
-    title: 'Gia phả đã cập nhật đủ 5 thế hệ',
-    detail: 'Xem lại sơ đồ phả hệ và bài vị số các cụ đời 1–2.',
-    time: '3 ngày trước',
-    target: 'family',
-    unread: false,
-  },
-]
-
-export default function AppHeader({ user, active, onNavigate, onLogout }: AppHeaderProps) {
+export default function AppHeader({ user, active, occasions = [], onNavigate, onLogout }: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [menuPinned, setMenuPinned] = useState(false)
   const [notifPinned, setNotifPinned] = useState(false)
-  const [notifications, setNotifications] = useState<AppNotification[]>(INITIAL_NOTIFICATIONS)
+  const [readIds, setReadIds] = useState<string[]>([])
+  const [activeModal, setActiveModal] = useState<'profile' | 'family' | null>(null)
   const accountRef = useRef<HTMLDivElement>(null)
   const notifCloseTimer = useRef(0)
   const menuCloseTimer = useRef(0)
   const storedUser = user
-  const displayName = storedUser?.full_name?.trim() || storedUser?.email || 'Tấn Phong'
-  const unreadCount = notifications.filter((item) => item.unread).length
+  const displayName = storedUser?.full_name?.trim() || storedUser?.email || 'Thành viên'
+
+  const notifications = useMemo<AppNotification[]>(() => {
+    const upcoming = getUpcomingOccasions(occasions, 30)
+    return upcoming.slice(0, 6).map((item) => ({
+      id: item.id,
+      title: item.title,
+      detail: `${item.lunarLabel} · ${formatFullDate(item.solar)} · Chính giỗ ${item.chinhGioTime}`,
+      time: countdownLabel(item.daysLeft),
+      target: 'calendar',
+    }))
+  }, [occasions])
+
+  const readSet = useMemo(() => new Set(readIds), [readIds])
+  const unreadCount = notifications.filter((item) => !readSet.has(item.id)).length
 
   const canHoverDevice = () => window.matchMedia('(hover: hover)').matches
 
@@ -105,7 +91,7 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
   useEffect(() => () => clearTimers(), [])
 
   useEffect(() => {
-    if (!menuOpen && !notifOpen) return undefined
+    if (!menuOpen && !notifOpen && !activeModal) return undefined
     const handleOutsideClick = (event: MouseEvent) => {
       if (accountRef.current && !accountRef.current.contains(event.target as Node)) {
         closeAllMenus()
@@ -113,7 +99,8 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
     }
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        closeAllMenus()
+        if (activeModal) setActiveModal(null)
+        else closeAllMenus()
       }
     }
     document.addEventListener('mousedown', handleOutsideClick)
@@ -122,7 +109,7 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
       document.removeEventListener('mousedown', handleOutsideClick)
       document.removeEventListener('keydown', handleEscape)
     }
-  }, [menuOpen, notifOpen, closeAllMenus])
+  }, [menuOpen, notifOpen, activeModal, closeAllMenus])
 
   const handleNotifEnter = (pointerType: string) => {
     if (pointerType === 'touch' || !canHoverDevice()) return
@@ -184,148 +171,247 @@ export default function AppHeader({ user, active, onNavigate, onLogout }: AppHea
     setMenuPinned(next)
   }
 
+  const markRead = (id: string) => {
+    setReadIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  }
+
   return (
-    <header className={`home-header${storedUser?.role === 'Admin' ? ' home-header--admin' : ''}`}>
-      <HomeBrand />
-      <nav className="home-nav" aria-label="Điều hướng chính">
-        {appNavigation.map(([view, label]) => (
-          <button
-            className={active === view ? 'is-active' : ''}
-            aria-current={active === view ? 'page' : undefined}
-            type="button"
-            key={view}
-            onClick={() => onNavigate(view)}
-          >
-            {label}
-          </button>
-        ))}
-        {storedUser?.role === 'Admin' && (
-          <button
-            className={active === 'accounts' ? 'is-active' : ''}
-            aria-current={active === 'accounts' ? 'page' : undefined}
-            type="button"
-            onClick={() => onNavigate('accounts')}
-          >
-            Quản trị tài khoản
-          </button>
-        )}
-      </nav>
-      <div className="home-account" ref={accountRef}>
-        <div
-          className="home-account__group home-account__group--bell"
-          onPointerEnter={(event) => handleNotifEnter(event.pointerType)}
-          onPointerLeave={(event) => handleNotifLeave(event.pointerType)}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-              setNotifOpen(false)
-              setNotifPinned(false)
-            }
-          }}
-        >
-          <button
-            className={`home-account__bell${notifOpen ? ' is-open' : ''}`}
-            type="button"
-            aria-label={`Thông báo${unreadCount > 0 ? ` (${unreadCount} chưa đọc)` : ''}`}
-            aria-expanded={notifOpen}
-            onClick={handleBellClick}
-          >
-            <img src={bellIcon} alt="" />
-            {unreadCount > 0 && <span className="home-account__badge">{unreadCount}</span>}
-          </button>
+    <>
+      <header className={`home-header${storedUser?.role === 'Admin' ? ' home-header--admin' : ''}`}>
+        <HomeBrand />
+        <nav className="home-nav" aria-label="Điều hướng chính">
+          {appNavigation.map(([view, label]) => (
+            <button
+              className={active === view ? 'is-active' : ''}
+              aria-current={active === view ? 'page' : undefined}
+              type="button"
+              key={view}
+              onClick={() => onNavigate(view)}
+            >
+              {label}
+            </button>
+          ))}
+          {storedUser?.role === 'Admin' && (
+            <button
+              className={active === 'accounts' ? 'is-active' : ''}
+              aria-current={active === 'accounts' ? 'page' : undefined}
+              type="button"
+              onClick={() => onNavigate('accounts')}
+            >
+              Quản trị tài khoản
+            </button>
+          )}
+        </nav>
+        <div className="home-account" ref={accountRef}>
           <div
-            className={`home-notif__dropdown${notifOpen ? ' is-open' : ''}`}
-            role="dialog"
-            aria-label="Danh sách thông báo"
-            aria-hidden={!notifOpen}
-            inert={!notifOpen}
+            className="home-account__group home-account__group--bell"
+            onPointerEnter={(event) => handleNotifEnter(event.pointerType)}
+            onPointerLeave={(event) => handleNotifLeave(event.pointerType)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setNotifOpen(false)
+                setNotifPinned(false)
+              }
+            }}
           >
-            <div className="home-notif__head">
-              <strong>Thông báo</strong>
-              {unreadCount > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setNotifications((prev) => prev.map((item) => ({ ...item, unread: false })))}
-                >
-                  Đọc tất cả
-                </button>
-              )}
+            <button
+              className={`home-account__bell${notifOpen ? ' is-open' : ''}`}
+              type="button"
+              aria-label={`Thông báo${unreadCount > 0 ? ` (${unreadCount} chưa đọc)` : ''}`}
+              aria-expanded={notifOpen}
+              onClick={handleBellClick}
+            >
+              <img src={bellIcon} alt="" />
+              {unreadCount > 0 && <span className="home-account__badge">{unreadCount}</span>}
+            </button>
+            <div
+              className={`home-notif__dropdown${notifOpen ? ' is-open' : ''}`}
+              role="dialog"
+              aria-label="Danh sách thông báo"
+              aria-hidden={!notifOpen}
+              inert={!notifOpen}
+            >
+              <div className="home-notif__head">
+                <strong>Thông báo</strong>
+                {unreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setReadIds(notifications.map((item) => item.id))}
+                  >
+                    Đọc tất cả
+                  </button>
+                )}
+              </div>
+              <div className="home-notif__list">
+                {notifications.length === 0 ? (
+                  <p className="home-notif__empty">Chưa có ngày giỗ nào sắp tới trong 30 ngày.</p>
+                ) : notifications.map((item) => {
+                  const unread = !readSet.has(item.id)
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      className={`home-notif__item${unread ? ' is-unread' : ''}`}
+                      onClick={() => {
+                        markRead(item.id)
+                        closeAllMenus()
+                        onNavigate(item.target)
+                      }}
+                    >
+                      <div className="home-notif__title">
+                        <strong>{item.title}</strong>
+                        <small>{item.time}</small>
+                      </div>
+                      <p>{item.detail}</p>
+                    </button>
+                  )
+                })}
+              </div>
             </div>
-            <div className="home-notif__list">
-              {notifications.map((item) => (
+          </div>
+          <span className="home-account__rule" />
+          <div
+            className="home-account__group home-account__group--profile"
+            onPointerEnter={(event) => handleMenuEnter(event.pointerType)}
+            onPointerLeave={(event) => handleMenuLeave(event.pointerType)}
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                setMenuOpen(false)
+                setMenuPinned(false)
+              }
+            }}
+          >
+            <button
+              className={`home-account__profile${menuOpen ? ' is-open' : ''}`}
+              type="button"
+              aria-expanded={menuOpen}
+              aria-haspopup="menu"
+              onClick={handleProfileClick}
+              aria-label={`Mở tài khoản của ${displayName}`}
+            >
+              <span className="home-account__avatar"><img src={avatarIcon} alt="" /></span>
+              <span className="home-account__name">{displayName}</span>
+              <img className="home-account__chevron" src={chevronDownIcon} alt="" />
+            </button>
+            <div
+              className={`home-account__dropdown${menuOpen ? ' is-open' : ''}`}
+              role="menu"
+              aria-hidden={!menuOpen}
+              inert={!menuOpen}
+            >
+              <div className="home-account__meta">
+                <strong>{displayName}</strong>
+                {storedUser?.email && <span>{storedUser.email}</span>}
+                {storedUser?.family_name && <span>Gia phả: {storedUser.family_name}</span>}
+                <span>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</span>
+              </div>
+              <button type="button" role="menuitem" onClick={() => { closeAllMenus(); onNavigate('pickFamily') }}>Đổi gia phả</button>
+              <button type="button" role="menuitem" onClick={() => { closeAllMenus(); setActiveModal('profile') }}>Hồ sơ tài khoản</button>
+              <button type="button" role="menuitem" onClick={() => { closeAllMenus(); setActiveModal('family') }}>Cài đặt gia đình</button>
+              <hr />
+              <button
+                type="button"
+                role="menuitem"
+                className="is-danger"
+                onClick={() => {
+                  closeAllMenus()
+                  onLogout()
+                }}
+              >
+                Đăng xuất
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {activeModal === 'profile' && (
+        <div
+          className="home-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="header-modal-title"
+          onMouseDown={(event) => event.target === event.currentTarget && setActiveModal(null)}
+        >
+          <div className="home-modal">
+            <p className="home-modal__eyebrow">TÀI KHOẢN CÁ NHÂN</p>
+            <h2 id="header-modal-title">Hồ sơ tài khoản</h2>
+            <dl className="home-modal__details">
+              <div><dt>Họ và tên</dt><dd>{storedUser?.full_name?.trim() || 'Chưa cập nhật'}</dd></div>
+              <div><dt>Email</dt><dd>{storedUser?.email || 'Chưa cập nhật'}</dd></div>
+              <div><dt>Gia phả đang mở</dt><dd>{storedUser?.family_name || 'Chưa chọn gia phả'}</dd></div>
+              <div><dt>Vai trò</dt><dd>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</dd></div>
+            </dl>
+            <div className="home-modal__actions">
+              <button type="button" className="is-secondary" autoFocus onClick={() => setActiveModal(null)}>Đóng</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveModal(null)
+                  onNavigate('changePassword')
+                }}
+              >
+                Đổi mật khẩu
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {activeModal === 'family' && (
+        <div
+          className="home-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="header-modal-title"
+          onMouseDown={(event) => event.target === event.currentTarget && setActiveModal(null)}
+        >
+          <div className="home-modal">
+            <p className="home-modal__eyebrow">THÔNG TIN GIA PHẢ</p>
+            <h2 id="header-modal-title">Cài đặt gia đình</h2>
+            <dl className="home-modal__details">
+              <div><dt>Tên gia phả</dt><dd>{storedUser?.family_name || 'Chưa cập nhật'}</dd></div>
+              <div><dt>Gói dịch vụ</dt><dd>{storedUser?.plan ? PLAN_LABELS[storedUser.plan] : 'Chưa xác định'}</dd></div>
+              <div><dt>Giới hạn thành viên</dt><dd>{storedUser?.member_limit ? `${storedUser.member_limit} tài khoản` : 'Không giới hạn'}</dd></div>
+              <div><dt>Quyền hiện tại</dt><dd>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</dd></div>
+            </dl>
+            <div className="home-modal__actions">
+              <button type="button" className="is-secondary" autoFocus onClick={() => setActiveModal(null)}>Đóng</button>
+              <button
+                type="button"
+                className="is-secondary"
+                onClick={() => {
+                  setActiveModal(null)
+                  onNavigate('pickFamily')
+                }}
+              >
+                Đổi gia phả
+              </button>
+              {storedUser?.role === 'Admin' && (
                 <button
                   type="button"
-                  key={item.id}
-                  className={`home-notif__item${item.unread ? ' is-unread' : ''}`}
                   onClick={() => {
-                    setNotifications((prev) => prev.map((n) => n.id === item.id ? { ...n, unread: false } : n))
-                    closeAllMenus()
-                    onNavigate(item.target)
+                    setActiveModal(null)
+                    onNavigate('accounts')
                   }}
                 >
-                  <div className="home-notif__title">
-                    <strong>{item.title}</strong>
-                    <small>{item.time}</small>
-                  </div>
-                  <p>{item.detail}</p>
+                  Quản trị tài khoản
                 </button>
-              ))}
+              )}
+              <button
+                type="button"
+                className={storedUser?.role === 'Admin' ? 'is-secondary' : ''}
+                onClick={() => {
+                  setActiveModal(null)
+                  onNavigate('services')
+                }}
+              >
+                Xem gói dịch vụ
+              </button>
             </div>
           </div>
         </div>
-        <span className="home-account__rule" />
-        <div
-          className="home-account__group home-account__group--profile"
-          onPointerEnter={(event) => handleMenuEnter(event.pointerType)}
-          onPointerLeave={(event) => handleMenuLeave(event.pointerType)}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-              setMenuOpen(false)
-              setMenuPinned(false)
-            }
-          }}
-        >
-          <button
-            className={`home-account__profile${menuOpen ? ' is-open' : ''}`}
-            type="button"
-            aria-expanded={menuOpen}
-            aria-haspopup="menu"
-            onClick={handleProfileClick}
-            aria-label={`Mở tài khoản của ${displayName}`}
-          >
-            <span className="home-account__avatar"><img src={avatarIcon} alt="" /></span>
-            <span className="home-account__name">{displayName}</span>
-            <img className="home-account__chevron" src={chevronDownIcon} alt="" />
-          </button>
-          <div
-            className={`home-account__dropdown${menuOpen ? ' is-open' : ''}`}
-            role="menu"
-            aria-hidden={!menuOpen}
-            inert={!menuOpen}
-          >
-            <div className="home-account__meta">
-              <strong>{displayName}</strong>
-              {storedUser?.email && <span>{storedUser.email}</span>}
-              {storedUser?.family_name && <span>Gia phả: {storedUser.family_name}</span>}
-              <span>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</span>
-            </div>
-            <button type="button" role="menuitem" onClick={() => { closeAllMenus(); onNavigate('pickFamily') }}>Đổi gia phả</button>
-            <button type="button" role="menuitem" onClick={closeAllMenus}>Hồ sơ tài khoản</button>
-            <button type="button" role="menuitem" onClick={closeAllMenus}>Cài đặt gia đình</button>
-            <hr />
-            <button
-              type="button"
-              role="menuitem"
-              className="is-danger"
-              onClick={() => {
-                closeAllMenus()
-                onLogout()
-              }}
-            >
-              Đăng xuất
-            </button>
-          </div>
-        </div>
-      </div>
-    </header>
+      )}
+    </>
   )
 }

@@ -289,7 +289,7 @@ export default function PreparationPage({ user, initialId, occasions, onUpdateOc
     <div className="prep-page">
       <div className="prep-stage">
         <div className="prep-canvas">
-          <AppHeader user={user} active="preparation" onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader user={user} active="preparation" occasions={occasions} onNavigate={onNavigate} onLogout={onLogout} />
           <main className="prep-content">
             {!occasion && <p className="prep-empty">Chưa có dịp giỗ. Hãy cập nhật ngày giỗ trong hồ sơ gia phả.</p>}
             <div className="prep-title-row">

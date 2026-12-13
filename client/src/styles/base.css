@@ -26,7 +26,15 @@
   font-family: "Lora";
   src: url("../assets/fonts/lora-500.ttf") format("truetype");
   font-style: normal;
-  font-weight: 500;
+  font-weight: 400 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Lora";
+  src: url("../assets/fonts/lora-500.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 600 700;
   font-display: swap;
 }
 
@@ -42,23 +50,46 @@
   font-family: "Lora";
   src: url("../assets/fonts/lora-500-italic.ttf") format("truetype");
   font-style: italic;
-  font-weight: 500;
+  font-weight: 500 600;
   font-display: swap;
 }
 
 :root {
-  color: #344b24;
-  background: #fbf5e7;
-  font-family: "Be Vietnam Pro", Arial, sans-serif;
-  font-synthesis: none;
   --green: #344b24;
+  --green-deep: #24331b;
+  --green-dark: #263c1d;
+  --green-forest: #344527;
+  --green-moss: #3b512a;
+  --green-action: #3d5529;
+  --green-hover: #304422;
+  --green-muted: #5b6650;
   --cream: #fbf5e7;
+  --cream-bg: #f7f0df;
+  --cream-card: #fffaf0;
+  --cream-surface: #fffdf7;
+  --cream-warm: #fff9e9;
+  --cream-tint: #fbf7ee;
   --gold: #a8894e;
+  --gold-bright: #c99538;
+  --gold-border: #c8b994;
+  --gold-muted: #b89c62;
+  --gold-accent: #a88c59;
+  --crimson: #a43b28;
+  --crimson-dark: #9d2920;
+  --danger: #b42318;
+  --ink-muted: #746c5e;
+  --font-sans: "Be Vietnam Pro", Arial, sans-serif;
+  --font-serif: "Lora", Georgia, serif;
+
+  color: var(--green);
+  background: var(--cream);
+  font-family: var(--font-sans);
+  font-synthesis: none;
 }
 
 * { box-sizing: border-box; }
 html.landing-is-open { scroll-snap-type: y mandatory; scroll-padding-top: 92px; }
 html.is-programmatic-scroll { scroll-snap-type: none; }
-body { margin: 0; min-width: 320px; background: radial-gradient(circle at 60% 20%, #fffaf0, var(--cream) 68%); }
+body { margin: 0; min-width: 320px; background: radial-gradient(circle at 60% 20%, var(--cream-card), var(--cream) 68%); }
 button { color: inherit; font: inherit; }
 button:focus-visible, a:focus-visible { outline: 2px solid #b58b45; outline-offset: 3px; }
