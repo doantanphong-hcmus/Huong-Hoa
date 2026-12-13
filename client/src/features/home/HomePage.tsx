@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
 import type { AuthUser } from '../../lib/api'
+import { countdownLabel, formatFullDate, formatShortDate, getUpcomingOccasions } from '../../data/calendar'
 import backgroundImage from '../../assets/images/home/background.png'
 import arrowRightIcon from '../../assets/images/home/icons/arrow-right.svg'
 import chevronDownIcon from '../../assets/images/home/icons/chevron-down.svg'
@@ -28,10 +29,11 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
 
   const today = new Date(); today.setHours(0, 0, 0, 0)
   const upcoming = occasions.find((occasion) => new Date(`${occasion.date}T00:00:00`) >= today)
-  const upcomingDate = new Date(`${upcoming?.date ?? "2000-01-01"}T00:00:00`)
+  const upcomingDate = new Date(`${upcoming?.date ?? '2000-01-01'}T00:00:00`)
   const weekday = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][upcomingDate.getDay()]
   const currentWeekday = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][today.getDay()]
   const visibleTasks = (upcoming?.tasks ?? []).filter((task) => !task.done).slice(0, 3)
+  const familyLabel = user.family_name?.trim() || 'Gia đình'
 
   const toggleTask = (taskId: MemorialTask['id']) => upcoming && onUpdateOccasion(upcoming.id ?? upcoming.date, (occasion) => ({
     ...occasion,
@@ -42,11 +44,13 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
     <div className="home-page">
       <div className="home-stage">
         <div className="home-canvas">
-          <AppHeader user={user} active="home" onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader user={user} active="home" occasions={occasions} onNavigate={onNavigate} onLogout={onLogout} />
 
           <main className="home-content" style={{ backgroundImage: `url(${backgroundImage})` }}>
             <section className="home-welcome" aria-labelledby="home-greeting">
-              <button className="home-family" type="button">Nhà họ Đoàn <img src={chevronDownIcon} alt="" /></button>
+              <button className="home-family" type="button" onClick={() => onNavigate('family')}>
+                {familyLabel} <img src={chevronDownIcon} alt="" />
+              </button>
               <h1 id="home-greeting">Chào {user.full_name?.trim() || user.email}</h1>
               <div className="home-memorial">
                 <p className="home-memorial__eyebrow">NGÀY GIỖ SẮP TỚI</p>
@@ -76,9 +80,70 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
               </div>
             </section>
           </main>
+
+          <div className="home-upcoming">
+            <UpcomingMemorials occasions={occasions} onPlan={onPlan} />
+          </div>
         </div>
       </div>
     </div>
   )
 }
 
+function UpcomingMemorials({ occasions, onPlan }: { occasions: MemorialEvent[]; onPlan: (id: string) => void }) {
+  const [range, setRange] = useState<30 | 60>(60)
+  const items = useMemo(() => getUpcomingOccasions(occasions, range), [occasions, range])
+
+  return (
+    <section className="upcoming" aria-label="Ngày giỗ sắp tới">
+      <div className="upcoming__head">
+        <div>
+          <p>SẮP TỚI</p>
+          <h2>Ngày giỗ trong {range} ngày tới</h2>
+        </div>
+        <div className="upcoming__range" role="group" aria-label="Khoảng thời gian">
+          {([30, 60] as const).map((days) => (
+            <button key={days} type="button" className={range === days ? 'is-active' : ''} onClick={() => setRange(days)}>
+              {days} ngày
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <p className="upcoming__empty">Không có ngày giỗ nào trong {range} ngày tới.</p>
+      ) : (
+        <ul className="upcoming__list">
+          {items.map((item) => (
+            <li key={item.id} className={item.daysLeft <= 7 ? 'is-soon' : ''}>
+              <span className="upcoming__count">
+                <strong>{item.daysLeft}</strong>
+                <small>{countdownLabel(item.daysLeft)}</small>
+              </span>
+              <span className="upcoming__who">
+                <strong>{item.title}</strong>
+                <small>
+                  {item.lunarLabel} · {formatFullDate(item.solar)}
+                  {item.kind ? ` · ${item.kind}` : ''}
+                </small>
+              </span>
+              <span className="upcoming__time">
+                <small>Tiên thường</small>
+                <strong>{item.eveTime}</strong>
+                <em>{formatShortDate(item.eveSolar)}</em>
+              </span>
+              <span className="upcoming__time">
+                <small>Chính giỗ</small>
+                <strong>{item.chinhGioTime}</strong>
+                <em>{formatShortDate(item.solar)}</em>
+              </span>
+              <button type="button" className="upcoming__action" onClick={() => onPlan(item.id)}>
+                Kế hoạch
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

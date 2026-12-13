@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import heroImage from '../../assets/images/landing/hero-incense-book.webp'
 import memorialCalendarImage from '../../assets/images/landing/story-memorial-calendar.webp'
@@ -6,16 +6,12 @@ import familyGatheringImage from '../../assets/images/landing/story-family-gathe
 import familyLegacyImage from '../../assets/images/landing/story-family-legacy.webp'
 import footerIllustration from '../../assets/images/landing/footer-village.webp'
 import arrowRight from '../../assets/images/landing/icons/arrow-right.svg'
-import chevronDown from '../../assets/images/landing/icons/chevron-down.svg'
 import closeIcon from '../../assets/images/landing/icons/close.svg'
-import facebookIcon from '../../assets/images/landing/icons/facebook.svg'
-import githubIcon from '../../assets/images/landing/icons/github.svg'
 import mailIcon from '../../assets/images/landing/icons/mail.svg'
 import mapPinIcon from '../../assets/images/landing/icons/map-pin.svg'
 import menuIcon from '../../assets/images/landing/icons/menu.svg'
 import phoneIcon from '../../assets/images/landing/icons/phone.svg'
 import searchIcon from '../../assets/images/landing/icons/search.svg'
-import youtubeIcon from '../../assets/images/landing/icons/youtube.svg'
 
 interface Slide {
   image: string
@@ -57,9 +53,9 @@ const slides: Slide[] = [
   },
 ]
 
-function Brand() {
+function Brand({ onTop }: { onTop: () => void }) {
   return (
-    <button className="brand" type="button" aria-label="Về đầu trang" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
+    <button className="brand" type="button" aria-label="Về đầu trang" onClick={onTop}>
       <span className="brand__name">Hương Hỏa</span>
       <span className="brand__rule" />
       <span className="brand__tagline">GÌN GIỮ<br />NẾP NHÀ VIỆT</span>
@@ -69,17 +65,26 @@ function Brand() {
 
 interface LandingActions { onLogin: () => void; onServices: () => void; onBuy: () => void }
 
-function Header({ onLogin, onServices, onBuy }: LandingActions) {
+interface HeaderProps extends LandingActions {
+  onScrollSlide: (index: number) => void
+}
+
+function Header({ onLogin, onServices, onBuy, onScrollSlide }: HeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const navigateSlide = (index: number) => {
+    setMenuOpen(false)
+    onScrollSlide(index)
+  }
+
   return (
     <header className="header">
-      <Brand />
+      <Brand onTop={() => navigateSlide(0)} />
       <nav className={menuOpen ? 'nav nav--open' : 'nav'} aria-label="Điều hướng chính">
-        <button type="button">CÂU CHUYỆN</button>
-        <button type="button">GIÁ TRỊ</button>
-        <button className="nav__dropdown" type="button">TÍNH NĂNG <img src={chevronDown} alt="" /></button>
-        <button type="button" onClick={onServices}>DỊCH VỤ</button>
-        <button className="nav__dropdown" type="button">CỘNG ĐỒNG <img src={chevronDown} alt="" /></button>
+        <button type="button" onClick={() => navigateSlide(0)}>CÂU CHUYỆN</button>
+        <button type="button" onClick={() => navigateSlide(1)}>GIÁ TRỊ</button>
+        <button type="button" onClick={() => navigateSlide(2)}>TÍNH NĂNG</button>
+        <button type="button" onClick={() => { setMenuOpen(false); onServices() }}>DỊCH VỤ</button>
+        <button type="button" onClick={() => navigateSlide(3)}>CỘNG ĐỒNG</button>
         <div className="nav__mobile-actions">
           <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
           <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
@@ -88,7 +93,7 @@ function Header({ onLogin, onServices, onBuy }: LandingActions) {
       <div className="header__actions">
         <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
         <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
-        <button className="icon-button header__search" type="button" aria-label="Tìm kiếm" onClick={() => document.querySelector('.showcase')?.scrollIntoView({ behavior: 'smooth' })}><img src={searchIcon} alt="" /></button>
+        <button className="icon-button header__search" type="button" aria-label="Khám phá câu chuyện" onClick={() => navigateSlide(1)}><img src={searchIcon} alt="" /></button>
         <button className="icon-button header__menu" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenuOpen(!menuOpen)}>
           <img src={menuOpen ? closeIcon : menuIcon} alt="" />
         </button>
@@ -96,7 +101,6 @@ function Header({ onLogin, onServices, onBuy }: LandingActions) {
     </header>
   )
 }
-
 
 interface PaginationProps {
   active: number
@@ -119,9 +123,10 @@ interface HeroProps {
   slide: Slide
   index: number
   active: number
+  onAction?: () => void
 }
 
-function Hero({ slide, index, active }: HeroProps) {
+function Hero({ slide, index, active, onAction }: HeroProps) {
   if (slide.type === 'cover') {
     return (
       <div className="scene scene--cover" aria-label="Câu chuyện 1" aria-hidden={active !== index}>
@@ -146,7 +151,11 @@ function Hero({ slide, index, active }: HeroProps) {
           <div className="split-copy__eyebrow"><span>{slide.eyebrow}</span><i /></div>
           <h1>{slide.title}</h1>
           <p>{slide.description}</p>
-          <button className="story-action" type="button">{slide.action}<img src={arrowRight} alt="" /></button>
+          {slide.action && (
+            <button className="story-action" type="button" onClick={onAction}>
+              {slide.action}<img src={arrowRight} alt="" />
+            </button>
+          )}
         </div>
         <div className="split-image-wrap">
           <img className="split-image" src={slide.image} alt="Gia đình Việt quây quần gìn giữ ký ức" />
@@ -156,40 +165,19 @@ function Hero({ slide, index, active }: HeroProps) {
   )
 }
 
-function ScrollShowcase() {
+interface ScrollShowcaseProps {
+  animateScrollTo: (top: number) => void
+  onBuy: () => void
+}
+
+function ScrollShowcase({ animateScrollTo, onBuy }: ScrollShowcaseProps) {
   const showcaseRef = useRef<HTMLElement | null>(null)
   const trackRef = useRef<HTMLDivElement | null>(null)
   const activeRef = useRef(0)
   const wheelLock = useRef(false)
   const wheelTotal = useRef(0)
   const wheelTimer = useRef(0)
-  const scrollAnimation = useRef(0)
   const [active, setActive] = useState(0)
-
-  const animateScrollTo = (top: number) => {
-    cancelAnimationFrame(scrollAnimation.current)
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      window.scrollTo(0, top)
-      return
-    }
-    document.documentElement.classList.add('is-programmatic-scroll')
-    const start = window.scrollY
-    const distance = top - start
-    const startedAt = performance.now()
-    const duration = 780
-    const tick = (now: number) => {
-      const elapsed = Math.min(1, (now - startedAt) / duration)
-      const eased = .5 - Math.cos(Math.PI * elapsed) / 2
-      window.scrollTo(0, start + distance * eased)
-      if (elapsed < 1) {
-        scrollAnimation.current = requestAnimationFrame(tick)
-      } else {
-        scrollAnimation.current = 0
-        document.documentElement.classList.remove('is-programmatic-scroll')
-      }
-    }
-    scrollAnimation.current = requestAnimationFrame(tick)
-  }
 
   useEffect(() => {
     slides.forEach(({ image }) => {
@@ -262,24 +250,36 @@ function ScrollShowcase() {
       window.removeEventListener('resize', onResize)
       window.removeEventListener('wheel', onWheel)
       if (frame) cancelAnimationFrame(frame)
-      cancelAnimationFrame(scrollAnimation.current)
       window.clearTimeout(wheelTimer.current)
-      document.documentElement.classList.remove('is-programmatic-scroll')
     }
-  }, [])
+  }, [animateScrollTo])
+
+  const handleStoryAction = (index: number) => {
+    if (index < slides.length - 1) {
+      animateScrollTo((index + 1) * window.innerHeight)
+      return
+    }
+    onBuy()
+  }
 
   return (
     <section ref={showcaseRef} className="showcase" aria-label="Câu chuyện Hương Hỏa">
       <div className="showcase__sticky">
         <div ref={trackRef} className="showcase__track">
           {slides.map((slide, index) => (
-            <Hero key={index} slide={slide} index={index} active={active} />
+            <Hero
+              key={index}
+              slide={slide}
+              index={index}
+              active={active}
+              onAction={() => handleStoryAction(index)}
+            />
           ))}
         </div>
         <Pagination active={active} light={active === 0} />
       </div>
       <div className="scroll-steps" aria-hidden="true">
-        {slides.map((_, index) => <span key={index} />)}
+        {slides.map((_, index) => <span key={index} id={`story-${index + 1}`} />)}
       </div>
     </section>
   )
@@ -289,55 +289,105 @@ function FooterColumn({ title, children }: { title: string; children: ReactNode 
   return <div className="footer__column"><h2>{title}</h2>{children}</div>
 }
 
-function Footer({ onServices, onBuy }: Pick<LandingActions, 'onServices' | 'onBuy'>) {
+interface FooterProps extends Pick<LandingActions, 'onServices' | 'onBuy'> {
+  onScrollSlide: (index: number) => void
+  onScrollFooter: () => void
+}
+
+function Footer({ onServices, onBuy, onScrollSlide, onScrollFooter }: FooterProps) {
   return (
     <section id="footer" className="footer-view" aria-label="Thông tin Hương Hỏa">
       <img className="footer__panorama" src={footerIllustration} alt="Gia đình quây quần bên ngôi nhà Việt" />
       <footer className="footer">
-      <div className="footer__grid">
-        <div className="footer__intro">
-          <div className="footer__brand">Hương Hỏa</div>
-          <div className="footer__tagline">GÌN GIỮ NẾP NHÀ VIỆT</div>
-          <p>Không chỉ là một ứng dụng, Hương Hỏa là <br />không gian số để gìn giữ ký ức tổ tiên, tổ chức <br />ngày giỗ và gắn kết các thế hệ trong gia đình.</p>
-          <div className="socials">
-            <button type="button" aria-label="Facebook"><img src={facebookIcon} alt="" /></button>
-            <button type="button" aria-label="YouTube"><img src={youtubeIcon} alt="" /></button>
-            <button type="button" aria-label="GitHub"><img src={githubIcon} alt="" /></button>
+        <div className="footer__grid">
+          <div className="footer__intro">
+            <div className="footer__brand">Hương Hỏa</div>
+            <div className="footer__tagline">GÌN GIỮ NẾP NHÀ VIỆT</div>
+            <p>Không chỉ là một ứng dụng, Hương Hỏa là <br />không gian số để gìn giữ ký ức tổ tiên, tổ chức <br />ngày giỗ và gắn kết các thế hệ trong gia đình.</p>
           </div>
+          <FooterColumn title="Về Hương Hỏa">
+            <button type="button" onClick={() => onScrollSlide(0)}>Câu chuyện thương hiệu</button>
+            <button type="button" onClick={() => onScrollSlide(1)}>Giá trị cốt lõi</button>
+            <button type="button" onClick={() => onScrollSlide(3)}>Tiếp nối thế hệ</button>
+            <button type="button" onClick={onScrollFooter}>Liên hệ</button>
+          </FooterColumn>
+          <FooterColumn title="Tính năng">
+            <button type="button" onClick={() => onScrollSlide(3)}>Quản lý gia đình</button>
+            <button type="button" onClick={() => onScrollSlide(1)}>Lịch giỗ âm – dương</button>
+            <button type="button" onClick={() => onScrollSlide(2)}>Chuẩn bị đám giỗ</button>
+            <button type="button" onClick={() => onScrollSlide(3)}>Lưu giữ ký ức</button>
+            <button type="button" onClick={onServices}>Phân quyền thành viên</button>
+          </FooterColumn>
+          <FooterColumn title="Dịch vụ">
+            <button type="button" onClick={onServices}>Gói gia đình nhỏ</button>
+            <button type="button" onClick={onServices}>Gói đại gia đình</button>
+            <button type="button" onClick={onServices}>Pay as you go</button>
+            <button type="button" onClick={onBuy}>Mua tài khoản</button>
+          </FooterColumn>
+          <FooterColumn title="Liên hệ">
+            <div className="contact"><img src={mapPinIcon} alt="" /><span>TP. Hồ Chí Minh, Việt Nam</span></div>
+            <div className="contact"><img src={mailIcon} alt="" /><span>lienhe@huonghoa.vn</span></div>
+            <div className="contact"><img src={phoneIcon} alt="" /><span>+84 90 123 4567</span></div>
+          </FooterColumn>
         </div>
-        <FooterColumn title="Về Hương Hỏa">
-          <button type="button">Câu chuyện thương hiệu</button><button type="button">Giá trị cốt lõi</button><button type="button">Đội ngũ phát triển</button><button type="button">Liên hệ</button>
-        </FooterColumn>
-        <FooterColumn title="Tính năng">
-          <button type="button">Quản lý gia đình</button><button type="button">Lịch giỗ âm – dương</button><button type="button">Chuẩn bị đám giỗ</button><button type="button">Lưu giữ ký ức</button><button type="button">Phân quyền thành viên</button>
-        </FooterColumn>
-        <FooterColumn title="Dịch vụ">
-          <button type="button" onClick={onServices}>Gói gia đình nhỏ</button><button type="button" onClick={onServices}>Gói đại gia đình</button><button type="button" onClick={onServices}>Pay as you go</button><button type="button" onClick={onBuy}>Mua tài khoản</button>
-        </FooterColumn>
-        <FooterColumn title="Liên hệ">
-          <div className="contact"><img src={mapPinIcon} alt="" /><span>TP. Hồ Chí Minh, Việt Nam</span></div>
-          <div className="contact"><img src={mailIcon} alt="" /><span>lienhe@huonghoa.vn</span></div>
-          <div className="contact"><img src={phoneIcon} alt="" /><span>+84 90 123 4567</span></div>
-        </FooterColumn>
-      </div>
         <div className="footer__copyright">© 2026 Hương Hỏa. Tất cả quyền được bảo lưu.</div>
       </footer>
     </section>
   )
 }
 
-
 export default function LandingPage({ onLogin, onServices, onBuy }: LandingActions) {
+  const scrollAnimation = useRef(0)
+
+  const animateScrollTo = useCallback((top: number) => {
+    cancelAnimationFrame(scrollAnimation.current)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      window.scrollTo(0, top)
+      return
+    }
+    document.documentElement.classList.add('is-programmatic-scroll')
+    const start = window.scrollY
+    const distance = top - start
+    const startedAt = performance.now()
+    const duration = 780
+    const tick = (now: number) => {
+      const elapsed = Math.min(1, (now - startedAt) / duration)
+      const eased = .5 - Math.cos(Math.PI * elapsed) / 2
+      window.scrollTo(0, start + distance * eased)
+      if (elapsed < 1) {
+        scrollAnimation.current = requestAnimationFrame(tick)
+      } else {
+        scrollAnimation.current = 0
+        document.documentElement.classList.remove('is-programmatic-scroll')
+      }
+    }
+    scrollAnimation.current = requestAnimationFrame(tick)
+  }, [])
+
+  const scrollToSlide = useCallback((index: number) => {
+    animateScrollTo(Math.max(0, Math.min(slides.length - 1, index)) * window.innerHeight)
+  }, [animateScrollTo])
+
+  const scrollToFooter = useCallback(() => {
+    const footerEl = document.getElementById('footer')
+    const headerHeight = document.querySelector<HTMLElement>('.header')?.offsetHeight ?? 92
+    const target = footerEl ? Math.max(0, footerEl.offsetTop - headerHeight) : slides.length * window.innerHeight
+    animateScrollTo(target)
+  }, [animateScrollTo])
+
   useEffect(() => {
     document.documentElement.classList.add('landing-is-open')
-    return () => document.documentElement.classList.remove('landing-is-open')
+    return () => {
+      cancelAnimationFrame(scrollAnimation.current)
+      document.documentElement.classList.remove('landing-is-open', 'is-programmatic-scroll')
+    }
   }, [])
 
   return (
     <div className="landing-page">
-      <Header onLogin={onLogin} onServices={onServices} onBuy={onBuy} />
-      <main><ScrollShowcase /></main>
-      <Footer onServices={onServices} onBuy={onBuy} />
+      <Header onLogin={onLogin} onServices={onServices} onBuy={onBuy} onScrollSlide={scrollToSlide} />
+      <main><ScrollShowcase animateScrollTo={animateScrollTo} onBuy={onBuy} /></main>
+      <Footer onServices={onServices} onBuy={onBuy} onScrollSlide={scrollToSlide} onScrollFooter={scrollToFooter} />
     </div>
   )
 }

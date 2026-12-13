@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import AppHeader from '../../components/AppHeader'
 import type { AuthUser } from '../../lib/api'
-import { getCalendarDays } from '../../data/calendar'
+import { buildOccasionRows, countdownLabel, formatFullDate, formatShortDate, getCalendarDays } from '../../data/calendar'
+import type { FamilyMemberRecord } from '../../data/familyStore'
 import calendarScrollImage from '../../assets/images/calendar/calendar-scroll.webp'
 import arrowRightIcon from '../../assets/images/home/icons/arrow-right.svg'
 import type { MemorialEvent, Navigate } from '../../types/app'
@@ -18,13 +19,14 @@ interface CalendarPageProps {
   status?: ReactNode
   onPlan: (id: string) => void
   user: AuthUser
+  family?: FamilyMemberRecord[]
   occasions: MemorialEvent[]
   onYearChange: (year: number) => void
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function CalendarPage({ user, status, onPlan, occasions, onYearChange, onNavigate, onLogout }: CalendarPageProps) {
+export default function CalendarPage({ user, status, onPlan, family = [], occasions, onYearChange, onNavigate, onLogout }: CalendarPageProps) {
   const [visibleMonth, setVisibleMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1))
   const [selectedDate, setSelectedDate] = useState('')
   const [yearMenuOpen, setYearMenuOpen] = useState(false)
@@ -148,7 +150,7 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
     <div className="calendar-page">
       <div className="calendar-stage">
         <div className="calendar-canvas">
-          <AppHeader user={user} active="calendar" onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader user={user} active="calendar" occasions={occasions} onNavigate={onNavigate} onLogout={onLogout} />
           <main className="calendar-content">
             <div className="calendar-heading">
               <div><p>GÌN GIỮ NGÀY ĐOÀN VIÊN</p><h1>Lịch giỗ gia đình</h1></div>
@@ -301,6 +303,17 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
                 ))}
               </aside>
             </section>
+            <AnniversaryTable
+              occasions={occasions}
+              family={family}
+              year={year}
+              onYearChange={(nextYear) => {
+                setVisibleMonth(new Date(nextYear, month, 1))
+                setSelectedDate('')
+                onYearChange(nextYear)
+              }}
+              onPlan={onPlan}
+            />
           </main>
         </div>
       </div>
@@ -317,6 +330,129 @@ export default function CalendarPage({ user, status, onPlan, occasions, onYearCh
         />
       )}
     </div>
+  )
+}
+
+interface AnniversaryTableProps {
+  occasions: MemorialEvent[]
+  family: FamilyMemberRecord[]
+  year: number
+  onYearChange: (year: number) => void
+  onPlan: (id: string) => void
+}
+
+function AnniversaryTable({ occasions, family, year, onYearChange, onPlan }: AnniversaryTableProps) {
+  const thisYear = new Date().getFullYear()
+  const [month, setMonth] = useState<'all' | number>('all')
+  const [generation, setGeneration] = useState<'all' | number>('all')
+
+  const all = useMemo(() => buildOccasionRows(occasions, family, year), [occasions, family, year])
+  const generations = useMemo(
+    () => [...new Set(family.filter((m) => !m.is_hidden && m.death_year !== null).map((m) => m.generation))].sort((a, b) => a - b),
+    [family],
+  )
+  const rows = all.filter(
+    (row) => (month === 'all' || row.solar.getMonth() + 1 === month) && (generation === 'all' || row.generation === generation),
+  )
+  const setYearSafe = (nextYear: number) => {
+    if (Number.isInteger(nextYear) && nextYear >= MIN_YEAR && nextYear <= MAX_YEAR) {
+      onYearChange(nextYear)
+    }
+  }
+  const colSpan = year === thisYear ? 9 : 8
+
+  return (
+    <section className="annual" aria-label="Lịch giỗ cả năm">
+      <div className="annual__head">
+        <div>
+          <p>TRA CỨU</p>
+          <h2>Lịch giỗ cả năm {year}</h2>
+        </div>
+        <div className="annual__filters">
+          <div className="annual__year">
+            <button type="button" aria-label="Năm trước" disabled={year <= MIN_YEAR} onClick={() => setYearSafe(year - 1)}>‹</button>
+            <input
+              type="number"
+              value={year}
+              min={MIN_YEAR}
+              max={MAX_YEAR}
+              aria-label="Năm dương lịch"
+              onChange={(event) => setYearSafe(Number(event.target.value))}
+            />
+            <button type="button" aria-label="Năm sau" disabled={year >= MAX_YEAR} onClick={() => setYearSafe(year + 1)}>›</button>
+            {year !== thisYear && (
+              <button type="button" className="annual__today" onClick={() => onYearChange(thisYear)}>Năm nay</button>
+            )}
+          </div>
+          <label>
+            Tháng (dương)
+            <select value={month} onChange={(event) => setMonth(event.target.value === 'all' ? 'all' : Number(event.target.value))}>
+              <option value="all">Tất cả</option>
+              {Array.from({ length: 12 }, (_, index) => (
+                <option key={index + 1} value={index + 1}>Tháng {index + 1}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Đời thứ
+            <select value={generation} onChange={(event) => setGeneration(event.target.value === 'all' ? 'all' : Number(event.target.value))}>
+              <option value="all">Tất cả</option>
+              {generations.map((gen) => (
+                <option key={gen} value={gen}>Đời {gen}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div className="annual__scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Ngày dương</th>
+              <th scope="col">Ngày âm</th>
+              <th scope="col">Người được giỗ</th>
+              <th scope="col">Đời</th>
+              <th scope="col">Giỗ lần thứ</th>
+              <th scope="col">Tiên thường</th>
+              <th scope="col">Chính giỗ</th>
+              {year === thisYear && <th scope="col">Còn lại</th>}
+              <th scope="col">Kế hoạch</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={colSpan} className="annual__empty">Không có ngày giỗ phù hợp bộ lọc.</td>
+              </tr>
+            ) : rows.map((row) => (
+              <tr key={row.id} className={year === thisYear && row.daysLeft < 0 ? 'is-past' : ''}>
+                <td>{formatFullDate(row.solar)}</td>
+                <td>
+                  {row.lunarLabel.replace(' âm lịch', '')}
+                  {row.note && <small className="annual__row-note">{row.note}</small>}
+                </td>
+                <td>
+                  <strong>{row.title}</strong>
+                  {row.kind && <small className="annual__kind">{row.kind}</small>}
+                </td>
+                <td>{row.generation ?? '—'}</td>
+                <td>{row.yearsSinceDeath ?? '—'}</td>
+                <td>{row.eveTime} · {formatShortDate(row.eveSolar)}</td>
+                <td>{row.chinhGioTime} · {formatShortDate(row.solar)}</td>
+                {year === thisYear && <td>{row.daysLeft < 0 ? 'Đã qua' : countdownLabel(row.daysLeft)}</td>}
+                <td>
+                  <button type="button" className="annual__plan-btn" onClick={() => onPlan(row.id)}>
+                    Xem
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="annual__note">Ngày dương được tính đồng bộ từ máy chủ dựa trên ngày giỗ âm lịch của từng người. Giỗ ngày 30 gặp tháng thiếu sẽ cúng ngày 29.</p>
+    </section>
   )
 }
 
