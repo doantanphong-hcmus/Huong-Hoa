@@ -1,3 +1,6 @@
+> **[ARCHIVED - DO NOT USE AS CURRENT SPEC]**
+> Mô tả PR lịch sử của S2-03 (`c00ffc8`). Xem SSOT hiện tại tại [docs/README.md](../../README.md).
+
 ## S2-03 — Sửa các góp ý review lịch giỗ âm dương
 
 Ô năm trên Lịch giỗ cho phép xóa/gõ lại và xác nhận bằng Enter/blur. Xóa năm mất dương lịch dọn luôn các trường âm lịch bị ẩn. Nhãn ô ngày đọc đủ các nghi lễ trùng ngày; Chuẩn bị vẫn chọn ngày giỗ hôm nay sau 00:00. Cảnh báo lịch được đặt inline trong trang Lịch giỗ.

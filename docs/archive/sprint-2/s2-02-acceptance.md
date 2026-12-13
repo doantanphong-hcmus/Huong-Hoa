@@ -1,3 +1,6 @@
+> **[ARCHIVED - DO NOT USE AS CURRENT SPEC]**
+> Bản nghiệm thu S2-02 ban đầu (mô hình 1 gia đình/user). Đã được thay thế (superseded) bởi `supabase/migrations/202612120001_plan_multi_family.sql` (multi-family + `x-family-id` + plans). Xem SSOT tại [docs/database/schema-and-migrations.md](../../database/schema-and-migrations.md) và [docs/api/api-reference.md](../../api/api-reference.md).
+
 # S2-02 — Đăng nhập và phân quyền gia đình
 
 ## Hành vi đã cài đặt

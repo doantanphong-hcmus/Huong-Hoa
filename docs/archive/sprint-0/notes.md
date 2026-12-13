@@ -1,3 +1,6 @@
+> **[ARCHIVED - DO NOT USE AS CURRENT SPEC]**
+> Tài liệu ghi chú Sprint 0 lịch sử (kiến trúc TypeORM/Members cũ). Xem SSOT hiện tại tại [docs/README.md](../../README.md).
+
 # Ghi chú phát triển
 
 ## Bước 1: Dọn project

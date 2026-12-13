@@ -1,0 +1,125 @@
+# Đặc tả REST API — Hương Hỏa (`server/`)
+
+Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao tiếp HTTP giữa Frontend (`client/src/lib/api.ts`) và Backend NestJS (`server/src/`).
+
+- **Base URL (dev):** `http://localhost:3000` (Vite dev server proxy `/api` → `http://localhost:3000`; trong Docker Nginx proxy `/api/` → `http://server:3000`).
+- **Định dạng:** `application/json` (trừ upload ảnh thờ / media kỷ niệm dùng `multipart/form-data`).
+- **Xác thực & Ngữ cảnh gia đình:**
+  - `Authorization: Bearer <access_token>` (JWT từ Supabase Auth).
+  - `x-family-id: <family_uuid>` (UUID của `public.families.id`). Bắt buộc khi người dùng thuộc nhiều gia đình; nếu chỉ có 1 gia đình, `private.hh_family_owner()` tự suy ra gia đình duy nhất đó.
+
+---
+
+## 1. Bảo vệ truy cập & Mã lỗi chuẩn (`FamilyAccessGuard`)
+
+`FamilyAccessGuard` (`server/src/auth/family-access.guard.ts`) được gắn ở cấp Controller cho `AccountsController`, `FamilyController`, `PreparationsController` và `MemoriesController`:
+
+1. Kiểm tra JWT hợp lệ qua `AuthService.getSessionUser(token, familyId)` (gọi RPC `get_family_access` kèm header `x-family-id`).
+2. Nếu `user.must_change_password === true` → trả về `403 Forbidden`:
+   ```json
+   {
+     "message": "Vui lòng đặt mật khẩu mới trước khi tiếp tục.",
+     "code": "PASSWORD_CHANGE_REQUIRED"
+   }
+   ```
+3. Kiểm tra vai trò `Admin` / `Member`:
+   - Controller/handler gắn `@AdminOnly()` luôn yêu cầu `user.role === 'Admin'`.
+   - Handler gắn `@MemberAllowed()` cho phép cả `Admin` và `Member` (quyền sở hữu chi tiết được kiểm tra thêm ở Service và PostgreSQL RLS/Trigger).
+   - Mặc định khi không gắn `@MemberAllowed()`: các method khác `GET` yêu cầu `user.role === 'Admin'`; nếu không trả về `403 Forbidden`.
+4. Các mã lỗi phổ biến:
+   - `401 Unauthorized`: Thiếu/sai Bearer token hoặc `refresh_token` hết hạn.
+   - `403 Forbidden` với `code: "ACCESS_REVOKED"`: Tài khoản bị khóa (`is_locked`), chưa có quyền trong gia đình, hoặc phiên đã bị thu hồi (`private.hh_revoked_sessions`).
+   - `400 Bad Request`: Dữ liệu đầu vào sai định dạng (bao gồm `x-family-id` không phải UUID hợp lệ) hoặc vi phạm ràng buộc nghiệp vụ/SQL.
+   - `409 Conflict`: Trùng lặp hoặc vi phạm ràng buộc duy nhất / hết chỗ gói (`P0001`, `23505`).
+   - `503 Service Unavailable`: Thiếu cấu hình Supabase hoặc database chưa chạy đủ migration (`PGRST202`).
+
+---
+
+## 2. Healthcheck (`AppController`)
+
+- `GET /` — Trả về chuỗi xác nhận dịch vụ từ `AppService`.
+
+---
+
+## 3. Xác thực & Phiên làm việc (`AuthController` — `/api/auth`)
+
+| Method & Path | Auth | Mô tả |
+| --- | --- | --- |
+| `POST /api/auth/register` | Công khai | **Đã vô hiệu hóa có chủ đích (`403 Forbidden`)**: `"Tài khoản do Admin gia đình cấp. Vui lòng liên hệ Admin để được mời."` |
+| `POST /api/auth/login` | Công khai | Đăng nhập email/mật khẩu qua Supabase Auth. Trả về `{ session }`. |
+| `POST /api/auth/refresh` | Công khai (`refresh_token`) | Làm mới phiên. Nếu gửi kèm header `x-family-id`, trả luôn thông tin `FamilyAccess` trong `session.user`. |
+| `GET /api/auth/session` | Bearer (+ optional `x-family-id`) | Trả về `{ user }` gồm thông tin Auth và `FamilyAccess` (`role`, `family_owner_id`, `family_name`, `plan`, `member_limit`). |
+| `GET /api/auth/families` | Bearer | Gọi RPC `list_my_families()`. Chặn nếu `must_change_password === true` (`PASSWORD_CHANGE_REQUIRED`). Trả về mảng `{ family_id, name, role, is_locked, plan, member_count }`. |
+| `POST /api/auth/password` | Bearer | Đổi mật khẩu (`8..128` ký tự), gỡ cờ `hh_must_change_password: false` và trả về `{ session }` mới. |
+| `POST /api/auth/logout` | Bearer | Thu hồi phiên hiện tại vào `private.hh_revoked_sessions` và gọi Supabase `signOut(..., 'local')`. |
+
+---
+
+## 4. Quản trị tài khoản gia đình (`AccountsController` — `/api/accounts`)
+
+> Bảo vệ bởi `@UseGuards(FamilyAccessGuard)` + `@AdminOnly()`.
+
+| Method & Path | Mô tả | Request / Query | Response |
+| --- | --- | --- | --- |
+| `GET /api/accounts` | Danh sách tài khoản thuộc gia đình hiện tại (`list_family_accounts` RPC). | Header `x-family-id` | Mảng tài khoản (`user_id`, `email`, `full_name`, `role`, `is_locked`, ...) |
+| `POST /api/accounts` | Mời người thân: tạo user với mật khẩu tạm (`xxxx-xxxx-xxxx`, `hh_must_change_password: true`) hoặc gắn user đã có vào gia đình (`add_family_account` RPC). Kiểm tra giới hạn `member_limit` của gói. | `{ "email": "...", "full_name": "...", "role": "Admin" \| "Member" }` | `{ "ok": true, "created": boolean, "temp_password": string \| null }` |
+| `PATCH /api/accounts/:id` | Đổi vai trò hoặc khóa/mở khóa tài khoản (`change_family_account` RPC). Chặn hạ quyền/khóa Admin hoạt động cuối cùng. | `{ "role"?: "Admin" \| "Member", "is_locked"?: boolean }` | `{ "ok": true }` |
+
+---
+
+## 5. Gia phả, Hồ sơ quá cố & Lịch giỗ (`FamilyController` — `/api/family`)
+
+> Bảo vệ bởi `@UseGuards(FamilyAccessGuard)`. `GET` cho phép cả `Admin` và `Member`; `POST`/`PATCH` yêu cầu `Admin`.
+
+| Method & Path | Quyền | Mô tả |
+| --- | --- | --- |
+| `GET /api/family` | Admin / Member | Đọc `family_members`, `deceased_profiles`, `favorite_foods` (RLS ẩn hồ sơ `is_hidden = true` với `Member`), kèm signed URL 300s cho ảnh thờ trong bucket `portraits`. Trả về `FamilyMemberRecord[]`. |
+| `GET /api/family/memorials?year=YYYY` | Admin / Member | Tính lịch giỗ cho 1 năm nguyên trong `1801..2198` qua `buildMemorials()`, đồng thời ghép dữ liệu `tasks` & `households` bền vững từ DB khớp `event.id` (`occasion_key`). Trả về `{ events, warnings }`. |
+| `GET /api/family/memorials?years=Y1,Y2,...` | Admin / Member | Tải batch tối đa **3 năm** nguyên trong `1801..2198` với 1 lần đọc gia phả + hydration `tasks`/`households` từ DB. Trả về `{ members, calendars: [{ year, events, warnings }] }`. |
+| `POST /api/family/members` | Admin | Tạo mới hoặc cập nhật thành viên & hồ sơ quá cố qua RPC `save_family_member` (23 tham số). Validate tuổi cha/mẹ cách con `>= 12` năm, không vòng lặp tổ tiên, ngày mất âm lịch hợp lệ theo `lunarToSolar`. Trả về `{ id }`. |
+| `PATCH /api/family/members/:id/visibility` | Admin | Ẩn hoặc hiện hồ sơ người quá cố qua RPC `set_deceased_hidden`. Body `{ "hidden": boolean }`. Trả về `{ "ok": true }`. |
+| `POST /api/family/portraits` | Admin | Upload ảnh thờ (`multipart/form-data`, field `file`; `<= 5MB`, MIME `image/jpeg`, `image/png`, `image/webp`, `image/gif`) lên private bucket `portraits/<family_owner_id>/...`. Trả về `{ "url": "<signed_url_300s>" }`. |
+
+---
+
+## 6. Chuẩn bị lễ giỗ (`PreparationsController` — `/api/preparations`)
+
+> Bảo vệ bởi `@UseGuards(FamilyAccessGuard)` (`202612130001_s3_07_preparations.sql`).
+
+| Method & Path | Quyền | Mô tả & Payload | Response |
+| --- | --- | --- | --- |
+| `GET /api/preparations?occasion_key=<key>` | Admin / Member | Lấy danh sách công việc và hộ khách mời (lọc theo `occasion_key` nếu truyền). | `200 { tasks: MemorialTaskItem[], households: MemorialHouseholdItem[] }` |
+| `POST /api/preparations/tasks` | Admin | Tạo công việc chuẩn bị mới. Body: `{ occasion_key, title, due?, done?, assigned_to? }`. | `201 MemorialTaskItem` |
+| `PATCH /api/preparations/tasks/:id` | Admin | Cập nhật nội dung công việc. Body: `{ title?, due?, done?, assigned_to? }`. | `200 MemorialTaskItem` |
+| `PATCH /api/preparations/tasks/:id/status` | Admin / Member (`@MemberAllowed()`) | Đánh dấu hoàn thành/chưa xong (Member chỉ cập nhật được task chưa gán hoặc gán cho chính mình; trigger DB chặn sửa trường khác). Body: `{ done: boolean }`. | `200 MemorialTaskItem` |
+| `DELETE /api/preparations/tasks/:id` | Admin | Xóa công việc. | `200 { ok: true, id }` |
+| `POST /api/preparations/households` | Admin | Thêm hộ khách mời. Body: `{ occasion_key, name, invited?, response?, people? }` (`response` trong `"" \| "Chưa trả lời" \| "Có về" \| "Không về"`; `people` `1..50` bắt buộc khi và chỉ khi `response === "Có về"`). | `201 MemorialHouseholdItem` |
+| `PATCH /api/preparations/households/:id` | Admin | Cập nhật hộ khách mời. Body: `{ name?, invited?, response?, people? }`. | `200 MemorialHouseholdItem` |
+| `DELETE /api/preparations/households/:id` | Admin | Xóa hộ khách mời. | `200 { ok: true, id }` |
+
+---
+
+## 7. Ký ức gia đình (`MemoriesController` — `/api/memories`)
+
+> Bảo vệ bởi `@UseGuards(FamilyAccessGuard)` (`202612130002_s3_08_memories.sql`). Media lưu tại private bucket `memories` theo đường dẫn `<family_owner_id>/<author_id>/<filename>`.
+
+| Method & Path | Quyền | Mô tả & Payload | Response |
+| --- | --- | --- | --- |
+| `GET /api/memories?occasion_key=<key\|all>&page=<n>&limit=<n>` | Admin / Member | Liệt kê bài viết ký ức phân trang kèm `media` (kèm signed URL), số lượt thích `likes` và trạng thái `liked` của người đang đăng nhập. | `200 { memories: MemoryEntryItem[], total: number, page: number, limit: number }` |
+| `POST /api/memories/media` | Admin / Member (`@MemberAllowed()`) | Upload media (`multipart/form-data`, field `file`). MIME whitelist: ảnh `image/jpeg\|png\|webp\|gif` `<= 5MB`; video `video/mp4\|webm\|quicktime` `<= 25MB`. | `201 MemoryMediaItem` (`{ id, kind, name, path, url, mime_type, size }`) |
+| `GET /api/memories/media/signed-url?path=<storage_path>` | Admin / Member | Xin cấp lại signed URL cho tệp trong bucket `memories` thuộc gia đình hiện tại. | `200 { path, url }` |
+| `POST /api/memories` | Admin / Member (`@MemberAllowed()`) | Tạo bài viết ký ức mới. Body: `{ occasionKey, occasionTitle?, title, content, media? }`. | `201 MemoryEntryItem` |
+| `PATCH /api/memories/:id` | Tác giả / Admin (`@MemberAllowed()`) | Chỉnh sửa ký ức (chỉ tác giả bài viết hoặc Admin cùng gia đình). Body: `{ occasionKey?, occasionTitle?, title?, content?, media? }`. | `200 MemoryEntryItem` |
+| `DELETE /api/memories/:id` | Tác giả / Admin (`@MemberAllowed()`) | Xóa ký ức (tác giả hoặc Admin cùng gia đình). | `200 { ok: true, id }` |
+| `POST /api/memories/:id/like` | Admin / Member (`@MemberAllowed()`) | Bật/tắt lượt thích bài viết (`family_memory_likes`). | `201 { id, liked, likes }` |
+
+---
+
+## 8. Gói dịch vụ & Tạo gia đình (`PlansController` — `/api/plans`)
+
+| Method & Path | Auth | Mô tả |
+| --- | --- | --- |
+| `GET /api/plans` | Công khai | Trả về danh sách 3 gói tĩnh `PLANS`: `small` (`99,000` VND/năm, 31 seats), `big` (`249,000` VND/năm, 100 seats), `payg` (`3,500` VND/tài khoản/năm, `member_limit: null`). |
+| `POST /api/plans/checkout` | Công khai | **[MOCK PAYMENT]** Hiện tạo/tìm user Supabase Auth (gắn `hh_must_change_password: true` nếu tạo mới) và gọi `provision_family` RPC ngay không qua cổng thanh toán. Body: `{ plan_id, family_name, email, full_name }`. Trả về `{ family_id, family_name, plan, amount, email, temp_password }`. |
+
+> **[PROPOSED / Sprint 4]:** Thay thế mock `POST /api/plans/checkout` bằng luồng giao dịch idempotent (`payment_transactions` + webhook HMAC) theo [docs/architecture/adr-payment-and-security.md](../architecture/adr-payment-and-security.md).

@@ -1,0 +1,172 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="940" viewBox="0 0 1440 940" role="img" aria-labelledby="title desc">
+  <title id="title">Kiến trúc hệ thống Hương Hỏa (SSOT)</title>
+  <desc id="desc">Sơ đồ kiến trúc thực tế giữa Frontend React 19 (fetch + Nginx SPA/proxy), Backend NestJS 12 (FamilyAccessGuard + x-family-id), và Supabase (Auth, PostgreSQL RLS/RPC, Private Storage portraits &amp; memories).</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbf5e7"/>
+      <stop offset="100%" stop-color="#f2e9d2"/>
+    </linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#fcf8ee"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto-start-reverse">
+      <path d="M0,0 L11,5.5 L0,11 z" fill="#344b24"/>
+    </marker>
+    <marker id="arrow-gold" markerWidth="11" markerHeight="11" refX="9" refY="5.5" orient="auto-start-reverse">
+      <path d="M0,0 L11,5.5 L0,11 z" fill="#8b6b32"/>
+    </marker>
+    <style>
+      .title { font: 700 30px 'Georgia', serif; fill: #263919; }
+      .subtitle { font: 700 18px 'Georgia', serif; fill: #344b24; }
+      .label { font: 700 15px 'Helvetica Neue', Arial, sans-serif; fill: #243419; }
+      .small { font: 500 12.5px 'Helvetica Neue', Arial, sans-serif; fill: #3c4d31; }
+      .mono { font: 600 11.5px 'Courier New', monospace; fill: #2d3e22; }
+      .panel { fill: url(#panel); stroke: #d7c7a4; stroke-width: 1.6; rx: 16; }
+      .box { fill: #ffffff; stroke: #344b24; stroke-width: 2; rx: 12; }
+      .box-soft { fill: #f9f5eb; stroke: #a8894e; stroke-width: 1.6; rx: 10; }
+      .db { fill: #f3f7ef; stroke: #344b24; stroke-width: 2; rx: 12; }
+      .chip { fill: #e7efe0; stroke: #5a7744; stroke-width: 1.2; rx: 8; }
+      .chip-warn { fill: #fdf1dc; stroke: #b7791f; stroke-width: 1.2; rx: 8; }
+      .line { stroke: #344b24; stroke-width: 2.2; fill: none; marker-end: url(#arrow); }
+      .line-dashed { stroke: #8b6b32; stroke-width: 1.8; fill: none; stroke-dasharray: 7 5; marker-end: url(#arrow-gold); }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1440" height="940" fill="url(#bg)"/>
+
+  <text x="720" y="48" text-anchor="middle" class="title">Hương Hỏa — Kiến trúc Hệ thống Thực tế (SSOT)</text>
+  <text x="720" y="76" text-anchor="middle" class="small">React 19 + Vite + Plain CSS (fetch)  →  NestJS 12 (FamilyAccessGuard &amp; x-family-id)  →  Supabase (Auth, PostgreSQL RLS/RPC, Storage)</text>
+
+  <!-- Section 1: Runtime Components -->
+  <rect x="36" y="100" width="1368" height="450" class="panel"/>
+  <text x="64" y="136" class="subtitle">1. Kiến trúc 3 tầng &amp; Ranh giới bảo mật (Node 22 LTS + GitHub Actions CI + Docker/Nginx)</text>
+
+  <!-- Browser / Client -->
+  <rect x="64" y="164" width="330" height="354" class="box"/>
+  <text x="229" y="196" text-anchor="middle" class="label">Frontend SPA (client/)</text>
+  <text x="229" y="218" text-anchor="middle" class="small">React 19.3 + Vite 8 + TS 5.9 + 11 Plain CSS</text>
+
+  <rect x="86" y="238" width="286" height="68" class="box-soft"/>
+  <text x="229" y="261" text-anchor="middle" class="label">Features &amp; Routing (App.tsx)</text>
+  <text x="229" y="280" text-anchor="middle" class="small">Home (UpcomingMemorials), Family, Calendar</text>
+  <text x="229" y="297" text-anchor="middle" class="small">(AnniversaryTable), Preparation, Memories, Accounts</text>
+
+  <rect x="86" y="318" width="286" height="72" class="box-soft"/>
+  <text x="229" y="341" text-anchor="middle" class="label">HTTP Client (lib/api.ts)</text>
+  <text x="229" y="360" text-anchor="middle" class="mono">fetch() + Bearer JWT + x-family-id</text>
+  <text x="229" y="378" text-anchor="middle" class="small">Single-flight refreshInFlight + session-ended</text>
+
+  <rect x="86" y="402" width="286" height="96" class="chip-warn"/>
+  <text x="229" y="424" text-anchor="middle" class="label">Proxy &amp; Bảo mật Client</text>
+  <text x="229" y="444" text-anchor="middle" class="small">Không giữ SUPABASE_SECRET_KEY</text>
+  <text x="229" y="463" text-anchor="middle" class="small">Vite proxy /api → :3000 (dev)</text>
+  <text x="229" y="482" text-anchor="middle" class="small">Nginx try_files + /api/ (30m body) (Docker)</text>
+
+  <!-- NestJS Backend -->
+  <rect x="474" y="164" width="440" height="354" class="box"/>
+  <text x="694" y="196" text-anchor="middle" class="label">Backend API (server/ — NestJS 12)</text>
+  <text x="694" y="218" text-anchor="middle" class="small">@supabase/supabase-js ^2.120.0 (Không dùng TypeORM)</text>
+
+  <rect x="498" y="236" width="392" height="54" class="chip"/>
+  <text x="694" y="258" text-anchor="middle" class="label">FamilyAccessGuard (@AdminOnly / @MemberAllowed)</text>
+  <text x="694" y="277" text-anchor="middle" class="small">Kiểm tra JWT, must_change_password, role, x-family-id</text>
+
+  <rect x="498" y="302" width="188" height="62" class="box-soft"/>
+  <text x="592" y="324" text-anchor="middle" class="label">Auth &amp; Accounts</text>
+  <text x="592" y="343" text-anchor="middle" class="mono">/api/auth/*</text>
+  <text x="592" y="357" text-anchor="middle" class="mono">/api/accounts/*</text>
+
+  <rect x="702" y="302" width="188" height="62" class="box-soft"/>
+  <text x="796" y="324" text-anchor="middle" class="label">Family &amp; Plans</text>
+  <text x="796" y="343" text-anchor="middle" class="mono">/api/family/*</text>
+  <text x="796" y="357" text-anchor="middle" class="mono">/api/plans/*</text>
+
+  <rect x="498" y="376" width="188" height="62" class="box-soft"/>
+  <text x="592" y="398" text-anchor="middle" class="label">Preparations &amp; Memories</text>
+  <text x="592" y="417" text-anchor="middle" class="mono">/api/preparations/*</text>
+  <text x="592" y="431" text-anchor="middle" class="mono">/api/memories/*</text>
+
+  <rect x="702" y="376" width="188" height="62" class="box-soft"/>
+  <text x="796" y="398" text-anchor="middle" class="label">Âm lịch &amp; Supabase</text>
+  <text x="796" y="417" text-anchor="middle" class="small">Hồ Ngọc Đức (1801–2198)</text>
+  <text x="796" y="431" text-anchor="middle" class="small">SupabaseService (Anon/User/Admin)</text>
+
+  <rect x="498" y="450" width="392" height="48" class="chip-warn"/>
+  <text x="694" y="472" text-anchor="middle" class="small">@nestjs/observe chỉ bật khi có OBSERVE_APP_KEY/SECRET thật</text>
+  <text x="694" y="489" text-anchor="middle" class="small">Sprint 4 [PROPOSED]: PayOS Webhook HMAC + @nestjs/throttler</text>
+
+  <!-- Supabase Platform -->
+  <rect x="994" y="164" width="382" height="354" class="db"/>
+  <text x="1185" y="196" text-anchor="middle" class="label">Supabase Cloud / PostgreSQL</text>
+  <text x="1185" y="218" text-anchor="middle" class="small">11 SQL Migrations (202611280001 → 202612130002)</text>
+
+  <rect x="1018" y="236" width="334" height="58" class="box-soft"/>
+  <text x="1185" y="258" text-anchor="middle" class="label">Supabase Auth &amp; Revoked Sessions</text>
+  <text x="1185" y="278" text-anchor="middle" class="small">JWT, app_metadata flags, private.hh_revoked_sessions</text>
+
+  <rect x="1018" y="306" width="334" height="122" class="box-soft"/>
+  <text x="1185" y="328" text-anchor="middle" class="label">PostgreSQL + RLS + SECURITY DEFINER RPC</text>
+  <text x="1185" y="349" text-anchor="middle" class="small">families · family_accounts · family_members</text>
+  <text x="1185" y="367" text-anchor="middle" class="small">deceased_profiles · favorite_foods</text>
+  <text x="1185" y="385" text-anchor="middle" class="small">memorial_tasks · memorial_households</text>
+  <text x="1185" y="403" text-anchor="middle" class="small">family_memories · family_memory_likes</text>
+  <text x="1185" y="420" text-anchor="middle" class="mono">private.hh_family_owner() · hh_can_read_family()</text>
+
+  <rect x="1018" y="440" width="334" height="60" class="box-soft"/>
+  <text x="1185" y="462" text-anchor="middle" class="label">Private Storage (portraits, memories)</text>
+  <text x="1185" y="482" text-anchor="middle" class="small">Scoped by &lt;family_id&gt;/* · Signed URLs</text>
+
+  <!-- Arrows Section 1 -->
+  <path d="M394 295 L474 295" class="line"/>
+  <text x="434" y="284" text-anchor="middle" class="small">HTTPS JSON</text>
+  <path d="M474 345 L394 345" class="line-dashed"/>
+  <text x="434" y="364" text-anchor="middle" class="small">JSON / 401</text>
+
+  <path d="M914 295 L994 295" class="line"/>
+  <text x="954" y="284" text-anchor="middle" class="small">JWT + RPC</text>
+  <path d="M994 345 L914 345" class="line-dashed"/>
+  <text x="954" y="364" text-anchor="middle" class="small">RLS Rows</text>
+
+  <!-- Section 2: Request & Auth Flow -->
+  <rect x="36" y="576" width="1368" height="328" class="panel"/>
+  <text x="64" y="612" class="subtitle">2. Luồng xác thực đa gia đình &amp; Thực thi quyền (End-to-End Request Flow)</text>
+
+  <rect x="64" y="648" width="220" height="86" class="box"/>
+  <text x="174" y="675" text-anchor="middle" class="label">1. Login &amp; Chọn gia phả</text>
+  <text x="174" y="696" text-anchor="middle" class="mono">POST /api/auth/login</text>
+  <text x="174" y="716" text-anchor="middle" class="mono">GET /api/auth/families</text>
+
+  <rect x="334" y="648" width="240" height="86" class="box"/>
+  <text x="454" y="675" text-anchor="middle" class="label">2. Gắn ngữ cảnh x-family-id</text>
+  <text x="454" y="696" text-anchor="middle" class="small">Lưu localStorage (huong_hoa_family)</text>
+  <text x="454" y="716" text-anchor="middle" class="small">Gửi kèm mọi request sau đăng nhập</text>
+
+  <rect x="624" y="648" width="250" height="86" class="box"/>
+  <text x="749" y="675" text-anchor="middle" class="label">3. FamilyAccessGuard</text>
+  <text x="749" y="696" text-anchor="middle" class="small">Chặn must_change_password</text>
+  <text x="749" y="716" text-anchor="middle" class="small">@AdminOnly / @MemberAllowed</text>
+
+  <rect x="924" y="648" width="230" height="86" class="box"/>
+  <text x="1039" y="675" text-anchor="middle" class="label">4. SQL RLS &amp; Triggers</text>
+  <text x="1039" y="696" text-anchor="middle" class="mono">private.hh_family_owner()</text>
+  <text x="1039" y="716" text-anchor="middle" class="small">Cô lập theo family_owner_id</text>
+
+  <rect x="1204" y="648" width="172" height="86" class="box"/>
+  <text x="1290" y="675" text-anchor="middle" class="label">5. Signed Media</text>
+  <text x="1290" y="696" text-anchor="middle" class="small">portraits (300s) &amp;</text>
+  <text x="1290" y="716" text-anchor="middle" class="small">memories (private)</text>
+
+  <path d="M284 691 L334 691" class="line"/>
+  <path d="M574 691 L624 691" class="line"/>
+  <path d="M874 691 L924 691" class="line"/>
+  <path d="M1154 691 L1204 691" class="line"/>
+
+  <rect x="64" y="766" width="1312" height="112" class="box-soft"/>
+  <text x="88" y="796" text-anchor="middle" class="label" style="text-anchor: start;">Ghi chú kiểm thử &amp; vận hành quan trọng:</text>
+  <text x="88" y="820" class="small">• Database test (`test:migrations`, `test:db`) chạy hoàn toàn trên PGlite in-process — không phụ thuộc Docker `postgres` hay chạm dữ liệu Supabase thật.</text>
+  <text x="88" y="842" class="small">• Thuật toán quy đổi âm-dương lịch Hồ Ngọc Đức (`server/src/family/lunar.ts` &amp; `memorial.ts`) đặt tại Backend làm nguồn duy nhất cho Lịch giỗ &amp; Tổng quan.</text>
+  <text x="88" y="864" class="small">• CI GitHub Actions (`.github/workflows/ci.yml`) chạy đầy đủ check FE + BE trên Node 22 LTS cho mọi PR vào `main` / `Develop`.</text>
+</svg>

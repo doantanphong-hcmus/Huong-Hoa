@@ -1,3 +1,6 @@
+> **[ARCHIVED - DO NOT USE AS CURRENT SPEC]**
+> Tài liệu yêu cầu Sprint 0 ban đầu. Xem SSOT hiện tại tại [docs/README.md](../../README.md).
+
 # Yêu cầu chức năng
 
 ## 1. Quản lý thành viên

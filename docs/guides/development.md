@@ -1,0 +1,103 @@
+# Hướng dẫn Phát triển (Development Guide)
+
+Tài liệu SSOT cho thiết lập môi trường lập trình, biến môi trường, seed dữ liệu và vận hành Docker tại máy.
+
+---
+
+## 1. Yêu cầu môi trường
+
+- **Node.js 22 LTS** (`v22.14.0+`, đồng bộ qua `.nvmrc` = `22`).
+- **npm** đi kèm Node 22 (cài đặt riêng cho `server/` và `client/`).
+- Một project **Supabase** đã chạy đủ 11 migrations trong `supabase/migrations/` (xem [supabase-setup.md](../database/supabase-setup.md)).
+- *(Tùy chọn)* Docker Engine + Docker Compose để kiểm tra build container.
+
+---
+
+## 2. Biến môi trường (`.env`)
+
+### Backend (`server/.env` hoặc `.env` tại gốc repo)
+
+`ConfigModule` (`server/src/app.module.ts`) đọc theo thứ tự ưu tiên: biến môi trường tiến trình → `server/.env` → `.env` gốc.
+
+| Biến | Bắt buộc | Mô tả & Fallback |
+| --- | --- | --- |
+| `PORT` | Không | Cổng HTTP của NestJS (mặc định `3000`). |
+| `SUPABASE_URL` | Có | URL project Supabase (fallback: `VITE_SUPABASE_URL`). |
+| `SUPABASE_PUBLISHABLE_KEY` | Có | Anon / Publishable key (fallback: `SUPABASE_ANON_KEY`, `VITE_SUPABASE_PUBLISHABLE_KEY`). |
+| `SUPABASE_SECRET_KEY` | Có (cho Auth Admin) | Service Role / Secret key dùng tạo user & gỡ cờ mật khẩu tạm (fallback: `SUPABASE_SERVICE_ROLE_KEY`). **Không bao giờ** đặt prefix `VITE_` hoặc đưa xuống client. |
+| `CLIENT_ORIGIN` | Khuyến nghị | Danh sách origin CORS phân tách bằng dấu `,` (ví dụ `http://localhost:5173`). |
+| `APP_URL` | Khuyến nghị | URL gốc của Frontend (mặc định dev `http://localhost:5173`). |
+| `OBSERVE_APP_KEY` / `OBSERVE_APP_SECRET` | Không | Khóa cho `@nestjs/observe`. Từ `S3-05`, chỉ kích hoạt khi có cặp key thật. |
+
+### Frontend (`client/.env`)
+
+| Biến | Bắt buộc | Mô tả |
+| --- | --- | --- |
+| `VITE_API_URL` | Không | Để trống khi chạy `npm run dev` (Vite proxy `/api` → `http://localhost:3000`). Chỉ điền nếu trỏ trực tiếp sang backend URL khác. |
+
+---
+
+## 3. Chạy phát triển tại máy
+
+```bash
+# 1. Cài dependencies
+npm --prefix server install
+npm --prefix client install
+
+# 2. Chạy Backend (port 3000)
+npm --prefix server run start:dev
+
+# 3. Chạy Frontend (port 5173) ở terminal khác
+npm --prefix client run dev
+```
+
+---
+
+## 4. Nạp dữ liệu mẫu (Seeding)
+
+### SQL Seeds (`supabase/seeds/`) — Chạy trong Supabase SQL Editor
+- `supabase/seeds/s2_02_member_access.sql`: dữ liệu kiểm thử phân quyền Admin / Member.
+- `supabase/seeds/s2_03_complete_existing.sql`: điền bổ sung trường lịch giỗ âm lịch cho hồ sơ quá cố hiện có (chỉ chạy một lần trên dữ liệu mẫu; điền `target_email` nếu tài khoản thuộc nhiều gia phả).
+- `supabase/seeds/s2_08_full_5gen_seed.sql`: bộ dữ liệu gia phả 5 thế hệ đầy đủ.
+
+### Node Seed Scripts (`server/scripts/`)
+Dùng khi cần sinh nhanh gia phả mẫu lớn qua Supabase Admin API (yêu cầu `SUPABASE_URL` và `SUPABASE_SECRET_KEY` trong env):
+- `node server/scripts/seed-5gen.mjs`
+- `node server/scripts/seed-large-tree.mjs`
+
+---
+
+## 5. Chạy bằng Docker Compose
+
+Hệ thống runtime dùng **Supabase** nên không cần container PostgreSQL cục bộ (dịch vụ `db` cũ được loại bỏ trong `S3-11`, đồng thời thống nhất `node:22-alpine` và bổ sung `client/nginx.conf` cho SPA fallback `try_files` + proxy `/api/` sang `server:3000`).
+
+```bash
+# Build và khởi động server + client
+docker compose up --build
+
+# Chạy nền & xem log
+docker compose up -d --build
+docker compose logs -f server client
+
+# Dừng container
+docker compose down
+```
+
+---
+
+## 6. Kiểm tra trước khi tạo PR
+
+```bash
+# Backend
+npm --prefix server run lint
+npm --prefix server test
+npm --prefix server run test:e2e
+npm --prefix server run test:migrations
+npm --prefix server run test:db
+npm --prefix server run build
+
+# Frontend
+npm --prefix client run check
+```
+
+Xem quy chuẩn commit, nhánh và PR Doc-Sync tại [doc-reorg-and-process.md](../sprints/doc-reorg-and-process.md).

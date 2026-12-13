@@ -1,0 +1,1820 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Báo cáo Kiểm toán Tài liệu Dự án Hương Hỏa (Document Audit Report)</title>
+  <style>
+    :root {
+      --green: #344b24;
+      --green-dark: #243518;
+      --green-soft: #eef3ea;
+      --cream: #fbf5e7;
+      --cream-deep: #f3ead4;
+      --gold: #a8894e;
+      --gold-soft: #f7f0df;
+      --surface: #ffffff;
+      --surface-alt: #fffdf8;
+      --ink: #1f261b;
+      --ink-muted: #596153;
+      --border: #e3dac6;
+
+      --cat-rac-ink: #992424;
+      --cat-rac-bg: #fdecec;
+      --cat-rac-bd: #f0c0c0;
+
+      --cat-cu-ink: #8c5107;
+      --cat-cu-bg: #fef4e2;
+      --cat-cu-bd: #efd29c;
+
+      --cat-sai-ink: #762052;
+      --cat-sai-bg: #faebf3;
+      --cat-sai-bd: #e7b9d2;
+
+      --cat-dung-ink: #245724;
+      --cat-dung-bg: #e9f5e9;
+      --cat-dung-bd: #b3d9b3;
+
+      --tracked-ink: #1d4a6e;
+      --tracked-bg: #e8f1f8;
+      --tracked-bd: #bfd5e8;
+
+      --untracked-ink: #63513a;
+      --untracked-bg: #f3ede2;
+      --untracked-bd: #ddd0ba;
+
+      --shadow-sm: 0 1px 3px rgba(31, 38, 27, 0.06);
+      --shadow-md: 0 6px 20px rgba(31, 38, 27, 0.07);
+      --radius: 12px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+      --font-serif: Georgia, "Times New Roman", Cambria, serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background-color: var(--cream);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 28px 24px 64px;
+    }
+
+    /* Top Editorial Header */
+    .hero {
+      background: linear-gradient(135deg, var(--green) 0%, var(--green-dark) 100%);
+      color: var(--cream);
+      border-radius: 16px;
+      padding: 32px 34px;
+      box-shadow: var(--shadow-md);
+      border: 1px solid rgba(168, 137, 78, 0.4);
+      position: relative;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      right: -60px;
+      top: -60px;
+      width: 240px;
+      height: 240px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(168, 137, 78, 0.22) 0%, rgba(168, 137, 78, 0) 70%);
+      pointer-events: none;
+    }
+
+    .hero-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .hero-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #e4cfa3;
+      margin-bottom: 10px;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-family: var(--font-serif);
+      font-size: clamp(24px, 3vw, 34px);
+      font-weight: 700;
+      line-height: 1.22;
+      color: #ffffff;
+    }
+
+    .hero-subtitle {
+      margin: 0;
+      color: #e9e4d5;
+      max-width: 820px;
+      font-size: 15px;
+    }
+
+    .hero-actions {
+      display: flex;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .btn-print {
+      appearance: none;
+      border: 1px solid rgba(251, 245, 231, 0.45);
+      background: rgba(251, 245, 231, 0.12);
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-print:hover {
+      background: rgba(251, 245, 231, 0.22);
+      border-color: #e4cfa3;
+    }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid rgba(251, 245, 231, 0.18);
+    }
+
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #f9f3e5;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12.5px;
+    }
+
+    .meta-pill code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #f3dfb5;
+    }
+
+    /* Section Heading */
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: 21px;
+      color: var(--green-dark);
+      margin: 30px 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .section-tag {
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--gold);
+    }
+
+    /* Executive Summary */
+    .exec-banner {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--gold);
+      border-radius: var(--radius);
+      padding: 20px 24px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 22px;
+    }
+
+    .exec-banner h2 {
+      margin: 0 0 10px;
+      font-family: var(--font-serif);
+      font-size: 18px;
+      color: var(--green);
+    }
+
+    .exec-banner p {
+      margin: 0 0 10px;
+      font-size: 14.5px;
+      color: var(--ink);
+    }
+
+    .exec-banner p:last-child {
+      margin-bottom: 0;
+    }
+
+    .verdict-box {
+      margin-top: 12px;
+      padding: 12px 15px;
+      background: var(--gold-soft);
+      border: 1px solid #e2cf9e;
+      border-radius: 8px;
+      font-size: 13.5px;
+      color: #4d3b14;
+    }
+
+    /* KPI Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .kpi-card.accent-total { border-top: 4px solid var(--green); }
+    .kpi-card.accent-rac { border-top: 4px solid var(--cat-rac-ink); }
+    .kpi-card.accent-cu { border-top: 4px solid var(--cat-cu-ink); }
+    .kpi-card.accent-sai { border-top: 4px solid var(--cat-sai-ink); }
+    .kpi-card.accent-dung { border-top: 4px solid var(--cat-dung-ink); }
+    .kpi-card.accent-untracked { border-top: 4px solid var(--gold); }
+
+    .kpi-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      color: var(--ink);
+      line-height: 1.15;
+    }
+
+    .kpi-sub {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Charts Row */
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 18px;
+      margin-bottom: 24px;
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .chart-card h3 {
+      margin: 0 0 4px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--green-dark);
+    }
+
+    .chart-caption {
+      margin: 0 0 16px;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    .donut-wrap {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .legend-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 220px;
+      flex: 1;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13.5px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+    }
+
+    .legend-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 600;
+    }
+
+    .dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 3px;
+      flex-shrink: 0;
+    }
+
+    .legend-val {
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      color: var(--ink-muted);
+    }
+
+    /* Baseline 3-col */
+    .baseline-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .baseline-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .baseline-card h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--green);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .baseline-card ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+
+    .baseline-card li {
+      margin-bottom: 6px;
+    }
+
+    .baseline-card code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--cream);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    .status-pass {
+      color: var(--cat-dung-ink);
+      font-weight: 700;
+    }
+
+    .status-fail {
+      color: var(--cat-rac-ink);
+      font-weight: 700;
+    }
+
+    /* Summary Table */
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow-x: auto;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 26px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: var(--cream-deep);
+      color: var(--green-dark);
+      font-weight: 700;
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    td.num, th.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr.total-row td {
+      background: var(--green-soft);
+      font-weight: 700;
+      border-top: 2px solid var(--green);
+    }
+
+    /* Filter Bar */
+    .filter-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 18px;
+      position: sticky;
+      top: 10px;
+      z-index: 20;
+    }
+
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .filter-row + .filter-row {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+    }
+
+    .filter-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--ink);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .filter-btn:hover {
+      border-color: var(--gold);
+      background: var(--gold-soft);
+    }
+
+    .filter-btn.active {
+      background: var(--green);
+      color: #ffffff;
+      border-color: var(--green);
+    }
+
+    .filter-btn[data-cat="rac"].active { background: var(--cat-rac-ink); border-color: var(--cat-rac-ink); }
+    .filter-btn[data-cat="cu"].active { background: var(--cat-cu-ink); border-color: var(--cat-cu-ink); }
+    .filter-btn[data-cat="sai"].active { background: var(--cat-sai-ink); border-color: var(--cat-sai-ink); }
+    .filter-btn[data-cat="dung"].active { background: var(--cat-dung-ink); border-color: var(--cat-dung-ink); }
+
+    .search-wrap {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex: 1;
+      min-width: 240px;
+      max-width: 440px;
+    }
+
+    .search-input {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-family: var(--font-sans);
+      background: var(--surface-alt);
+      color: var(--ink);
+    }
+
+    .search-input:focus {
+      outline: 2px solid rgba(52, 75, 36, 0.25);
+      border-color: var(--green);
+    }
+
+    .utility-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .btn-subtle {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--cream);
+      color: var(--green-dark);
+      padding: 6px 11px;
+      border-radius: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-subtle:hover {
+      background: var(--cream-deep);
+    }
+
+    .count-indicator {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      white-space: nowrap;
+    }
+
+    .badge-rac { color: var(--cat-rac-ink); background: var(--cat-rac-bg); border-color: var(--cat-rac-bd); }
+    .badge-cu { color: var(--cat-cu-ink); background: var(--cat-cu-bg); border-color: var(--cat-cu-bd); }
+    .badge-sai { color: var(--cat-sai-ink); background: var(--cat-sai-bg); border-color: var(--cat-sai-bd); }
+    .badge-dung { color: var(--cat-dung-ink); background: var(--cat-dung-bg); border-color: var(--cat-dung-bd); }
+
+    .badge-tracked { color: var(--tracked-ink); background: var(--tracked-bg); border-color: var(--tracked-bd); }
+    .badge-untracked { color: var(--untracked-ink); background: var(--untracked-bg); border-color: var(--untracked-bd); }
+
+    /* Evidence Cards */
+    .cards-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .doc-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+      transition: border-color 0.15s ease;
+    }
+
+    .doc-card:hover {
+      border-color: var(--gold);
+    }
+
+    .doc-card.cat-rac { border-left: 4px solid var(--cat-rac-ink); }
+    .doc-card.cat-cu { border-left: 4px solid var(--cat-cu-ink); }
+    .doc-card.cat-sai { border-left: 4px solid var(--cat-sai-ink); }
+    .doc-card.cat-dung { border-left: 4px solid var(--cat-dung-ink); }
+
+    .doc-header {
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      cursor: pointer;
+      user-select: none;
+      background: var(--surface);
+    }
+
+    .doc-header:hover {
+      background: var(--surface-alt);
+    }
+
+    .doc-title-block {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .doc-path-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .doc-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-muted);
+      background: var(--cream);
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    .doc-path {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--green-dark);
+      word-break: break-all;
+    }
+
+    .doc-meta-line {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .doc-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .toggle-chevron {
+      font-size: 12px;
+      color: var(--ink-muted);
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      font-weight: 600;
+    }
+
+    .doc-body {
+      display: none;
+      padding: 0 18px 18px;
+      border-top: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+
+    .doc-card.open .doc-body {
+      display: block;
+    }
+
+    .evidence-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .evidence-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 13px 15px;
+    }
+
+    .evidence-box.claims {
+      border-top: 3px solid var(--gold);
+    }
+
+    .evidence-box.reality {
+      border-top: 3px solid var(--green);
+    }
+
+    .evidence-label {
+      font-size: 11.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+      color: var(--ink-muted);
+    }
+
+    .evidence-box.claims .evidence-label { color: #7a5c22; }
+    .evidence-box.reality .evidence-label { color: var(--green); }
+
+    .evidence-text {
+      font-size: 13.5px;
+      color: var(--ink);
+      margin: 0;
+    }
+
+    .evidence-text code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      background: var(--cream);
+      padding: 1px 5px;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+    }
+
+    .action-strip {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: var(--green-soft);
+      border: 1px solid #cddbc2;
+      font-size: 13px;
+      color: var(--green-dark);
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .action-strip strong {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 40px 20px;
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      color: var(--ink-muted);
+      font-size: 14.5px;
+      display: none;
+    }
+
+    /* Root Cause Cards */
+    .rca-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .rca-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow-sm);
+    }
+
+    .rca-num {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--cream);
+      background: var(--green);
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .rca-card h4 {
+      margin: 0 0 6px;
+      font-size: 15px;
+      color: var(--green-dark);
+    }
+
+    .rca-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--ink-muted);
+    }
+
+    .footer {
+      margin-top: 36px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    @media (max-width: 680px) {
+      .container { padding: 16px 14px 48px; }
+      .hero { padding: 22px 18px; }
+      .charts-grid { grid-template-columns: 1fr; }
+      .filter-panel { position: static; }
+    }
+
+    @media print {
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      body {
+        background: #ffffff !important;
+        font-size: 11pt;
+      }
+      .container {
+        max-width: 100%;
+        padding: 0;
+      }
+      .hero-actions,
+      .filter-panel,
+      .toggle-chevron {
+        display: none !important;
+      }
+      .doc-card {
+        break-inside: avoid;
+        box-shadow: none !important;
+        margin-bottom: 8px;
+      }
+      .doc-body {
+        display: block !important;
+      }
+      .kpi-card, .chart-card, .baseline-card, .rca-card, .exec-banner, .table-wrap {
+        box-shadow: none !important;
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- HEADER -->
+    <header class="hero">
+      <div class="hero-top">
+        <div>
+          <div class="hero-eyebrow">Hương Hỏa · Kiểm toán Tài liệu Dự án (Vấn đề số 2)</div>
+          <h1>Báo cáo Kiểm toán Tài liệu Dự án Hương Hỏa</h1>
+          <p class="hero-subtitle">
+            Đánh giá toàn diện 34 tệp tài liệu, báo cáo, đặc tả và kết xuất kiến trúc dựa trên đối chiếu thực chứng với mã nguồn, cấu trúc Supabase, lịch sử Git và kết quả kiểm thử thực tế.
+          </p>
+        </div>
+        <div class="hero-actions">
+          <button type="button" class="btn-print" onclick="window.print()">In / Xuất PDF</button>
+        </div>
+      </div>
+      <div class="meta-strip">
+        <span class="meta-pill">Ngày kiểm toán: <code>2026-12-13</code></span>
+        <span class="meta-pill">Local main: <code>40b083f</code> (ahead 62 commits)</span>
+        <span class="meta-pill">Nhánh chưa merge: <code>origin/S2-06 (f4a2801)</code></span>
+        <span class="meta-pill">Phạm vi: <code>34 tệp</code> (14 Tracked · 20 Untracked)</span>
+        <span class="meta-pill">Tổng dung lượng: <code>4,504,166 B (~4.30 MB)</code></span>
+      </div>
+    </header>
+
+    <!-- EXECUTIVE SUMMARY -->
+    <section class="exec-banner">
+      <h2>1. Tóm tắt điều hành (Executive Summary)</h2>
+      <p>
+        Hệ thống tài liệu của dự án <strong>Hương Hỏa</strong> hiện đang rơi vào trạng thái <strong>trôi dạt nghiêm trọng (severe documentation drift)</strong>. Trong tổng số <strong>34 tệp tài liệu</strong> được kiểm toán, chỉ có <strong>3 tệp (8.8%)</strong> còn sử dụng được (và đều cần cập nhật nhỏ), trong khi <strong>31 tệp (91.2%)</strong> là tài liệu rác (15), đã cũ/lỗi thời (10), hoặc chứa thông tin sai lệch trực tiếp với mã nguồn (6).
+      </p>
+      <p>
+        Đáng chú ý, có tới <strong>20/34 tệp (58.8%)</strong> đang ở trạng thái <em>Untracked</em> ngoài kiểm soát của Git, và riêng nhóm <strong>Tài liệu rác (15 tệp)</strong> đã chiếm <strong>4,231,903 bytes (94.0% tổng dung lượng tài liệu)</strong> do chứa bản xuất HTML nhúng ảnh base64 (~3.02 MB) và thư mục <code>.archify/</code> (~1.01 MB) từ ngày 23/11.
+      </p>
+      <div class="verdict-box">
+        <strong>Kết luận PM / Tech Lead:</strong> Không thể dùng bộ tài liệu hiện tại làm Nguồn Sự Thật Duy Nhất (SSOT). Cần dọn sạch 15 tệp rác, đưa 10 tệp đã cũ vào kho lưu trữ lịch sử, gắn cảnh báo/viết lại 6 tệp sai sự thật (đặc biệt là <code>README.md</code>, <code>docs/api.md</code>, <code>docs/system-architecture.svg</code> và hai báo cáo học phần chứa đường dẫn ảo), đồng thời vá 3 tệp còn dùng được trước khi bước vào Sprint 3.
+      </div>
+    </section>
+
+    <!-- KPI CARDS -->
+    <section class="kpi-grid" aria-label="Các chỉ số kiểm toán chính">
+      <div class="kpi-card accent-total">
+        <span class="kpi-label">Tổng tài liệu kiểm toán</span>
+        <span class="kpi-value">34</span>
+        <span class="kpi-sub">14 Tracked · 20 Untracked · 4.30 MB</span>
+      </div>
+      <div class="kpi-card accent-rac">
+        <span class="kpi-label">Tài liệu rác</span>
+        <span class="kpi-value">15</span>
+        <span class="kpi-sub">44.1% · 4,231,903 B (94.0% dung lượng)</span>
+      </div>
+      <div class="kpi-card accent-cu">
+        <span class="kpi-label">Tài liệu đã cũ</span>
+        <span class="kpi-value">10</span>
+        <span class="kpi-sub">29.4% · 76,762 B (75.0 KB)</span>
+      </div>
+      <div class="kpi-card accent-sai">
+        <span class="kpi-label">Không đúng sự thật</span>
+        <span class="kpi-value">6</span>
+        <span class="kpi-sub">17.6% · 185,364 B (181.0 KB)</span>
+      </div>
+      <div class="kpi-card accent-dung">
+        <span class="kpi-label">Có thể dùng được</span>
+        <span class="kpi-value">3</span>
+        <span class="kpi-sub">8.8% · 10,137 B (9.9 KB) · Cần vá nhẹ</span>
+      </div>
+      <div class="kpi-card accent-untracked">
+        <span class="kpi-label">Tỷ lệ Untracked</span>
+        <span class="kpi-value">58.8%</span>
+        <span class="kpi-sub">20/34 tệp nằm ngoài Git history</span>
+      </div>
+    </section>
+
+    <!-- SVG CHARTS -->
+    <section class="charts-grid" aria-label="Biểu đồ trực quan phân bổ tài liệu">
+      <!-- Chart 1: Donut Chart -->
+      <div class="chart-card">
+        <h3>Phân bổ 34 tài liệu theo chất lượng</h3>
+        <p class="chart-caption">Tỷ trọng số lượng tệp theo 4 nhóm phân loại kiểm toán</p>
+        <div class="donut-wrap">
+          <svg width="190" height="190" viewBox="0 0 190 190" role="img" aria-label="Biểu đồ tròn phân bổ 4 nhóm tài liệu: Rác 15, Cũ 10, Sai sự thật 6, Dùng được 3">
+            <circle cx="95" cy="95" r="72" fill="none" stroke="#efe8d8" stroke-width="26"></circle>
+            <!-- Circumference = 2 * pi * 72 = 452.3893 -->
+            <!-- Rac: 15/34 = 199.5835 -->
+            <circle cx="95" cy="95" r="72" fill="none" stroke="#992424" stroke-width="26"
+              stroke-dasharray="199.5835 252.8058" stroke-dashoffset="0"
+              transform="rotate(-90 95 95)"></circle>
+            <!-- Cu: 10/34 = 133.0557, offset = -199.5835 -->
+            <circle cx="95" cy="95" r="72" fill="none" stroke="#8c5107" stroke-width="26"
+              stroke-dasharray="133.0557 319.3336" stroke-dashoffset="-199.5835"
+              transform="rotate(-90 95 95)"></circle>
+            <!-- Sai: 6/34 = 79.8334, offset = -(199.5835 + 133.0557) = -332.6392 -->
+            <circle cx="95" cy="95" r="72" fill="none" stroke="#762052" stroke-width="26"
+              stroke-dasharray="79.8334 372.5559" stroke-dashoffset="-332.6392"
+              transform="rotate(-90 95 95)"></circle>
+            <!-- Dung: 3/34 = 39.9167, offset = -412.4726 -->
+            <circle cx="95" cy="95" r="72" fill="none" stroke="#245724" stroke-width="26"
+              stroke-dasharray="39.9167 412.4726" stroke-dashoffset="-412.4726"
+              transform="rotate(-90 95 95)"></circle>
+            <text x="95" y="90" text-anchor="middle" font-size="28" font-weight="800" fill="#1f261b">34</text>
+            <text x="95" y="110" text-anchor="middle" font-size="11.5" font-weight="600" fill="#596153">TỆP TÀI LIỆU</text>
+          </svg>
+          <ul class="legend-list">
+            <li class="legend-item">
+              <span class="legend-left"><span class="dot" style="background:#992424"></span>(1) Tài liệu rác</span>
+              <span class="legend-val">15 (44.1%)</span>
+            </li>
+            <li class="legend-item">
+              <span class="legend-left"><span class="dot" style="background:#8c5107"></span>(2) Tài liệu đã cũ</span>
+              <span class="legend-val">10 (29.4%)</span>
+            </li>
+            <li class="legend-item">
+              <span class="legend-left"><span class="dot" style="background:#762052"></span>(3) Không đúng sự thật</span>
+              <span class="legend-val">6 (17.6%)</span>
+            </li>
+            <li class="legend-item">
+              <span class="legend-left"><span class="dot" style="background:#245724"></span>(4) Có thể dùng được</span>
+              <span class="legend-val">3 (8.8%)</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Chart 2: Stacked Horizontal Bar (Tracked vs Untracked) -->
+      <div class="chart-card">
+        <h3>Tracked vs Untracked theo từng nhóm</h3>
+        <p class="chart-caption">So sánh số lượng tệp được Git theo dõi (14) và tệp ngoài Git (20)</p>
+        <svg viewBox="0 0 480 215" width="100%" height="215" role="img" aria-label="Biểu đồ cột ngang xếp chồng Tracked và Untracked theo từng nhóm">
+          <!-- Legend top -->
+          <rect x="132" y="4" width="12" height="12" rx="3" fill="#1d4a6e"></rect>
+          <text x="149" y="14" font-size="12" font-weight="600" fill="#1f261b">Tracked (14)</text>
+          <rect x="252" y="4" width="12" height="12" rx="3" fill="#a8894e"></rect>
+          <text x="269" y="14" font-size="12" font-weight="600" fill="#1f261b">Untracked (20)</text>
+
+          <!-- Scale: x=132 to x=432 => 300px for 15 files (20px per file) -->
+          <!-- Grid lines -->
+          <line x1="132" y1="30" x2="132" y2="188" stroke="#d9d0bd" stroke-width="1"></line>
+          <line x1="232" y1="30" x2="232" y2="188" stroke="#efe8d8" stroke-width="1" stroke-dasharray="3 3"></line>
+          <line x1="332" y1="30" x2="332" y2="188" stroke="#efe8d8" stroke-width="1" stroke-dasharray="3 3"></line>
+          <line x1="432" y1="30" x2="432" y2="188" stroke="#efe8d8" stroke-width="1" stroke-dasharray="3 3"></line>
+          <text x="132" y="204" font-size="11" fill="#596153" text-anchor="middle">0</text>
+          <text x="232" y="204" font-size="11" fill="#596153" text-anchor="middle">5</text>
+          <text x="332" y="204" font-size="11" fill="#596153" text-anchor="middle">10</text>
+          <text x="432" y="204" font-size="11" fill="#596153" text-anchor="middle">15</text>
+
+          <!-- Row 1: Rác (3 Tracked = 60px, 12 Untracked = 240px) -->
+          <text x="122" y="54" font-size="12.5" font-weight="700" fill="#992424" text-anchor="end">Tài liệu rác</text>
+          <rect x="132" y="38" width="60" height="24" rx="4" fill="#1d4a6e"></rect>
+          <text x="162" y="54" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+          <rect x="194" y="38" width="238" height="24" rx="4" fill="#a8894e"></rect>
+          <text x="313" y="54" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">12</text>
+          <text x="440" y="54" font-size="12" font-weight="700" fill="#1f261b">15</text>
+
+          <!-- Row 2: Đã cũ (5 Tracked = 100px, 5 Untracked = 100px) -->
+          <text x="122" y="94" font-size="12.5" font-weight="700" fill="#8c5107" text-anchor="end">Tài liệu đã cũ</text>
+          <rect x="132" y="78" width="100" height="24" rx="4" fill="#1d4a6e"></rect>
+          <text x="182" y="94" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+          <rect x="234" y="78" width="98" height="24" rx="4" fill="#a8894e"></rect>
+          <text x="283" y="94" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">5</text>
+          <text x="342" y="94" font-size="12" font-weight="700" fill="#1f261b">10</text>
+
+          <!-- Row 3: Sai sự thật (3 Tracked = 60px, 3 Untracked = 60px) -->
+          <text x="122" y="134" font-size="12.5" font-weight="700" fill="#762052" text-anchor="end">Sai sự thật</text>
+          <rect x="132" y="118" width="60" height="24" rx="4" fill="#1d4a6e"></rect>
+          <text x="162" y="134" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+          <rect x="194" y="118" width="58" height="24" rx="4" fill="#a8894e"></rect>
+          <text x="223" y="134" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+          <text x="262" y="134" font-size="12" font-weight="700" fill="#1f261b">6</text>
+
+          <!-- Row 4: Dùng được (3 Tracked = 60px, 0 Untracked) -->
+          <text x="122" y="174" font-size="12.5" font-weight="700" fill="#245724" text-anchor="end">Dùng được</text>
+          <rect x="132" y="158" width="60" height="24" rx="4" fill="#1d4a6e"></rect>
+          <text x="162" y="174" font-size="11.5" font-weight="700" fill="#ffffff" text-anchor="middle">3</text>
+          <text x="202" y="174" font-size="12" font-weight="700" fill="#1f261b">3 (0 untracked)</text>
+        </svg>
+      </div>
+    </section>
+
+    <!-- SOURCE OF TRUTH BASELINE -->
+    <h2 class="section-title">
+      <span>2. Cơ sở tham chiếu sự thật (Source-of-Truth Baseline)</span>
+      <span class="section-tag">main 40b083f · origin/S2-06 f4a2801</span>
+    </h2>
+    <section class="baseline-grid">
+      <div class="baseline-card">
+        <h3>Trạng thái Git &amp; Nhánh</h3>
+        <ul>
+          <li><code>main</code> local ở <code>40b083f</code> (đi trước <code>origin/main</code> <code>24dacd6</code> 62 commits, chưa push).</li>
+          <li>Đã merge <code>PR #10</code> (<code>plan-purchase-multi-family</code>), <code>feat/ui-ux-improvements</code>, <code>fix/ux-audit-issues</code>, <code>S2-01..S2-05</code>, <code>S2-07</code>.</li>
+          <li>Nhánh remote chưa merge duy nhất: <code>origin/S2-06</code> (<code>f4a2801</code>, +541/-15): thêm <code>lunar-date-vn</code>, đếm ngược 30/60 ngày &amp; bảng ngày giỗ năm.</li>
+        </ul>
+      </div>
+      <div class="baseline-card">
+        <h3>Backend (<code>server/</code>) &amp; Supabase</h3>
+        <ul>
+          <li>NestJS 12 + <code>@supabase/supabase-js</code> + Vitest + PGlite. <code>TypeORM</code> có trong <code>package.json</code> nhưng <strong>không nối</strong> vào <code>AppModule</code>.</li>
+          <li>API thật: <code>/api/auth/*</code> (register khóa 403), <code>/api/accounts/*</code>, <code>/api/family/*</code>, <code>/api/plans/*</code> (checkout là mock). <code>/members</code> là stub bỏ không.</li>
+          <li>9 migrations → 6 bảng UUID (<code>families</code>, <code>family_accounts</code>, <code>family_members</code>, <code>deceased_profiles</code>, <code>favorite_foods</code>, <code>private.hh_revoked_sessions</code>).</li>
+          <li>Test: <code>npm test</code> <span class="status-pass">PASS (41/41)</span>, <code>test:migrations</code> &amp; <code>test:db</code> <span class="status-pass">PASS</span>, <code>test:e2e</code> <span class="status-fail">FAIL 2/20</span> (<code>family.e2e-spec.ts:60</code>, <code>permissions.e2e-spec.ts:181</code>).</li>
+        </ul>
+      </div>
+      <div class="baseline-card">
+        <h3>Frontend (<code>client/</code>) &amp; DevOps</h3>
+        <ul>
+          <li>React 19 + Vite 8 + TS + 11 tệp CSS thuần (<strong>không Tailwind</strong>, không <code>axios</code>, không <code>react-router</code>).</li>
+          <li><code>MemoriesPage</code> dùng <code>localStorage</code> + mất video <code>blob:</code>; <code>PreparationPage</code> dùng state tạm; <code>FamilyPage.tsx:89</code> &amp; <code>HomePage.tsx:49</code> hardcode họ Đoàn.</li>
+          <li>Test: <code>typecheck</code> &amp; <code>lint</code> <span class="status-pass">PASS</span>; <code>verify:calendar</code> &amp; <code>verify:preparation</code> <span class="status-fail">FAIL</span> trên Node v22.14.0.</li>
+          <li><code>.github/</code> <strong>không tồn tại</strong> (zero CI); <code>docker-compose.yml</code> còn dịch vụ <code>db</code> không dùng &amp; Nginx thiếu SPA fallback.</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- SUMMARY METRICS TABLE -->
+    <h2 class="section-title">
+      <span>3. Bảng tổng hợp số liệu kiểm toán</span>
+      <span class="section-tag">100% Khớp Document_Audit_Report.md</span>
+    </h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Phân loại</th>
+            <th class="num">Tracked</th>
+            <th class="num">Untracked</th>
+            <th class="num">Tổng số tệp</th>
+            <th class="num">Tỷ lệ (%)</th>
+            <th class="num">Dung lượng</th>
+            <th class="num">Tỷ lệ dung lượng</th>
+            <th>Hành động khuyến nghị</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge badge-rac">(1) Tài liệu rác</span></td>
+            <td class="num">3</td>
+            <td class="num">12</td>
+            <td class="num"><strong>15</strong></td>
+            <td class="num">44.1%</td>
+            <td class="num">4,231,903 B (~4.04 MB)</td>
+            <td class="num">94.0%</td>
+            <td>Xóa bỏ &amp; thêm quy tắc <code>.gitignore</code></td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-cu">(2) Tài liệu đã cũ</span></td>
+            <td class="num">5</td>
+            <td class="num">5</td>
+            <td class="num"><strong>10</strong></td>
+            <td class="num">29.4%</td>
+            <td class="num">76,762 B (75.0 KB)</td>
+            <td class="num">1.7%</td>
+            <td>Lưu trữ (<code>docs/archive/</code>) hoặc chốt lịch sử</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-sai">(3) Không đúng sự thật</span></td>
+            <td class="num">3</td>
+            <td class="num">3</td>
+            <td class="num"><strong>6</strong></td>
+            <td class="num">17.6%</td>
+            <td class="num">185,364 B (181.0 KB)</td>
+            <td class="num">4.1%</td>
+            <td>Viết lại hoàn toàn hoặc gắn nhãn lưu trữ/học thuật</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-dung">(4) Có thể dùng được</span></td>
+            <td class="num">3</td>
+            <td class="num">0</td>
+            <td class="num"><strong>3</strong></td>
+            <td class="num">8.8%</td>
+            <td class="num">10,137 B (9.9 KB)</td>
+            <td class="num">0.2%</td>
+            <td>Giữ lại &amp; cập nhật bổ sung nhỏ</td>
+          </tr>
+          <tr class="total-row">
+            <td>Tổng cộng</td>
+            <td class="num">14</td>
+            <td class="num">20</td>
+            <td class="num">34</td>
+            <td class="num">100.0%</td>
+            <td class="num">4,504,166 B (~4.30 MB)</td>
+            <td class="num">100.0%</td>
+            <td>—</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- INTERACTIVE AUDIT EXPLORER -->
+    <h2 class="section-title">
+      <span>4. Chi tiết đối chiếu toàn bộ 34 tệp tài liệu</span>
+      <span class="section-tag">Tài liệu khẳng định vs Thực tế mã nguồn</span>
+    </h2>
+
+    <div class="filter-panel" role="region" aria-label="Bộ lọc và tìm kiếm tài liệu">
+      <div class="filter-row">
+        <div class="pill-group" id="cat-filters">
+          <button type="button" class="filter-btn active" data-cat="all">Tất cả (34)</button>
+          <button type="button" class="filter-btn" data-cat="rac">Tài liệu rác (15)</button>
+          <button type="button" class="filter-btn" data-cat="cu">Tài liệu đã cũ (10)</button>
+          <button type="button" class="filter-btn" data-cat="sai">Không đúng sự thật (6)</button>
+          <button type="button" class="filter-btn" data-cat="dung">Có thể dùng được (3)</button>
+        </div>
+        <div class="search-wrap">
+          <input type="search" id="search-box" class="search-input" placeholder="Tìm theo đường dẫn, tác giả, module, từ khóa..." aria-label="Tìm kiếm tài liệu" />
+        </div>
+      </div>
+      <div class="filter-row">
+        <div class="pill-group" id="git-filters">
+          <button type="button" class="filter-btn active" data-git="all">Mọi trạng thái Git (34)</button>
+          <button type="button" class="filter-btn" data-git="tracked">Tracked (14)</button>
+          <button type="button" class="filter-btn" data-git="untracked">Untracked (20)</button>
+        </div>
+        <div class="utility-actions">
+          <span class="count-indicator" id="visible-count">Đang hiển thị 34 / 34 tệp</span>
+          <button type="button" class="btn-subtle" id="btn-expand-all">Mở tất cả</button>
+          <button type="button" class="btn-subtle" id="btn-collapse-all">Thu gọn tất cả</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cards-list" id="cards-container"></div>
+    <div class="empty-state" id="empty-state">
+      Không tìm thấy tệp nào khớp với điều kiện lọc hiện tại. Hãy thử xóa bộ lọc hoặc từ khóa tìm kiếm.
+    </div>
+
+    <!-- ROOT CAUSE ANALYSIS -->
+    <h2 class="section-title">
+      <span>5. Phân tích nguyên nhân gốc rễ trôi dạt tài liệu (Root-Cause Analysis)</span>
+      <span class="section-tag">5 nguyên nhân hệ thống</span>
+    </h2>
+    <section class="rca-grid">
+      <div class="rca-card">
+        <span class="rca-num">RC-01</span>
+        <h4>Đứt gãy giữa Sprint 0 và triển khai thực tế</h4>
+        <p>Khung ban đầu (30/10–07/11) định hướng TypeORM + PostgreSQL local + Axios + <code>/members</code>. Khi chuyển sang Supabase + <code>fetch</code> + CSS thuần ở Sprint 1–2, các tệp gốc như <code>README.md</code>, <code>docs/api.md</code>, <code>docs/system-architecture.svg</code> không bao giờ được cập nhật lại.</p>
+      </div>
+      <div class="rca-card">
+        <span class="rca-num">RC-02</span>
+        <h4>Trộn lẫn báo cáo học phần &amp; tài liệu as-built</h4>
+        <p><code>Analysis_Report.*</code>, <code>Design_Report.*</code> và <code>S0-12.md</code> mô tả hệ thống mục tiêu lý tưởng (12–13 bảng, <code>/api/v1</code>, Tailwind, RSVP, Thu chi) và trích dẫn đường dẫn code giả định, dễ gây nhầm lẫn nghiêm trọng cho dev mới và AI agent.</p>
+      </div>
+      <div class="rca-card">
+        <span class="rca-num">RC-03</span>
+        <h4>Thiếu <code>.gitignore</code> cho artifact sinh tự động</h4>
+        <p>Thư mục <code>.archify/</code> (9 tệp), bản xuất HTML chứa ảnh base64 (~3.18 MB) và nháp <code>UI-UX-ISSUES.md</code> nằm untracked trong working tree, chiếm 94.0% dung lượng tài liệu nhưng không phục vụ vận hành.</p>
+      </div>
+      <div class="rca-card">
+        <span class="rca-num">RC-04</span>
+        <h4>Thiếu cổng Doc-Sync trong PR &amp; thiếu CI</h4>
+        <p>Kho lưu trữ chưa có <code>.github/</code> (zero CI). Các PR lớn hợp nhất liên tiếp (PR #10 multi-family, <code>fix/ux-audit-issues</code>, <code>feat/ui-ux-improvements</code>) làm bộ tài liệu S2-02 và UI/UX audit lỗi thời chỉ sau 1–4 ngày.</p>
+      </div>
+      <div class="rca-card">
+        <span class="rca-num">RC-05</span>
+        <h4>Bảng theo dõi Sprint tĩnh tách rời Git/PR</h4>
+        <p><code>docs/Sprint2_Tracking.md</code> tạo ngày 23/11 với 8/8 task <code>Pending</code> và bị bỏ quên, không phản ánh 6 đầu việc đã merge vào <code>main</code> cũng như nhánh <code>origin/S2-06</code> còn treo.</p>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Báo cáo Kiểm toán Tài liệu Dự án Hương Hỏa · Đồng bộ số liệu 100% với <code>docs/Document_Audit_Report.md</code></span>
+      <span>Kiểm toán chỉ đọc trên <code>main</code> (<code>40b083f</code>) &amp; <code>origin/S2-06</code> (<code>f4a2801</code>) · 2026-12-13</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var AUDIT_ITEMS = [
+        // (1) Tài liệu rác — 15 files
+        {
+          id: 1,
+          path: "docs/database.md",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: true,
+          meta: "Commit 2f59dc2 · 2026-10-30 · Lê Thành Vinh · 0 B",
+          claims: "Tệp placeholder được tạo từ Sprint 0 dành cho tài liệu thiết kế cơ sở dữ liệu.",
+          reality: "Tệp rỗng hoàn toàn (0 bytes). Toàn bộ schema thực tế đang định nghĩa qua 9 migration SQL trong supabase/migrations/ (6 bảng UUID).",
+          action: "Xóa bỏ tệp rỗng (hoặc thay bằng tài liệu schema Supabase chính thức)."
+        },
+        {
+          id: 2,
+          path: "docs/setup.md",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: true,
+          meta: "Commit 2f59dc2 · 2026-10-30 · Lê Thành Vinh · 0 B",
+          claims: "Tệp placeholder dành cho hướng dẫn cài đặt môi trường phát triển.",
+          reality: "Tệp rỗng hoàn toàn (0 bytes). Hướng dẫn cài đặt hiện nằm ở client/README.md và docs/supabase.md.",
+          action: "Xóa bỏ tệp rỗng và quy chuẩn hóa hướng dẫn vào README.md / docs/guides/."
+        },
+        {
+          id: 3,
+          path: "server/README.md",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: true,
+          meta: "Commit 2f59dc2 · 2026-10-30 · Lê Thành Vinh · 7,457 B",
+          claims: "README starter mặc định của NestJS CLI hướng dẫn deploy @nestjs/mau, @nestjs/observe link, npm run test:e2e.",
+          reality: "Boilerplate nguyên bản, hoàn toàn không đề cập cấu hình Supabase, biến môi trường Hương Hỏa, Vitest hay npm run test:migrations / test:db.",
+          action: "Xóa boilerplate mặc định và viết README vận hành server/ thực tế."
+        },
+        {
+          id: 4,
+          path: "docs/Analysis_Report.html",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 20:04 · 3,024,056 B (~2.88 MB)",
+          claims: "Bản xuất HTML phục vụ in ấn của docs/Analysis_Report.md, nhúng sẵn 10 ảnh chụp prototype dạng data:image/ base64.",
+          reality: "Bản sao dư thừa phình dung lượng (chiếm 67% tổng dung lượng toàn bộ 34 tài liệu) của một báo cáo học phần không khớp mã nguồn hiện tại.",
+          action: "Xóa khỏi working tree (không commit file export HTML nặng)."
+        },
+        {
+          id: 5,
+          path: "docs/Design_Report.html",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-12-02 16:13 · 158,700 B",
+          claims: "Bản xuất HTML phục vụ in ấn của docs/Design_Report.md.",
+          reality: "Bản sao dư thừa của tài liệu chứa bảng ánh xạ mã nguồn không tồn tại trong repo.",
+          action: "Xóa khỏi working tree."
+        },
+        {
+          id: 6,
+          path: "docs/ui-ux-audit/UI-UX-ISSUES.md",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-12-09 15:17 · 26,651 B",
+          claims: "Danh sách issue UI/UX (UX-01..UX-40) kèm mô tả chi tiết P0/P1 (UX-01..UX-17).",
+          reality: "Bị thay thế chỉ 11 phút sau bởi docs/ui-ux-audit/ALL-ISSUES.md (UX-01..UX-46) và đã lỗi thời sau fix/ux-audit-issues (bc48e58) & feat/ui-ux-improvements (f4a85ad).",
+          action: "Xóa bản nháp trùng lặp."
+        },
+        {
+          id: 7,
+          path: ".archify/architecture-huong-hoa-20261123-192200/candidate.json",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:26 · 10,425 B",
+          claims: "Dữ liệu ứng viên thành phần kiến trúc do công cụ Archify sinh tự động.",
+          reality: "Chụp snapshot tại commit 08be5ac (prototype ngày 23/11: 'UI-only auth', 'no HTTP calls', Postgres unwired). Hoàn toàn lỗi thời.",
+          action: "Xóa toàn bộ .archify/ và thêm vào .gitignore."
+        },
+        {
+          id: 8,
+          path: ".archify/architecture-huong-hoa-20261123-192200/huong-hoa.html",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:25 · 950,766 B",
+          claims: "Trang sơ đồ kiến trúc HTML tương tác sinh tự động từ snapshot 08be5ac.",
+          reality: "Phản ánh prototype 23/11 trước toàn bộ Sprint 2 (Auth, Accounts, Family, Lunar, Print, Plans). Nặng ~950 KB.",
+          action: "Xóa cùng thư mục .archify/ & thêm vào .gitignore."
+        },
+        {
+          id: 9,
+          path: ".archify/architecture-huong-hoa-20261123-192200/huong-hoa.delivery.json",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:25 · 646 B",
+          claims: "Metadata đóng gói đầu ra của Archify.",
+          reality: "Tệp trung gian nội bộ sinh tự động ngày 23/11, không phục vụ dự án.",
+          action: "Xóa cùng thư mục .archify/."
+        },
+        {
+          id: 10,
+          path: ".archify/architecture-huong-hoa-20261123-192200/huong-hoa.finalize.json",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:25 · 12,923 B",
+          claims: "Nhật ký finalize vòng 1 của Archify.",
+          reality: "Tệp log trung gian sinh tự động từ snapshot 08be5ac.",
+          action: "Xóa cùng thư mục .archify/."
+        },
+        {
+          id: 11,
+          path: ".archify/architecture-huong-hoa-20261123-192200/huong-hoa.finalize-summary.json",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:25 · 2,301 B",
+          claims: "Bản tóm tắt finalize vòng 1 của Archify.",
+          reality: "Tệp sinh tự động nội bộ từ ngày 23/11.",
+          action: "Xóa cùng thư mục .archify/."
+        },
+        {
+          id: 12,
+          path: ".archify/architecture-huong-hoa-20261123-192200/huong-hoa.browser-check.json",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:25 · 1,930 B",
+          claims: "Kết quả kiểm tra trình duyệt vòng 1 của Archify.",
+          reality: "Kiểm tra thất bại/bị bỏ qua do thiếu Chrome/AppArmor sandbox ('No usable sandbox!').",
+          action: "Xóa cùng thư mục .archify/."
+        },
+        {
+          id: 13,
+          path: ".archify/architecture-huong-hoa-20261123-192200/review-2/huong-hoa.browser-check.json",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:25 · 8,217 B",
+          claims: "Kết quả kiểm tra trình duyệt vòng 2 của Archify.",
+          reality: "Log kiểm tra thất bại lặp lại trong sandbox ngày 23/11.",
+          action: "Xóa cùng thư mục .archify/."
+        },
+        {
+          id: 14,
+          path: ".archify/architecture-huong-hoa-20261123-192200/review-2/huong-hoa.finalize.json",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:25 · 22,440 B",
+          claims: "Nhật ký finalize vòng 2 của Archify.",
+          reality: "Tệp trung gian sinh tự động trên snapshot 08be5ac.",
+          action: "Xóa cùng thư mục .archify/."
+        },
+        {
+          id: 15,
+          path: ".archify/architecture-huong-hoa-20261123-192200/review-2/huong-hoa.finalize-summary.json",
+          category: "rac",
+          catLabel: "Tài liệu rác",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 19:25 · 5,391 B",
+          claims: "Tóm tắt finalize vòng 2 của Archify.",
+          reality: "Tệp trung gian sinh tự động từ ngày 23/11.",
+          action: "Xóa cùng thư mục .archify/."
+        },
+
+        // (2) Tài liệu đã cũ — 10 files
+        {
+          id: 16,
+          path: "docs/notes.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: true,
+          meta: "Commit 2f59dc2 · 2026-10-30 · Lê Thành Vinh · 523 B",
+          claims: "Checklist phát triển Sprint 0 gồm 4 bước dựng module members + TypeORM + PostgreSQL + form CRUD.",
+          reality: "Đã bị thay thế hoàn toàn bởi kiến trúc Supabase và 6 nhóm nghiệp vụ Hương Hỏa; MembersModule hiện chỉ là stub bỏ trống.",
+          action: "Lưu trữ vào docs/archive/ hoặc xóa."
+        },
+        {
+          id: 17,
+          path: "docs/requirements.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: true,
+          meta: "Commit 2f59dc2 · 2026-10-30 · Lê Thành Vinh · 650 B",
+          claims: "Yêu cầu sơ khai mức generic: xem danh sách, thêm, sửa, xóa thành viên qua REST + axios/fetch.",
+          reality: "Tài liệu tiền-nghiệp vụ từ 30/10; đặc tả thực tế Hương Hỏa bổ sung gia phả đa thế hệ, âm lịch ngày giỗ, bài vị, multi-family và cấm xóa cứng (dùng set_deceased_hidden).",
+          action: "Lưu trữ vào docs/archive/ hoặc thay bằng PRD/Spec hiện hành."
+        },
+        {
+          id: 18,
+          path: "docs/s2-02-acceptance.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: true,
+          meta: "Commit 4da143e · 2026-12-08 · Doan Tan Phong · 13,071 B",
+          claims: "Checklist nghiệm thu S2-02: 1 tài khoản chỉ thuộc 1 gia đình (on conflict (user_id) do nothing), kích hoạt qua email (ActivateAccountPage) hoặc mật khẩu tùy chọn, 26 unit tests & 10 e2e tests.",
+          reality: "Bị vượt qua bởi PR #10 (202612120001_plan_multi_family.sql, ab536e0, 5cdf5d0): chuyển sang multi-family PK (user_id, family_owner_id) qua header x-family-id + FamilyPicker; POST /api/accounts luôn sinh temp_password một lần với ChangePasswordPage (không có ActivateAccountPage); server hiện có 41 unit tests và 2/20 e2e fail.",
+          action: "Lưu trữ vào docs/archive/ hoặc viết lại thành đặc tả Auth/RBAC mới."
+        },
+        {
+          id: 19,
+          path: "docs/s2-02-pr-description.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: true,
+          meta: "Commit 4da143e · 2026-12-08 · Doan Tan Phong · 2,569 B",
+          claims: "Tóm tắt PR #5 (S2-02): luồng mời qua email, 26 unit tests, 10 HTTP tests.",
+          reality: "Tài liệu lịch sử của PR đã merge; luồng kích hoạt và bộ test đã thay đổi đáng kể sau PR #10.",
+          action: "Chuyển vào docs/archive/sprints/ như hồ sơ lịch sử PR."
+        },
+        {
+          id: 20,
+          path: "docs/s2-03-pr-description.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: true,
+          meta: "Commit c00ffc8 · 2026-12-08 · Doan Tan Phong · 3,581 B",
+          claims: "Tóm tắt PR #4 (S2-03): lịch giỗ âm–dương, ô nhập năm Backspace/Enter, 38 unit tests, 19 HTTP tests.",
+          reality: "Tài liệu lịch sử của PR đã merge; logic backend giữ nguyên trên main, nhưng CalendarPage đã đổi sang dropdown 1801..2198 và tổng test hiện là 41 unit / 20 e2e (2 fail).",
+          action: "Chuyển vào docs/archive/sprints/ như hồ sơ lịch sử PR."
+        },
+        {
+          id: 21,
+          path: "docs/Sprint2_Tracking.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 21:31 · 5,211 B",
+          claims: "Bảng theo dõi Sprint 2 (S2-01..S2-08, 24/11–07/12): tất cả 8/8 tasks đang ở trạng thái Pending.",
+          reality: "S2-01..S2-05 và S2-07 đã merge vào main; s2_08_full_5gen_seed.sql đã có trên main; S2-06 nằm trên origin/S2-06 (f4a2801); ngoài ra có thêm PR #10 & feat/ui-ux-improvements.",
+          action: "Lưu trữ vào docs/archive/sprints/ và lập bảng theo dõi Sprint 3 mới."
+        },
+        {
+          id: 22,
+          path: "docs/ui-ux-audit/OVERVIEW.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: false,
+          meta: "Untracked · mtime 2026-12-09 15:17 · 10,275 B",
+          claims: "Tóm tắt audit UI/UX: scale cố định 1672px trên 5 trang, thiếu CSS DigitalTabletPanel, mobile Landing ẩn .button, hardcode 'Chào Phong', không URL routing, CalendarPage ghi đè sự kiện trùng ngày, có ActivateAccountPage, thiếu Lora 600.",
+          reality: "Chụp trước khi merge fix/ux-audit-issues (bc48e58), feat/ui-ux-improvements (f4a85ad) & PR #10. Trên main hiện đã sửa scale 1672px, CSS DigitalTabletPanel (34 rules), login mobile, lời chào user (HomePage.tsx:50), URL routing, CalendarPage Map đa sự kiện, PreparationPage untoggle, ảnh .webp và ChangePasswordPage. Chỉ còn sót lora-600, 3 biến base.css, lỗi Node 22 verify và stub AppHeader.",
+          action: "Lưu trữ vào docs/archive/ui-ux-audit/ và đưa phần tồn đọng thực tế vào backlog Sprint 3."
+        },
+        {
+          id: 23,
+          path: "docs/ui-ux-audit/DESIGN-SYSTEM-REVIEW.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: false,
+          meta: "Untracked · mtime 2026-12-09 14:54 · 7,646 B",
+          claims: "Đánh giá CSS/component: thiếu CSS DigitalTabletPanel, rò rỉ scroll-snap-type toàn cục, style ActivateAccountPage, thiếu Lora 600, base.css chỉ có 3 biến màu.",
+          reality: "CSS bài vị và cô lập html.landing-is-open đã được sửa; ActivateAccountPage đã bỏ. Hiện chỉ còn 2 điểm đúng là base.css có 3 token màu (--green, --cream, --gold) và thiếu Lora 600.",
+          action: "Lưu trữ vào docs/archive/ui-ux-audit/."
+        },
+        {
+          id: 24,
+          path: "docs/ui-ux-audit/IMPROVEMENT-ROADMAP.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: false,
+          meta: "Untracked · mtime 2026-12-09 14:54 · 9,718 B",
+          claims: "Lộ trình 5 pha sửa lỗi UI/UX (UX-01..UX-34).",
+          reality: "Pha 1 (UX-01..03, UX-08) và đa số Pha 2 (UX-05, UX-13..17, UX-21, UX-24, UX-29) cùng UX-34 đã lên main. Còn tồn đọng: UX-31, UX-18, UX-19, UX-30 (window.confirm tại AccountsPage.tsx:33) và một phần UX-04 (AppHeader.tsx:312-313, HomePage.tsx:49).",
+          action: "Lưu trữ vào docs/archive/ui-ux-audit/ & chuyển các item mở sang Sprint 3."
+        },
+        {
+          id: 25,
+          path: "docs/ui-ux-audit/ALL-ISSUES.md",
+          category: "cu",
+          catLabel: "Tài liệu đã cũ",
+          tracked: false,
+          meta: "Untracked · mtime 2026-12-09 15:28 · 23,518 B",
+          claims: "Bảng tổng hợp UX-01..UX-46 và phân tích P0/P1.",
+          reality: "Cùng thời điểm chụp trước khi fix như OVERVIEW.md: phần lớn P0/P1 đã đóng trên main, chưa phản ánh lỗi mới phát sinh (ví dụ FamilyPage.tsx:89 hardcode 'Đoàn').",
+          action: "Lưu trữ vào docs/archive/ui-ux-audit/."
+        },
+
+        // (3) Tài liệu không đúng sự thật — 6 files
+        {
+          id: 26,
+          path: "README.md",
+          category: "sai",
+          catLabel: "Không đúng sự thật",
+          tracked: true,
+          meta: "Commit 9b63f32 · 2026-11-07 · Lê Thành Vinh · 3,476 B",
+          claims: "Nêu dự án 'ở giai đoạn boilerplate', stack dùng Axios + TypeORM + PostgreSQL (genealogy_db), thư mục viết hoa Server/, và trỏ link tới docs/README.md.",
+          reality: "Thư mục là server/ (thường); client dùng fetch (không Axios); server dùng @supabase/supabase-js với 9 migration (TypeORM không được import trong AppModule); docs/README.md không tồn tại; hệ thống đã có Auth, Multi-family, Gia phả, Lịch giỗ, In A4, Quản lý tài khoản & Mua gói.",
+          action: "Viết lại hoàn toàn theo đúng kiến trúc hiện tại trên main."
+        },
+        {
+          id: 27,
+          path: "docs/api.md",
+          category: "sai",
+          catLabel: "Không đúng sự thật",
+          tracked: true,
+          meta: "Commit 2f59dc2 · 2026-10-30 · Lê Thành Vinh · 535 B",
+          claims: "Định nghĩa REST API là /members (GET/POST/PATCH/DELETE) với { name, email, phone } và format { success: true, data: {} }.",
+          reality: "/members (MembersController) chỉ là stub NestJS CLI trả chuỗi mẫu. API thật là /api/auth/*, /api/accounts/*, /api/family/*, /api/plans/* và trả về dữ liệu domain trực tiếp, không bọc { success, data }.",
+          action: "Viết lại toàn bộ tài liệu API từ các controller & DTO thực tế."
+        },
+        {
+          id: 28,
+          path: "docs/system-architecture.svg",
+          category: "sai",
+          catLabel: "Không đúng sự thật",
+          tracked: true,
+          meta: "Commit 2f59dc2 · 2026-10-30 · Lê Thành Vinh · 8,029 B",
+          claims: "Sơ đồ mô tả luồng Axios / Fetch API → MembersController → MembersService → TypeORM → PostgreSQL (members, relations...) và POST /members.",
+          reality: "Kiến trúc thật là React fetch → Vite /api proxy → NestJS Controllers + FamilyAccessGuard → Supabase Auth / RPC / Postgres (6 bảng) / Storage (portraits).",
+          action: "Vẽ lại sơ đồ kiến trúc phản ánh đúng luồng Supabase hiện hành."
+        },
+        {
+          id: 29,
+          path: "docs/S0-12.md",
+          category: "sai",
+          catLabel: "Không đúng sự thật",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 20:06 · 33,995 B",
+          claims: "Đặc tả CSDL 12 bảng chuẩn hóa 3NF/BCNF (THANH_VIEN, NGUOI_QUA_CO, SO_THICH_AM_THUC, SU_KIEN_DAM_GIO, CONG_VIEC_CHUAN_BI, DU_TRU_MAM_CO, KHACH_MOI_THAM_DU, NHAT_KY_KINH_NGHIEM, KHOAN_THU_CHI...) với PK số nguyên tự tăng, đăng nhập username/SĐT và vai trò Khach.",
+          reality: "Supabase DB thực tế chỉ có 6 bảng (families, family_accounts, family_members, deceased_profiles, favorite_foods, private.hh_revoked_sessions) dùng PK UUID, Supabase Email Auth (Admin/Member, không có Khach). Không có bảng sự kiện/chuẩn bị/cỗ/RSVP/nhật ký/thu chi. (Ý tưởng domain vẫn tham khảo được cho Sprint 3, nhưng schema không khớp repo.)",
+          action: "Gắn nhãn Spec tham khảo & chuyển vào docs/archive/specs/."
+        },
+        {
+          id: 30,
+          path: "docs/Analysis_Report.md",
+          category: "sai",
+          catLabel: "Không đúng sự thật",
+          tracked: false,
+          meta: "Untracked · mtime 2026-11-23 20:05 · 73,553 B",
+          claims: "Báo cáo học phần (NMCNPM Lớp 24_3, Nhóm 12): dùng Tailwind CSS, /api/v1, TypeORM/Prisma + PostgreSQL 16 + ancestors.mock.json, 12 bảng, xuất .ics, nhắc email, /rsvp/:token, Sổ thu chi, Nhật ký, RolesGuard; nhúng link ./Use_Case_Tong_Quat.svg, ./prototype.html, ./assets/prototype/01_dashboard.png..10_family.png.",
+          reality: "client/ dùng CSS thuần (không Tailwind), không có /api/v1, không nối TypeORM/Prisma, không có ancestors.mock.json, không có backend .ics/email/RSVP/thu chi, không có RolesGuard (dùng FamilyAccessGuard), và 100% file ảnh/SVG/HTML được dẫn link đều không tồn tại trong repo.",
+          action: "Tách khỏi tài liệu kỹ thuật dự án (lưu trữ ngoài hoặc gắn nhãn báo cáo học phần lịch sử)."
+        },
+        {
+          id: 31,
+          path: "docs/Design_Report.md",
+          category: "sai",
+          catLabel: "Không đúng sự thật",
+          tracked: false,
+          meta: "Untracked · mtime 2026-12-02 12:22 · 65,776 B",
+          claims: "Tuyên bố 'Bảng ánh xạ từ 6 phân hệ thiết kế sang các thành phần mã nguồn thực tế trong kho lưu trữ' với AncestorFormModal.tsx, utils/lunar.ts, LunarDatePicker.tsx, ancestors.controller.ts, genealogy.service.ts, nguoi-qua-co.entity.ts, lunar/, events/, tasks/, menus/, rsvp/, finance/, journals/, ics.service.ts, JwtAuthGuard, RolesGuard, /api/v1/*, TypeORM DataSource.transaction, 13 bảng + 5 triggers, layout 1672px.",
+          reality: "Toàn bộ các file, module, guard, endpoint, pattern ORM, bảng DB và trigger nêu trên đều KHÔNG tồn tại trong client/src/ hay server/src/. Backend thực tế chỉ có auth, accounts, family, plans, supabase và stub members; ở client mới có PreparationPage (state tạm) & MemoriesPage (localStorage).",
+          action: "Tách khỏi tài liệu kỹ thuật dự án & gắn cảnh báo sai lệch nghiêm trọng."
+        },
+
+        // (4) Tài liệu có thể dùng được — 3 files
+        {
+          id: 32,
+          path: "client/README.md",
+          category: "dung",
+          catLabel: "Có thể dùng được",
+          tracked: true,
+          meta: "Commit 08be5ac · 2026-11-23 · Doan Tan Phong · 460 B",
+          claims: "Hướng dẫn chạy dev và kiểm tra frontend (React + TS + Vite, npm ci, npm run dev, npm run check, docker build port 8080).",
+          reality: "Khớp chính xác với client/package.json và client/Dockerfile. Cần bổ sung lưu ý về lỗi verify:calendar & verify:preparation trên Node v22.14.0 (ERR_UNKNOWN_FILE_EXTENSION) và việc Nginx container chưa cấu hình SPA fallback / /api proxy.",
+          action: "Giữ lại & cập nhật bổ sung 2 lưu ý vận hành nhỏ."
+        },
+        {
+          id: 33,
+          path: "docs/supabase.md",
+          category: "dung",
+          catLabel: "Có thể dùng được",
+          tracked: true,
+          meta: "Commit c00ffc8 · 2026-12-08 · Doan Tan Phong · 3,850 B",
+          claims: "Runbook kết nối NestJS ↔ Supabase: xác thực JWT, biến môi trường .env, Vite proxy /api → :3000, và thứ tự chạy migration (202612070001 → 202612080001..003 → 202612080004).",
+          reality: "Chính xác hoàn toàn khi đối chiếu với server/src/supabase/ và supabase/migrations/. Chỉ thiếu migration mới nhất 202612120001_plan_multi_family.sql và còn 1 link cũ trỏ tới s2-02-acceptance.md.",
+          action: "Giữ lại & bổ sung 202612120001_plan_multi_family.sql + sửa link cũ."
+        },
+        {
+          id: 34,
+          path: "docs/s2-03-review-checks.md",
+          category: "dung",
+          catLabel: "Có thể dùng được",
+          tracked: true,
+          meta: "Commit c00ffc8 · 2026-12-08 · Doan Tan Phong · 5,827 B",
+          claims: "Checklist QA thuật toán âm–dương S2-03 (Hồ Ngọc Đức, ngày 30→29, 3 chính sách tháng nhuận, Tiểu/Đại tường/Cát kỵ, GET /api/family/memorials?year=/years=) và lệnh kiểm thử server + client.",
+          reality: "Logic backend, memorial.spec.ts và các script npm test / test:migrations / test:db khớp server/package.json và đều PASS. Chỉ cần cập nhật bước test nhập năm UI (nay là dropdown 1801..2198 thay vì Backspace) và ghi chú 2 ca test:e2e đang fail + lỗi verify Node v22.",
+          action: "Giữ lại & cập nhật mục kiểm tra UI năm + trạng thái e2e."
+        }
+      ];
+
+      var state = {
+        cat: "all",
+        git: "all",
+        query: ""
+      };
+
+      var container = document.getElementById("cards-container");
+      var emptyState = document.getElementById("empty-state");
+      var visibleCount = document.getElementById("visible-count");
+      var searchBox = document.getElementById("search-box");
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function renderCards() {
+        var q = state.query.trim().toLowerCase();
+        var filtered = AUDIT_ITEMS.filter(function (item) {
+          if (state.cat !== "all" && item.category !== state.cat) return false;
+          if (state.git === "tracked" && !item.tracked) return false;
+          if (state.git === "untracked" && item.tracked) return false;
+          if (q) {
+            var haystack = (
+              item.path + " " +
+              item.catLabel + " " +
+              item.meta + " " +
+              item.claims + " " +
+              item.reality + " " +
+              item.action
+            ).toLowerCase();
+            if (haystack.indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+
+        visibleCount.textContent = "Đang hiển thị " + filtered.length + " / " + AUDIT_ITEMS.length + " tệp";
+
+        if (filtered.length === 0) {
+          container.innerHTML = "";
+          emptyState.style.display = "block";
+          return;
+        }
+
+        emptyState.style.display = "none";
+        var html = filtered.map(function (item) {
+          var catBadgeClass = "badge-" + item.category;
+          var gitBadgeClass = item.tracked ? "badge-tracked" : "badge-untracked";
+          var gitLabel = item.tracked ? "Tracked" : "Untracked";
+          // Open category (3) and (4) by default when viewing all so the highest-signal items are immediately readable, or keep open state consistent
+          var defaultOpen = (item.category === "sai" || item.category === "dung") ? " open" : "";
+
+          return (
+            '<article class="doc-card cat-' + item.category + defaultOpen + '" data-id="' + item.id + '">' +
+              '<div class="doc-header" role="button" tabindex="0" aria-expanded="' + (defaultOpen ? "true" : "false") + '">' +
+                '<div class="doc-title-block">' +
+                  '<div class="doc-path-row">' +
+                    '<span class="doc-num">#' + item.id + '</span>' +
+                    '<span class="doc-path">' + escapeHtml(item.path) + '</span>' +
+                  '</div>' +
+                  '<div class="doc-meta-line">' +
+                    '<span>' + escapeHtml(item.meta) + '</span>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="doc-right">' +
+                  '<span class="badge ' + catBadgeClass + '">' + escapeHtml(item.catLabel) + '</span>' +
+                  '<span class="badge ' + gitBadgeClass + '">' + gitLabel + '</span>' +
+                  '<span class="toggle-chevron">' + (defaultOpen ? "Thu gọn" : "Xem đối chiếu") + '</span>' +
+                '</div>' +
+              '</div>' +
+              '<div class="doc-body">' +
+                '<div class="evidence-grid">' +
+                  '<div class="evidence-box claims">' +
+                    '<div class="evidence-label">Tài liệu khẳng định / Mục đích</div>' +
+                    '<p class="evidence-text">' + escapeHtml(item.claims) + '</p>' +
+                  '</div>' +
+                  '<div class="evidence-box reality">' +
+                    '<div class="evidence-label">Thực tế mã nguồn &amp; Git</div>' +
+                    '<p class="evidence-text">' + escapeHtml(item.reality) + '</p>' +
+                  '</div>' +
+                '</div>' +
+                '<div class="action-strip">' +
+                  '<strong>Khuyến nghị xử lý:</strong>' +
+                  '<span>' + escapeHtml(item.action) + '</span>' +
+                '</div>' +
+              '</div>' +
+            '</article>'
+          );
+        }).join("");
+
+        container.innerHTML = html;
+      }
+
+      function toggleCard(headerEl) {
+        var card = headerEl.closest(".doc-card");
+        if (!card) return;
+        var isOpen = card.classList.toggle("open");
+        headerEl.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        var chev = headerEl.querySelector(".toggle-chevron");
+        if (chev) chev.textContent = isOpen ? "Thu gọn" : "Xem đối chiếu";
+      }
+
+      container.addEventListener("click", function (e) {
+        var header = e.target.closest(".doc-header");
+        if (header) toggleCard(header);
+      });
+
+      container.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          var header = e.target.closest(".doc-header");
+          if (header) {
+            e.preventDefault();
+            toggleCard(header);
+          }
+        }
+      });
+
+      document.getElementById("cat-filters").addEventListener("click", function (e) {
+        var btn = e.target.closest("button[data-cat]");
+        if (!btn) return;
+        this.querySelectorAll(".filter-btn").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        state.cat = btn.getAttribute("data-cat");
+        renderCards();
+      });
+
+      document.getElementById("git-filters").addEventListener("click", function (e) {
+        var btn = e.target.closest("button[data-git]");
+        if (!btn) return;
+        this.querySelectorAll(".filter-btn").forEach(function (b) { b.classList.remove("active"); });
+        btn.classList.add("active");
+        state.git = btn.getAttribute("data-git");
+        renderCards();
+      });
+
+      searchBox.addEventListener("input", function () {
+        state.query = searchBox.value;
+        renderCards();
+      });
+
+      document.getElementById("btn-expand-all").addEventListener("click", function () {
+        container.querySelectorAll(".doc-card").forEach(function (card) {
+          card.classList.add("open");
+          var h = card.querySelector(".doc-header");
+          var c = card.querySelector(".toggle-chevron");
+          if (h) h.setAttribute("aria-expanded", "true");
+          if (c) c.textContent = "Thu gọn";
+        });
+      });
+
+      document.getElementById("btn-collapse-all").addEventListener("click", function () {
+        container.querySelectorAll(".doc-card").forEach(function (card) {
+          card.classList.remove("open");
+          var h = card.querySelector(".doc-header");
+          var c = card.querySelector(".toggle-chevron");
+          if (h) h.setAttribute("aria-expanded", "false");
+          if (c) c.textContent = "Xem đối chiếu";
+        });
+      });
+
+      renderCards();
+    })();
+  </script>
+</body>
+</html>

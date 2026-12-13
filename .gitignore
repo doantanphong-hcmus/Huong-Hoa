@@ -72,11 +72,19 @@ coverage/
 # Temporary files
 .tmp/
 .temp/
+tmp/
+scratch/
+*.scratch.*
 pids/
 *.pid
 *.seed
 *.pid.lock
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+
+# Documentation exports & scratch
+.archify/
+docs/Analysis_Report.html
+docs/Design_Report.html
 
 # Local dev files
 *.local

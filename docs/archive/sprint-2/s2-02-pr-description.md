@@ -1,3 +1,6 @@
+> **[ARCHIVED - DO NOT USE AS CURRENT SPEC]**
+> Mô tả PR lịch sử của S2-02 (`4da143e`, trước PR #10 multi-family). Xem SSOT hiện tại tại [docs/README.md](../../README.md).
+
 ## S2-02 — Đăng nhập và phân quyền gia đình
 
 Admin và Member đăng nhập vào cùng gia phả; Member chỉ đọc. Admin có trang quản trị để tạo tài khoản, đổi vai trò, khóa/mở khóa. Backend, SQL RPC và RLS cùng kiểm tra quyền hiện tại; gia đình luôn phải còn một Admin hoạt động.

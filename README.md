@@ -1,162 +1,118 @@
-# Dự án SE - Quản lý thành viên trong gia đình
+# Hương Hỏa — Nền tảng Gia phả & Quản lý Ngày giỗ Gia đình
 
-## Mục tiêu dự án
+Ứng dụng web giúp các dòng họ Việt Nam lưu giữ cây gia phả nhiều đời, quản lý hồ sơ người quá cố và bài vị số, quy đổi ngày giỗ âm – dương lịch theo năm, phân quyền thành viên theo từng gia đình, chuẩn bị lễ giỗ và lưu giữ ký ức gia đình.
 
-Dự án này xây dựng một hệ thống quản lý thành viên trong gia đình với kiến trúc tách biệt giữa frontend và backend:
+## Kiến trúc & Công nghệ thực tế
 
-- Frontend: React + Vite
-- Backend: NestJS
-- Database: PostgreSQL + TypeORM (dự kiến)
-- Tài liệu: lưu trong thư mục docs
+| Tầng | Công nghệ hiện tại | Ghi chú |
+| --- | --- | --- |
+| **Frontend (`client/`)** | React 19, TypeScript 5.9, Vite 8, CSS thuần (`client/src/styles/`), `fetch` (`client/src/lib/api.ts`) | Không dùng Axios, React Router hay Tailwind CSS; routing qua `history.pushState`/`popstate`. |
+| **Backend (`server/`)** | NestJS 12 (`@nestjs/common` `^12.0.1`), TypeScript 6, `@supabase/supabase-js` `^2.120.0` | Xác thực và phân quyền theo request qua `FamilyAccessGuard` (`@AdminOnly` / `@MemberAllowed`) + header `x-family-id`; không dùng TypeORM. |
+| **Database & Storage (`supabase/`)** | PostgreSQL trên Supabase, RLS, RPC (`SECURITY DEFINER`), Supabase Auth, Private Storage buckets (`portraits`, `memories`) | Gồm 11 file SQL migration tuần tự trong `supabase/migrations/` (`202611280001` → `202612130002`). |
+| **CI / Container** | Node.js 22 LTS (`.nvmrc`), GitHub Actions (`.github/workflows/ci.yml`), Docker Compose (`node:22-alpine`, Nginx SPA + `/api/` proxy) | Không cần container PostgreSQL cục bộ khi phát triển/test nhờ Supabase + PGlite. |
+| **Kiểm thử** | Vitest (`^4.1.2`), Supertest, PGlite (`@electric-sql/pglite` `^0.6.2`), `oxlint`, ESLint | Test DB/migration chạy độc lập trên PGlite, không làm bẩn Supabase thật. |
 
-Mục tiêu chính là xây dựng một ứng dụng có thể:
-
-- hiển thị danh sách thành viên
-- thêm, sửa, xoá thành viên
-- gọi API từ frontend đến backend
-- quản lý dữ liệu rõ ràng, mở rộng dễ dàng
-
-## Công nghệ sử dụng
-
-### Frontend
-
-- React
-- Vite
-- TypeScript
-- Axios
-
-### Backend
-
-- NestJS
-- TypeScript
-- TypeORM
-- PostgreSQL
-
-## Cấu trúc thư mục
+## Cấu trúc thư mục chính
 
 ```text
-Đồ án 1/
-├── client/                  # frontend React
-├── Server/                  # backend NestJS
-├── docs/                    # tài liệu dự án
-├── .gitignore               # ignore file chung
-├── README.md                # tài liệu chính
-├── package.json             # cấu hình root (nếu cần)
-└── package-lock.json
+Huong-Hoa/
+├── .github/                 # CI workflow (ci.yml) & pull_request_template.md (PR Doc-Sync Checklist)
+├── .nvmrc                   # Node 22 LTS
+├── client/                  # Frontend React + Vite + plain CSS + Nginx config
+│   ├── src/
+│   │   ├── app/             # App shell & điều hướng
+│   │   ├── components/      # AppHeader, v.v.
+│   │   ├── features/        # accounts, auth, calendar, family, home, landing, memories, plans, preparation
+│   │   ├── lib/             # api.ts (fetch client + refresh token + x-family-id)
+│   │   └── styles/          # 11 stylesheet CSS thuần + fonts self-hosted (Be Vietnam Pro, Lora)
+│   ├── scripts/             # verify-*.mjs (chạy qua Vite ssrLoadModule trên Node 22)
+│   ├── nginx.conf           # SPA try_files + proxy /api/ -> http://server:3000
+│   └── README.md            # Hướng dẫn riêng Frontend
+├── server/                  # Backend NestJS 12
+│   ├── src/
+│   │   ├── auth/            # AuthController, AuthService, FamilyAccessGuard
+│   │   ├── accounts/        # AccountsController, AccountsService (mời/khóa/đổi role)
+│   │   ├── family/          # FamilyController, FamilyService, lunar.ts, memorial.ts
+│   │   ├── preparations/    # PreparationsController, PreparationsService (tasks & households)
+│   │   ├── memories/        # MemoriesController, MemoriesService (posts, likes, bucket memories)
+│   │   ├── plans/           # PlansController, PlansService (small/big/payg + checkout)
+│   │   └── supabase/        # SupabaseService (anon / user JWT / admin client)
+│   ├── scripts/             # seed-5gen.mjs, seed-large-tree.mjs
+│   └── test/                # Unit/E2E specs, migration-check.mjs, permissions-db.mjs
+├── supabase/
+│   ├── migrations/          # 11 migrations chuẩn (S2-01 → S3-08)
+│   └── seeds/               # Dữ liệu mẫu kiểm thử (s2_02, s2_03, s2_08)
+├── docs/                    # Trung tâm tài liệu SSOT (xem docs/README.md)
+└── docker-compose.yml       # Cấu hình chạy container server + client (Nginx)
 ```
 
-## Hướng dẫn chạy dự án
+## Thiết lập & Chạy tại máy (Quick Start)
 
-### 1. Cài đặt dependencies
+Yêu cầu **Node.js 22 LTS** (`.nvmrc` = `22`) và một project Supabase đã chạy đủ 11 migrations trong `supabase/migrations/`.
 
-#### Frontend
+### 1. Cấu hình biến môi trường
+
+Tạo `server/.env` từ `server/.env.example` (xem chi tiết tại [docs/guides/development.md](docs/guides/development.md)):
+
+```dotenv
+PORT=3000
+SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
+SUPABASE_SECRET_KEY=YOUR_BACKEND_SECRET_KEY
+CLIENT_ORIGIN=http://localhost:5173
+APP_URL=http://localhost:5173
+```
+
+Frontend mặc định proxy `/api` tới `http://localhost:3000` qua Vite (`client/vite.config.ts`), nên `client/.env` có thể để trống khi phát triển tại máy.
+
+### 2. Cài đặt & chạy Backend (`server/`)
 
 ```bash
-cd client
+cd server
 npm install
-```
-
-#### Backend
-
-```bash
-cd Server
-npm install
-```
-
-### 2. Chạy frontend
-
-```bash
-cd client
-npm run dev
-```
-
-Frontend sẽ chạy ở địa chỉ mặc định của Vite, thường là:
-
-```text
-http://localhost:5173
-```
-
-### 3. Chạy backend
-
-```bash
-cd Server
 npm run start:dev
 ```
 
-Backend thường chạy ở:
+Backend lắng nghe tại `http://localhost:3000`.
 
-```text
-http://localhost:3000
-```
-
-### 4. Chạy dự án bằng Docker
-
-Yêu cầu trước khi chạy:
-
-- Cài đặt Docker Desktop hoặc Docker Engine
-- Cài đặt Docker Compose
-
-Khởi động toàn bộ stack (database, backend, frontend):
+### 3. Cài đặt & chạy Frontend (`client/`)
 
 ```bash
-docker compose up --build
+cd client
+npm install
+npm run dev
 ```
 
-Sau khi container khởi động xong, truy cập:
+Frontend chạy tại `http://localhost:5173`.
 
-```text
-Frontend: http://localhost:5173
-Backend:  http://localhost:3000
-Database: postgres://postgres:postgres@localhost:5432/genealogy_db
-```
+## Lệnh kiểm tra chất lượng (Verification & Tests)
 
-Nếu muốn chạy nền và bỏ qua log theo dõi:
+### Backend (`server/`)
 
 ```bash
-docker compose up -d --build
+npm --prefix server run lint              # Kiểm tra oxlint (--type-aware)
+npm --prefix server test                  # Unit tests (Vitest, gồm thuật toán âm lịch Hồ Ngọc Đức)
+npm --prefix server run test:e2e          # HTTP E2E tests (Supertest)
+npm --prefix server run test:migrations   # Kiểm tra chuỗi 11 migrations trên PGlite
+npm --prefix server run test:db           # Kiểm tra RLS/RPC đa gia đình trên PGlite
+npm --prefix server run build             # Build NestJS (tsc -p tsconfig.build.json)
 ```
 
-Xem log của service:
+### Frontend (`client/`)
 
 ```bash
-docker compose logs -f server
-docker compose logs -f client
-docker compose logs -f db
+npm --prefix client run check             # Chạy tuần tự: typecheck -> lint -> verify -> build
 ```
 
-Dừng và xoá container cùng volume dữ liệu:
+Chi tiết kịch bản kiểm thử, seed dữ liệu và quy trình QA xem tại [docs/guides/testing-and-qa.md](docs/guides/testing-and-qa.md).
 
-```bash
-docker compose down -v
-```
+## Tài liệu hệ thống (Single Source of Truth)
 
-> Lưu ý: lệnh `docker compose down -v` sẽ xoá dữ liệu PostgreSQL đã lưu trong volume, nên dùng khi muốn reset hoàn toàn môi trường local.
+Toàn bộ tài liệu sống được quản lý tập trung tại **[docs/README.md](docs/README.md)**:
 
-## Tài liệu phụ
-
-Các tài liệu bổ sung đã được lưu trong thư mục [docs](docs):
-
-- [docs/README.md](docs/README.md)
-- [docs/requirements.md](docs/requirements.md)
-- [docs/api.md](docs/api.md)
-- [docs/notes.md](docs/notes.md)
-
-## Quy trình phát triển
-
-1. Thiết kế API và dữ liệu
-2. Xây dựng backend NestJS
-3. Tạo entity, DTO, service, controller
-4. Kết nối frontend với API
-5. Kiểm thử và sửa lỗi
-6. Cập nhật tài liệu
-
-## Lưu ý
-
-- Không commit các file nhạy cảm như `.env`
-- Không commit file hệ thống của macOS như `.DS_Store`
-- Không lưu dữ liệu nhạy cảm vào mã nguồn
-- Luôn cập nhật tài liệu khi thêm chức năng mới
-
-## Ghi chú
-
-Dự án đang ở giai đoạn boilerplate và chuẩn bị phát triển các module thực tế như quản lý thành viên, API CRUD, và giao diện tương tác với backend.
+- **Kiến trúc hệ thống:** [docs/architecture/system-architecture.md](docs/architecture/system-architecture.md) & [system-architecture.svg](docs/architecture/system-architecture.svg)
+- **Đặc tả REST API:** [docs/api/api-reference.md](docs/api/api-reference.md)
+- **Supabase & Schema/Migrations:** [docs/database/supabase-setup.md](docs/database/supabase-setup.md) & [docs/database/schema-and-migrations.md](docs/database/schema-and-migrations.md)
+- **Hướng dẫn phát triển & Kiểm thử:** [docs/guides/development.md](docs/guides/development.md) & [docs/guides/testing-and-qa.md](docs/guides/testing-and-qa.md)
+- **ADR Thanh toán & Bảo mật:** [docs/architecture/adr-payment-and-security.md](docs/architecture/adr-payment-and-security.md)
+- **Kế hoạch & Theo dõi Sprint 3:** [docs/sprints/sprint-3-plan.md](docs/sprints/sprint-3-plan.md) & [docs/sprints/sprint-3-tracking.md](docs/sprints/sprint-3-tracking.md)
