@@ -7,7 +7,7 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "build": "nest build",
+    "build": "node -e \"import('node:fs').then((fs)=>fs.rmSync('dist',{recursive:true,force:true}))\" && tsc -p tsconfig.build.json",
     "deploy": "nest deploy",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
@@ -34,12 +34,9 @@
     "@nestjs/mapped-types": "*",
     "@nestjs/observe": "^0.3.0",
     "@nestjs/platform-express": "^12.0.1",
-    "@nestjs/typeorm": "^12.0.2",
     "@supabase/supabase-js": "^2.120.0",
-    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1",
-    "typeorm": "^1.1.2"
+    "rxjs": "^7.8.1"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.2",

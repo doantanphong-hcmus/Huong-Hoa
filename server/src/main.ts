@@ -2,9 +2,10 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule, ObserveInstrument } from './app.module.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
-  });
+  const app = await NestFactory.create(
+    AppModule,
+    ObserveInstrument ? { instrument: ObserveInstrument } : undefined,
+  );
   const origins = process.env.CLIENT_ORIGIN?.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);

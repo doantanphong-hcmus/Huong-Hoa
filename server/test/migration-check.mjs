@@ -108,3 +108,45 @@ await db.exec('reset role');
 assert.equal((await db.query('select owner_id from family_members where id=$1',[sharedId])).rows[0].owner_id,user);
 console.log('PASS migration replays preserve S2-02 Member denial and shared-family Admin ownership');
 await db.close();
+
+// Full migration chain check including S3-07 and S3-08 (fresh + idempotent replay).
+const fullDb = new PGlite();
+await fullDb.exec(`
+  create role anon; create role authenticated; create role service_role;
+  create schema auth; create schema storage;
+  create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
+  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
+  create function auth.jwt() returns jsonb language sql stable as $$ select jsonb_build_object('session_id', nullif(current_setting('request.jwt.claim.session_id',true),'')) $$;
+  create table storage.buckets(id text primary key, name text, public boolean);
+  create table storage.objects(id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+  alter table storage.objects enable row level security;
+  create function storage.foldername(text) returns text[] language sql immutable as $$ select string_to_array($1,'/') $$;
+  grant usage on schema auth, public, storage to authenticated;
+  grant usage on schema auth, public to service_role;
+  grant execute on function auth.uid(), auth.jwt() to authenticated;
+  grant select, insert, update, delete on storage.objects to authenticated;
+`);
+for (const file of [
+  '202611280001_mvp_family.sql',
+  '202612010001_s2_04_deceased_profiles.sql',
+  '202612030001_s2_05_family_rules.sql',
+  '202612070001_s2_03_memorial_calendar.sql',
+  '202612080001_s2_02_family_permissions.sql',
+  '202612080002_s2_02_portrait_scope.sql',
+  '202612080003_s2_02_review_hardening.sql',
+  '202612080004_s2_03_review_validation.sql',
+  '202612120001_plan_multi_family.sql',
+  '202612130001_s3_07_preparations.sql',
+  '202612130002_s3_08_memories.sql',
+]) {
+  await fullDb.exec(await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'));
+}
+// Replay S3-07 and S3-08 to verify idempotency.
+await fullDb.exec(await readFile(new URL('../../supabase/migrations/202612130001_s3_07_preparations.sql', import.meta.url), 'utf8'));
+await fullDb.exec(await readFile(new URL('../../supabase/migrations/202612130002_s3_08_memories.sql', import.meta.url), 'utf8'));
+const buckets = (await fullDb.query("select id, public from storage.buckets where id='memories'")).rows;
+assert.deepEqual(buckets, [{ id: 'memories', public: false }]);
+const tables = (await fullDb.query("select tablename from pg_tables where schemaname='public' and tablename in ('memorial_tasks','memorial_households','family_memories','family_memory_likes') order by tablename")).rows.map(r => r.tablename);
+assert.deepEqual(tables, ['family_memories', 'family_memory_likes', 'memorial_households', 'memorial_tasks']);
+console.log('PASS full migration chain including S3-07 and S3-08 (fresh + idempotent replay)');
+await fullDb.close();

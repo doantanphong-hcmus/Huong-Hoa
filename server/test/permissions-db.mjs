@@ -188,4 +188,80 @@ assert.equal((await query('select * from storage.objects')).length,0,'Member see
 await pick(A);
 assert.equal((await query('select * from storage.objects where name=$1',[`${F}/p.png`])).length,0);
 console.log('PASS portraits scoped by family folder without relying on request headers');
+
+// S3-07 & S3-08: Preparations + Memories cross-family & role isolation.
+await db.exec('reset role');
+await db.exec(await readFile(new URL('../../supabase/migrations/202612130001_s3_07_preparations.sql', import.meta.url), 'utf8'));
+await db.exec(await readFile(new URL('../../supabase/migrations/202612130002_s3_08_memories.sql', import.meta.url), 'utf8'));
+
+await pick(B, F, S2);
+const taskIdC = (await query(`insert into public.memorial_tasks(family_owner_id, occasion_key, title, due, assigned_to) values ($1, 'm1:2026:regular', 'Mua hoa huệ', '12/12/2026', $2) returning id`, [F, C]))[0].id;
+const taskIdB = (await query(`insert into public.memorial_tasks(family_owner_id, occasion_key, title, assigned_to) values ($1, 'm1:2026:regular', 'Việc của Admin', $2) returning id`, [F, B]))[0].id;
+const houseIdF = (await query(`insert into public.memorial_households(family_owner_id, occasion_key, name, invited, response, people) values ($1, 'm1:2026:regular', 'Nhà cô Sáu', true, 'Có về', 4) returning id`, [F]))[0].id;
+
+await pick(C, F, S2);
+assert.equal((await query('select * from public.memorial_tasks')).length, 2);
+assert.equal((await query('select * from public.memorial_households')).length, 1);
+await db.exec(`update public.memorial_tasks set done = true where id = '${taskIdC}'`);
+assert.equal((await query('select done from public.memorial_tasks where id=$1', [taskIdC]))[0].done, true);
+await denied(`update public.memorial_tasks set title = 'Hacked' where id = '${taskIdC}'`, /Admin/);
+assert.equal((await query(`update public.memorial_tasks set done = true where id = '${taskIdB}' returning id`)).length, 0);
+assert.equal((await query('select done from public.memorial_tasks where id=$1', [taskIdB]))[0].done, false);
+await denied(`insert into public.memorial_tasks(family_owner_id, occasion_key, title) values ('${F}', 'm1:2026:regular', 'Unauthorized')`, /row-level security/);
+assert.equal((await query(`delete from public.memorial_tasks where id = '${taskIdC}' returning id`)).length, 0);
+await denied(`insert into public.memorial_households(family_owner_id, occasion_key, name) values ('${F}', 'm1:2026:regular', 'Unauthorized')`, /row-level security/);
+assert.equal((await query(`update public.memorial_households set name = 'Hacked' where id = '${houseIdF}' returning id`)).length, 0);
+
+await pick(A);
+assert.equal((await query('select * from public.memorial_tasks')).length, 0, 'Family A must not see family F tasks');
+assert.equal((await query('select * from public.memorial_households')).length, 0, 'Family A must not see family F households');
+await denied(`insert into public.memorial_tasks(family_owner_id, occasion_key, title) values ('${F}', 'm1:2026:regular', 'Cross family')`, /row-level security/);
+await denied(`insert into public.memorial_households(family_owner_id, occasion_key, name) values ('${F}', 'm1:2026:regular', 'Cross family')`, /row-level security/);
+const taskIdA = (await query(`insert into public.memorial_tasks(family_owner_id, occasion_key, title) values ($1, 'm2:2026:regular', 'Việc họ A') returning id`, [A]))[0].id;
+await pick(C, F, S2);
+assert.equal((await query('select * from public.memorial_tasks where id=$1', [taskIdA])).length, 0);
+console.log('PASS S3-07 preparations: cross-family isolation, Admin CRUD, and safe Member status-only update');
+
+// S3-08 Memories & private 'memories' bucket isolation.
+await pick(C, F, S2);
+const memIdC = (await query(`insert into public.family_memories(family_owner_id, author_id, author_name, occasion_key, occasion_title, title, content, media) values ($1, $2, 'Member C', 'Giỗ Tổ', 'Giỗ Tổ', 'Kỷ niệm C', 'Nội dung C', '[]'::jsonb) returning id`, [F, C]))[0].id;
+await denied(`insert into public.family_memories(family_owner_id, author_id, author_name, occasion_key, occasion_title, title, content) values ('${F}', '${B}', 'Spoof', 'Giỗ Tổ', 'Giỗ Tổ', 'Spoof', 'Body')`, /row-level security/);
+await denied(`insert into public.family_memories(family_owner_id, author_id, author_name, occasion_key, occasion_title, title, content) values ('${A}', '${C}', 'Cross', 'Giỗ Tổ', 'Giỗ Tổ', 'Cross', 'Body')`, /row-level security/);
+
+await pick(B, F, S2);
+const memIdB = (await query(`insert into public.family_memories(family_owner_id, author_id, author_name, occasion_key, occasion_title, title, content) values ($1, $2, 'Admin B', 'Giỗ Tổ', 'Giỗ Tổ', 'Kỷ niệm B', 'Nội dung B') returning id`, [F, B]))[0].id;
+assert.equal((await query('select * from public.family_memories')).length, 2);
+await db.exec(`insert into public.family_memory_likes(memory_id, family_owner_id, user_id) values ('${memIdC}', '${F}', '${B}')`);
+await db.exec(`update public.family_memories set title = 'Đã duyệt bởi Admin' where id = '${memIdC}'`);
+
+await pick(C, F, S2);
+assert.equal((await query('select * from public.family_memories')).length, 2);
+await db.exec(`update public.family_memories set title = 'Sửa bởi C' where id = '${memIdC}'`);
+await denied(`update public.family_memories set author_id = '${B}' where id = '${memIdC}'`, /chủ sở hữu/);
+assert.equal((await query(`update public.family_memories set title = 'Sửa trộm B' where id = '${memIdB}' returning id`)).length, 0);
+assert.equal((await query(`delete from public.family_memories where id = '${memIdB}' returning id`)).length, 0);
+
+await pick(A);
+assert.equal((await query('select * from public.family_memories')).length, 0, 'Family A must not see family F memories');
+assert.equal((await query('select * from public.family_memory_likes')).length, 0);
+await denied(`insert into public.family_memory_likes(memory_id, family_owner_id, user_id) values ('${memIdC}', '${F}', '${A}')`, /row-level security/);
+const memIdA = (await query(`insert into public.family_memories(family_owner_id, author_id, author_name, occasion_key, occasion_title, title, content) values ($1, $2, 'Admin A', 'Giỗ A', 'Giỗ A', 'Kỷ niệm A', 'Nội dung A') returning id`, [A, A]))[0].id;
+await pick(C, F, S2);
+await denied(`insert into public.family_memory_likes(memory_id, family_owner_id, user_id) values ('${memIdA}', '${F}', '${C}')`, /row-level security/);
+
+// Storage 'memories' bucket RLS checks.
+await pick(C, F, S2);
+const memObjC = `${F}/${C}/photo.jpg`;
+await db.exec(`insert into storage.objects(bucket_id, name) values ('memories', '${memObjC}')`);
+await denied(`insert into storage.objects(bucket_id, name) values ('memories', '${F}/${B}/spoof.jpg')`, /row-level security/);
+await denied(`insert into storage.objects(bucket_id, name) values ('memories', '${A}/${C}/leak.jpg')`, /row-level security/);
+await pick(B, F, S2);
+assert.equal((await query('select * from storage.objects where bucket_id=$1 and name=$2', ['memories', memObjC])).length, 1);
+await pick(A);
+assert.equal((await query('select * from storage.objects where bucket_id=$1 and name=$2', ['memories', memObjC])).length, 0, 'Family A must not read family F memory media');
+assert.equal((await query(`delete from storage.objects where bucket_id='memories' and name='${memObjC}' returning id`)).length, 0);
+await pick(B, F, S2);
+await db.exec(`delete from storage.objects where bucket_id='memories' and name='${memObjC}'`);
+assert.equal((await query('select * from storage.objects where bucket_id=$1 and name=$2', ['memories', memObjC])).length, 0);
+console.log('PASS S3-08 memories & private storage bucket: cross-family isolation, author/Admin checks, and likes enforced');
 await db.close();

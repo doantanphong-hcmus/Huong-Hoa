@@ -9,6 +9,16 @@ import { buildMemorials } from './memorial.js';
 import { dateKey as dateKeyForValidation, lunarToSolar } from './lunar.js';
 import { SupabaseService } from '../supabase/supabase.service.js';
 import type {
+  MemorialHouseholdItem,
+  MemorialHouseholdRow,
+  MemorialTaskItem,
+  MemorialTaskRow,
+} from '../preparations/dto/preparations.dto.js';
+import {
+  mapMemorialHousehold,
+  mapMemorialTask,
+} from '../preparations/preparations.mapper.js';
+import type {
   FamilyMemberRecord,
   SaveFamilyMemberDto,
 } from './dto/save-family-member.dto.js';
@@ -242,12 +252,98 @@ export class FamilyService {
         'Chọn từ 1 đến 3 năm nguyên trong khoảng 1801–2198.',
       );
     const members = await this.loadFamily(accessToken, familyId);
+    const calendars = [...new Set(years)].map((year) => ({
+      year,
+      ...buildMemorials(members, year),
+    }));
+
+    const occasionKeys = Array.from(
+      new Set(
+        calendars.flatMap((calendar) =>
+          calendar.events.map((event) => event.id),
+        ),
+      ),
+    );
+    if (
+      occasionKeys.length > 0 &&
+      typeof this.supabaseService?.createUserClient === 'function'
+    ) {
+      const client = this.supabaseService.createUserClient(
+        accessToken,
+        familyId,
+      );
+      const [tasksRes, householdsRes] = await Promise.all([
+        client
+          .from('memorial_tasks')
+          .select(
+            'id,occasion_key,title,due,done,assigned_to,created_by,created_at,updated_at',
+          )
+          .in('occasion_key', occasionKeys)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true }),
+        client
+          .from('memorial_households')
+          .select(
+            'id,occasion_key,name,invited,response,people,created_by,created_at,updated_at',
+          )
+          .in('occasion_key', occasionKeys)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true }),
+      ]);
+
+      const tasksByOccasion = new Map<string, MemorialTaskItem[]>();
+      if (tasksRes.error) {
+        if (
+          tasksRes.error.code === '42P01' ||
+          tasksRes.error.code === 'PGRST205'
+        ) {
+          this.logger.warn(
+            'Bảng memorial_tasks chưa tồn tại; trả danh sách công việc trống.',
+          );
+        } else {
+          this.fail(tasksRes.error);
+        }
+      } else {
+        for (const row of (tasksRes.data ?? []) as MemorialTaskRow[]) {
+          const item = mapMemorialTask(row);
+          const list = tasksByOccasion.get(item.occasion_key);
+          if (list) list.push(item);
+          else tasksByOccasion.set(item.occasion_key, [item]);
+        }
+      }
+
+      const householdsByOccasion = new Map<string, MemorialHouseholdItem[]>();
+      if (householdsRes.error) {
+        if (
+          householdsRes.error.code === '42P01' ||
+          householdsRes.error.code === 'PGRST205'
+        ) {
+          this.logger.warn(
+            'Bảng memorial_households chưa tồn tại; trả danh sách hộ khách mời trống.',
+          );
+        } else {
+          this.fail(householdsRes.error);
+        }
+      } else {
+        for (const row of (householdsRes.data ?? []) as MemorialHouseholdRow[]) {
+          const item = mapMemorialHousehold(row);
+          const list = householdsByOccasion.get(item.occasion_key);
+          if (list) list.push(item);
+          else householdsByOccasion.set(item.occasion_key, [item]);
+        }
+      }
+
+      for (const calendar of calendars) {
+        for (const event of calendar.events) {
+          event.tasks = tasksByOccasion.get(event.id) ?? [];
+          event.households = householdsByOccasion.get(event.id) ?? [];
+        }
+      }
+    }
+
     return {
       members,
-      calendars: [...new Set(years)].map((year) => ({
-        year,
-        ...buildMemorials(members, year),
-      })),
+      calendars,
     };
   }
 

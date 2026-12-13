@@ -416,4 +416,78 @@ describe('FamilyService', () => {
       expect.objectContaining({ p_portrait_url: base + 'admin/photo.png' }),
     );
   });
+
+  it('attaches persisted tasks and households to matching memorial occasions', async () => {
+    const taskRow = {
+      id: '00000000-0000-4000-8000-000000000101',
+      occasion_key: 'a:2025:regular',
+      title: 'Mua nhang đèn',
+      due: '23/07/2025',
+      done: false,
+      assigned_to: null,
+      created_by: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    };
+    const householdRow = {
+      id: '00000000-0000-4000-8000-000000000201',
+      occasion_key: 'a:2025:leap',
+      name: 'Nhà bác Hai',
+      invited: true,
+      response: 'Có về',
+      people: 3,
+      created_by: null,
+      created_at: '2026-01-01T00:00:00Z',
+      updated_at: '2026-01-01T00:00:00Z',
+    };
+    const makePrepChain = (rows: unknown[]) => {
+      const chain: Record<string, unknown> = {
+        data: rows,
+        error: null,
+        in: () => chain,
+        order: () => chain,
+      };
+      return chain;
+    };
+    const service = new FamilyService({
+      createUserClient: () => ({
+        from: (table: string) => ({
+          select: () =>
+            makePrepChain(
+              table === 'memorial_tasks'
+                ? [taskRow]
+                : table === 'memorial_households'
+                  ? [householdRow]
+                  : [],
+            ),
+        }),
+      }),
+    } as unknown as SupabaseService);
+    vi.spyOn(service, 'loadFamily').mockResolvedValue([
+      {
+        id: 'a',
+        name: 'Đoàn Văn An',
+        death_year: 2022,
+        death_lunar_year: 2022,
+        lunar_day: 30,
+        lunar_month: 6,
+        leap_policy: 'both',
+        is_hidden: false,
+      } as never,
+    ]);
+
+    const { events } = await service.loadMemorials('token', 2025);
+    expect(events).toHaveLength(2);
+    expect(events[0].id).toBe('a:2025:regular');
+    expect(events[0].tasks).toHaveLength(1);
+    expect(events[0].tasks[0].title).toBe('Mua nhang đèn');
+    expect(events[0].households).toEqual([]);
+    expect(events[1].id).toBe('a:2025:leap');
+    expect(events[1].tasks).toEqual([]);
+    expect(events[1].households).toHaveLength(1);
+    expect(events[1].households[0]).toMatchObject({
+      name: 'Nhà bác Hai',
+      people: 3,
+    });
+  });
 });

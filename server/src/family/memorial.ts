@@ -1,3 +1,7 @@
+import type {
+  MemorialHouseholdItem,
+  MemorialTaskItem,
+} from '../preparations/dto/preparations.dto.js';
 import type { FamilyMemberRecord } from './dto/save-family-member.dto.js';
 import {
   dateKey,
@@ -7,24 +11,26 @@ import {
   solarToLunar,
 } from './lunar.js';
 
+export interface MemorialEventRecord {
+  id: string;
+  date: string;
+  title: string;
+  lunar: string;
+  place: string;
+  kind: string;
+  note: string;
+  time: string;
+  eve_date: string;
+  eve_lunar: string;
+  eve_time: string;
+  tasks: MemorialTaskItem[];
+  households: MemorialHouseholdItem[];
+}
+
 export function buildMemorials(members: FamilyMemberRecord[], year: number) {
   if (!Number.isInteger(year) || year < 1801 || year > 2198)
     throw new RangeError('Năm xem phải từ 1801 đến 2198.');
-  const events: Array<{
-    id: string;
-    date: string;
-    title: string;
-    lunar: string;
-    place: string;
-    kind: string;
-    note: string;
-    time: string;
-    eve_date: string;
-    eve_lunar: string;
-    eve_time: string;
-    tasks: never[];
-    households: never[];
-  }> = [];
+  const events: MemorialEventRecord[] = [];
   const warnings: string[] = [];
   for (const member of members) {
     if (member.death_year === null || member.is_hidden) continue;

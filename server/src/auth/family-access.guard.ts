@@ -9,6 +9,7 @@ import { Reflector } from '@nestjs/core';
 import { AuthService } from './auth.service.js';
 import { extractBearerToken, familyIdFrom } from './bearer-token.js';
 export const AdminOnly = () => SetMetadata('familyAdminOnly', true);
+export const MemberAllowed = () => SetMetadata('familyAdminOnly', false);
 @Injectable()
 export class FamilyAccessGuard implements CanActivate {
   constructor(

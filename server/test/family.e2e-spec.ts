@@ -57,7 +57,26 @@ describe('Memorial API (HTTP, family data mocked)', () => {
     ).toEqual(['2025-07-24', '2025-08-22']);
     expect(response.body.events[1].note).toContain('29');
     expect(response.body.events[1].kind).toBe('Cát kỵ');
-    expect(load).toHaveBeenCalledWith('test-token');
+    expect(load).toHaveBeenCalledWith('test-token', undefined);
+  });
+
+  it('forwards valid x-family-id header and rejects invalid x-family-id header', async () => {
+    load.mockClear();
+    const validFamilyId = '00000000-0000-4000-8000-000000000099';
+    await request(app.getHttpServer())
+      .get('/api/family/memorials?year=2025')
+      .set('Authorization', 'Bearer test-token')
+      .set('x-family-id', validFamilyId)
+      .expect(200);
+    expect(load).toHaveBeenCalledWith('test-token', validFamilyId);
+
+    load.mockClear();
+    await request(app.getHttpServer())
+      .get('/api/family/memorials?year=2025')
+      .set('Authorization', 'Bearer test-token')
+      .set('x-family-id', 'not-a-valid-uuid')
+      .expect(400);
+    expect(load).not.toHaveBeenCalled();
   });
 
   it('loads the family once for multiple years and returns the bootstrap members', async () => {

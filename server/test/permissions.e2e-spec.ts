@@ -23,6 +23,8 @@ import { SupabaseService } from '../src/supabase/supabase.service.js';
 describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () => {
   let app: INestApplication;
   const memberId = '00000000-0000-4000-8000-000000000002';
+  const validFamilyId = '00000000-0000-4000-8000-000000000011';
+  const foreignFamilyId = '00000000-0000-4000-8000-000000000099';
   let locked = false,
     role = 'Member',
     revoked = false;
@@ -30,7 +32,7 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
     data: { user: { id: memberId, app_metadata: {} } },
     error: null,
   });
-  const rpc = vi.fn(async (name: string, token: string) => {
+  const rpc = vi.fn(async (name: string, token: string, familyId?: string) => {
     if (name === 'revoke_family_session') {
       revoked = true;
       return { data: null, error: null };
@@ -43,14 +45,24 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
           message: 'Tài khoản đã bị khóa hoặc phiên đã kết thúc.',
         },
       };
-    if (name === 'get_family_access')
+    if (name === 'get_family_access') {
+      if (familyId === foreignFamilyId) {
+        return {
+          data: null,
+          error: {
+            code: '42501',
+            message: 'Tài khoản chưa được cấp quyền vào gia đình.',
+          },
+        };
+      }
       return {
         data: {
           role: token === 'admin' ? 'Admin' : role,
-          family_owner_id: 'family',
+          family_owner_id: familyId ?? 'family',
         },
         error: null,
       };
+    }
     if (token !== 'admin')
       return {
         data: null,
@@ -89,8 +101,8 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
           }),
         },
       }),
-      createUserClient: (token: string) => ({
-        rpc: (name: string) => rpc(name, token),
+      createUserClient: (token: string, familyId?: string) => ({
+        rpc: (name: string) => rpc(name, token, familyId),
         auth: {
           admin: { signOut: vi.fn().mockResolvedValue({ error: null }) },
         },
@@ -178,7 +190,44 @@ describe('S2-02 HTTP permissions (Supabase mocked, SQL tested separately)', () =
       .get('/api/accounts')
       .set('Authorization', 'Bearer admin')
       .expect(200);
-    expect(writes.saveMember).toHaveBeenCalledWith('admin', { name: 'Test' });
+    expect(writes.saveMember).toHaveBeenCalledWith(
+      'admin',
+      { name: 'Test' },
+      undefined,
+    );
+  });
+  it('forwards valid x-family-id and rejects invalid or unauthorized x-family-id headers', async () => {
+    await request(app.getHttpServer())
+      .get('/api/family')
+      .set('Authorization', 'Bearer member')
+      .set('x-family-id', validFamilyId)
+      .expect(200);
+    expect(writes.loadFamily).toHaveBeenCalledWith('member', validFamilyId);
+
+    await request(app.getHttpServer())
+      .post('/api/family/members')
+      .set('Authorization', 'Bearer admin')
+      .set('x-family-id', validFamilyId)
+      .send({ name: 'Scoped' })
+      .expect(201);
+    expect(writes.saveMember).toHaveBeenCalledWith(
+      'admin',
+      { name: 'Scoped' },
+      validFamilyId,
+    );
+
+    await request(app.getHttpServer())
+      .get('/api/family')
+      .set('Authorization', 'Bearer member')
+      .set('x-family-id', foreignFamilyId)
+      .expect(403);
+
+    await request(app.getHttpServer())
+      .post('/api/family/members')
+      .set('Authorization', 'Bearer admin')
+      .set('x-family-id', 'not-a-uuid')
+      .send({ name: 'Bad' })
+      .expect(400);
   });
   it('checks current role and lock status even for an existing token', async () => {
     role = 'Admin';
