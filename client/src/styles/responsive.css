@@ -5,21 +5,20 @@
   .brand__name { font-size: 29px; letter-spacing: -1.6px; white-space: nowrap; }
   .brand__rule { height: 30px; margin: 0 13px; }
   .brand__tagline { font-size: 10px; letter-spacing: 2.3px; }
-  .nav { gap: 25px; }
-  .nav button { padding: 24px 0 6px; font-size: 12px; letter-spacing: 1.2px; }
+  .nav { gap: 16px; padding: 0 16px; }
+  .nav button { padding: 6px 0 4px; font-size: 12px; letter-spacing: 1.2px; }
   .nav__dropdown img { width: 12px; height: 12px; }
-  .header__actions { padding: 0 48px 0 58px; grid-template-columns: 116px 108px 32px; gap: 19px; }
+  .header__actions { padding: 0 48px 0 58px; grid-template-columns: 116px 108px; gap: 19px; }
   .button { height: 38px; border-radius: 7px; padding: 0 13px; font-size: 13px; }
   .button--primary { min-width: 116px; }
   .button--outline { min-width: 108px; }
-  .header__search img { width: 21px; height: 21px; }
 
   main { padding-top: 67px; }
   .showcase__sticky { top: 67px; height: calc(100svh - 67px); }
   .scene--cover { padding: 22px 40px 29px; }
   .scene--split { padding: 44px 39px 40px; }
   .hero { max-width: 1201px; }
-  .hero--cover, .split-image-wrap { border-radius: 18px; }
+  .hero--cover, .split-image { border-radius: 18px; }
   .cover-copy { left: 195px; top: 114px; width: 433px; }
   .cover-copy__eyebrow { margin-bottom: 15px; gap: 18px; font-size: 12px; letter-spacing: 5px; }
   .cover-copy__eyebrow span { width: 34px; }
@@ -28,6 +27,7 @@
   .cover-copy__ornament span { width: 47px; }
   .cover-copy > p:last-child { font-size: 16px; }
 
+  .hero--split { grid-template-columns: max(45.6%, 474px) minmax(0, 1fr); }
   .split-copy { padding: 30px 58px 0 28px; }
   .split-copy__eyebrow { gap: 14px; margin-bottom: 28px; font-size: 11px; letter-spacing: 3.6px; }
   .split-copy__eyebrow span { min-width: 126px; }
@@ -47,7 +47,7 @@
   .footer-view { height: calc(100svh - 67px); }
   .footer__panorama { height: 277px; }
   .footer { height: 296px; padding: 23px 76px 22px; border-top-width: 4px; }
-  .footer__grid { grid-template-columns: 310px 206px 200px 200px 213px; max-width: 1129px; }
+  .footer__grid, .footer__copyright { max-width: 1129px; }
   .footer__intro { padding-right: 40px; }
   .footer__brand { font-size: 31px; }
   .footer__tagline { margin-top: 11px; font-size: 10px; letter-spacing: 4.3px; }
@@ -61,8 +61,7 @@
   .footer__column button, .contact { font-size: 12px; }
   .contact { gap: 14px; }
   .contact img { width: 17px; }
-  .footer__copyright { max-width: 878px; margin-top: 27px; padding-top: 14px; font-size: 11px; }
-  .footer::after { width: 498px; height: 126px; background-size: 1280px 640px; }
+  .footer__copyright { margin-top: 27px; padding-top: 14px; font-size: 11px; }
 
 }
 
@@ -71,7 +70,7 @@
   html { scroll-padding-top: 75px; }
   .brand { border: 0; padding-left: 20px; }
   .brand__name { font-size: 35px; }
-  .brand__rule, .brand__tagline, .button, .header__search { display: none; }
+  .brand__rule, .brand__tagline, .button { display: none; }
   .header__actions { border: 0; padding: 0 16px; display: flex; grid-template-columns: none; }
   .header__menu { display: grid; }
   .nav { display: none; position: absolute; left: 0; right: 0; top: 75px; height: auto; padding: 25px; background: var(--cream); border-bottom: 1px solid #bca979; flex-direction: column; align-items: stretch; gap: 3px; }
@@ -105,7 +104,6 @@
   .footer__intro { grid-column: 1 / -1; border-right: 0; padding-right: 0; }
   .footer__column { padding-left: 0; }
   .footer__column:last-child { border: 0; }
-  .footer::after { display: none; }
   .footer__copyright { margin-top: 50px; }
 }
 
@@ -115,7 +113,6 @@
   .pagination > span { width: 43px; height: 43px; }
   .footer__grid { grid-template-columns: 1fr; }
   .footer__intro { grid-column: auto; }
-  .footer__intro br { display: none; }
   .footer__column { gap: 14px; }
   .footer__brand { font-size: 45px; }
   .contact { white-space: normal; }

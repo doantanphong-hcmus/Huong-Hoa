@@ -8,8 +8,9 @@ const server = await createServer({
   appType: 'custom'
 })
 const originalFetch = globalThis.fetch
+const originalWindow = globalThis.window
 try {
-  const { apiRequest } = await server.ssrLoadModule('/src/lib/api.ts')
+  const { apiRequest, authApi } = await server.ssrLoadModule('/src/lib/api.ts')
   const request = () => apiRequest('/api/auth/login', {}, false)
   globalThis.fetch = async () => new Response('<!doctype html><html></html>', { headers: { 'Content-Type': 'text/html' } })
   await assert.rejects(request(), /Không kết nối đúng máy chủ dữ liệu/)
@@ -19,8 +20,27 @@ try {
   await assert.rejects(request(), /Máy chủ trả về dữ liệu không hợp lệ/)
   globalThis.fetch = async () => Response.json({ message: 'Sai thông tin đăng nhập.' }, { status: 401 })
   await assert.rejects(request(), /Sai thông tin đăng nhập/)
-  console.log('API response check passed: HTML, JSON, malformed JSON and login errors')
+  const storage = new Map()
+  globalThis.window = { localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) } }
+  const session = { access_token: 'token', refresh_token: 'refresh', user: { id: 'user-1' } }
+  storage.set('huong_hoa_session', JSON.stringify(session))
+  let sentFamily
+  globalThis.fetch = async (_url, init) => { sentFamily = new Headers(init?.headers).get('x-family-id'); return Response.json({ user: { id: 'user-1', role: 'Admin', family_owner_id: 'fam-1' } }) }
+  assert.equal((await authApi.selectFamily('fam-1')).user.role, 'Admin')
+  assert.equal(sentFamily, 'fam-1')
+  assert.equal(authApi.activeFamily(), 'fam-1')
+  globalThis.fetch = async () => Response.json({ message: 'Máy chủ bận' }, { status: 503 })
+  await assert.rejects(authApi.selectFamily('fam-2'), /Máy chủ bận/)
+  assert.equal(authApi.activeFamily(), null, 'a failed pick must not leave a half-selected family')
+  assert.equal(authApi.lastFamily(), 'fam-2')
+  assert.equal(JSON.parse(storage.get('huong_hoa_session')).user.id, 'user-1')
+  storage.set('huong_hoa_family', 'fam-1')
+  globalThis.fetch = async () => Response.json({ session: { ...session, user: { id: 'user-2' } } })
+  await authApi.login('a@b.vn', 'secret')
+  assert.equal(authApi.activeFamily(), null, 'every login goes through the family picker')
+  console.log('API response check passed: HTML, JSON, malformed JSON, login errors and family selection')
 } finally {
   globalThis.fetch = originalFetch
+  globalThis.window = originalWindow
   await server.close()
 }

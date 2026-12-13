@@ -27,7 +27,7 @@ export class SupabaseService {
       process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
     if (!key)
       throw new ServiceUnavailableException(
-        'Backend chưa cấu hình SUPABASE_SECRET_KEY để mời tài khoản.',
+        'Backend chưa cấu hình SUPABASE_SECRET_KEY để cấp tài khoản.',
       );
     return createClient(url, key, {
       auth: { autoRefreshToken: false, persistSession: false },
@@ -46,7 +46,7 @@ export class SupabaseService {
   }
 
   /** Creates a per-request Supabase client scoped to the caller's JWT for RLS. */
-  createUserClient(accessToken: string): SupabaseClient {
+  createUserClient(accessToken: string, familyId?: string): SupabaseClient {
     const { url, key } = this.getConfig();
     return createClient(url, key, {
       auth: {
@@ -56,6 +56,8 @@ export class SupabaseService {
       global: {
         headers: {
           Authorization: `Bearer ${accessToken}`,
+          // PostgREST exposes this to SQL; hh_family_owner() checks membership.
+          ...(familyId ? { 'x-family-id': familyId } : {}),
         },
       },
     });

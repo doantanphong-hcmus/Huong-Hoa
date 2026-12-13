@@ -13,10 +13,10 @@ begin
   if owner is null then raise exception 'Điền email Admin hiện tại vào admin_email.'; end if;
   select id into member_id from auth.users where lower(email)=lower(trim(member_email));
   if member_id is null then raise exception 'Tạo tài khoản Member trong Authentication > Users trước.'; end if;
-  if exists(select 1 from public.family_accounts where user_id=member_id and (family_owner_id<>owner or role<>'Member')) then
+  if exists(select 1 from public.family_accounts where user_id=member_id and family_owner_id=owner and role<>'Member') then
     raise exception 'Tài khoản đã có quyền khác. Không tự ghi đè quyền hoặc gia phả hiện có.';
   end if;
-  insert into public.family_accounts(user_id,family_owner_id,role) values(member_id,owner,'Member') on conflict(user_id) do nothing;
+  insert into public.family_accounts(user_id,family_owner_id,role) values(member_id,owner,'Member') on conflict do nothing;
 end;
 $$;
 commit;

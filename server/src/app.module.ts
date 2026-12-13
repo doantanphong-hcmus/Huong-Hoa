@@ -8,6 +8,7 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { FamilyModule } from './family/family.module.js';
 import { MembersModule } from './members/members.module.js';
+import { PlansModule } from './plans/plans.module.js';
 import { SupabaseModule } from './supabase/supabase.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -35,6 +36,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AccountsModule,
     FamilyModule,
     MembersModule,
+    PlansModule,
   ],
   controllers: [AppController],
   providers: [AppService],

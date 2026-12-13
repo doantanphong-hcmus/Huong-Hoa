@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
+import type { AuthUser } from '../../lib/api'
 import backgroundImage from '../../assets/images/home/background.png'
 import arrowRightIcon from '../../assets/images/home/icons/arrow-right.svg'
 import chevronDownIcon from '../../assets/images/home/icons/chevron-down.svg'
@@ -9,13 +10,14 @@ import type { MemorialEvent, MemorialTask, Navigate, UpdateOccasion } from '../.
 interface HomePageProps {
   calendarState: 'loading' | 'error' | 'ready'
   onPlan: (id: string) => void
+  user: AuthUser
   occasions: MemorialEvent[]
   onUpdateOccasion: UpdateOccasion
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function HomePage({ calendarState, onPlan, occasions, onUpdateOccasion, onNavigate, onLogout }: HomePageProps) {
+export default function HomePage({ user, calendarState, onPlan, occasions, onUpdateOccasion, onNavigate, onLogout }: HomePageProps) {
   const [scale, setScale] = useState(() => window.innerWidth / 1672)
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export default function HomePage({ calendarState, onPlan, occasions, onUpdateOcc
     <div className="home-page">
       <div className="home-stage" style={{ width: 1672 * scale, height: 1044 * scale }}>
         <div className="home-canvas" style={{ transform: `scale(${scale})` }}>
-          <AppHeader active="home" onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader user={user} active="home" onNavigate={onNavigate} onLogout={onLogout} />
 
           <main className="home-content" style={{ backgroundImage: `url(${backgroundImage})` }}>
             <section className="home-welcome" aria-labelledby="home-greeting">

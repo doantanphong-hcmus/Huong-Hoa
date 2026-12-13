@@ -1,0 +1,248 @@
+/* Trang ngoài ứng dụng chính: dịch vụ, mua gói, đổi mật khẩu lần đầu, chọn gia phả. */
+html:has(.onb) { scroll-snap-type: none; }
+.onb { min-height: 100svh; color: #24331b; background: radial-gradient(circle at 70% 0%, #fffaf0, #f7f0df 70%); }
+.onb__bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px clamp(16px, 4vw, 48px); border-bottom: 1px solid #e3d7bd; background: rgba(255, 250, 240, .94); backdrop-filter: blur(6px); }
+.onb__brand { display: flex; align-items: baseline; gap: 14px; }
+.onb__name { font-family: "Lora", Georgia, serif; font-size: 28px; font-weight: 500; color: var(--green); }
+.onb__tagline { font-size: 11px; letter-spacing: 2px; color: var(--gold); }
+.onb__actions { display: flex; align-items: center; gap: 16px; }
+.onb__main { max-width: 640px; margin: 0 auto; padding: 48px 20px 72px; }
+.onb__main--wide { max-width: 1180px; }
+.onb h1 { font-family: "Lora", Georgia, serif; font-weight: 500; font-size: clamp(28px, 4vw, 40px); line-height: 1.2; margin: 6px 0 12px; }
+.onb-eyebrow { margin: 0; font-size: 13px; letter-spacing: 2.4px; color: var(--gold); font-weight: 600; }
+.onb-btn { cursor: pointer; border: 1px solid var(--green); border-radius: 10px; background: var(--green); color: #fff9e9; padding: 12px 22px; font-weight: 500; transition: background .15s, transform .15s; }
+.onb-btn:hover:not(:disabled) { background: #26391a; }
+.onb-btn:disabled { opacity: .55; cursor: default; }
+.onb-btn--ghost { background: transparent; color: var(--green); }
+.onb-btn--ghost:hover:not(:disabled) { background: #efe6cf; }
+.onb-btn--block { width: 100%; }
+.onb-link { cursor: pointer; border: 0; background: none; padding: 4px 0; color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+.onb-error { color: #9d2920; background: #fbe9e5; border-radius: 8px; padding: 10px 14px; }
+.onb-hint { color: #5b6650; font-size: 14px; margin: 4px 0 0; }
+.onb-field { display: grid; gap: 6px; font-weight: 500; margin-bottom: 14px; }
+.onb-field input, .onb-field select { font: inherit; font-weight: 400; color: #24331b; background: #fffdf7; border: 1px solid #baab8b; border-radius: 8px; padding: 12px 14px; }
+.onb-field input:focus, .onb-field select:focus { outline: 2px solid #b58b45; outline-offset: 1px; }
+.onb-check { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.onb-card { background: #fffaf0; border: 1px solid #d9caa8; border-radius: 16px; padding: clamp(24px, 4vw, 40px); box-shadow: 0 12px 40px rgba(52, 75, 36, .08); }
+.onb-rules { list-style: none; padding: 0; margin: 4px 0 16px; display: grid; gap: 4px; color: #7a7f70; }
+.onb-rules .is-ok { color: #2f6b2a; font-weight: 500; }
+
+/* Dịch vụ: thẻ chi tiết, sáng lên khi trỏ chuột hoặc focus bàn phím. */
+.services { text-align: center; }
+.services__lead { max-width: 640px; margin: 0 auto 40px; color: #4d5a42; font-size: 18px; }
+.services__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; text-align: left; align-items: stretch; }
+.plan-card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 32px 28px; background: #fffaf0; border: 1px solid #ddd0b3; border-radius: 18px; transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease, background .2s ease; }
+.services .plan-card:hover, .services .plan-card:focus-within { transform: translateY(-6px); border-color: var(--gold); background: #fffdf6; box-shadow: 0 0 0 4px rgba(168, 137, 78, .18), 0 22px 48px rgba(52, 75, 36, .16); }
+.plan-card--highlight { border-color: var(--green); }
+.plan-card__badge { position: absolute; top: -13px; left: 28px; background: var(--green); color: #fff9e9; font-size: 12px; letter-spacing: 1px; padding: 4px 12px; border-radius: 999px; }
+.plan-card h2 { font-family: "Lora", Georgia, serif; font-weight: 500; font-size: 26px; margin: 0; }
+.plan-card__tagline { margin: 0; color: #5b6650; min-height: 2.6em; }
+.plan-card__price { margin: 12px 0 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.plan-card__price strong { font-size: 36px; font-weight: 600; color: var(--green); }
+.plan-card__price span { color: #5b6650; }
+.plan-card__seats { margin: 0 0 8px; font-weight: 600; color: var(--gold); }
+.plan-card ul { list-style: none; padding: 16px 0 0; margin: 0; border-top: 1px solid #e8dcc2; display: grid; gap: 10px; }
+.plan-card li { padding-left: 26px; position: relative; }
+.plan-card li::before { content: "✓"; position: absolute; left: 0; color: #2f6b2a; font-weight: 700; }
+.plan-card__action { margin-top: auto; padding-top: 24px; }
+.plan-card__action > .onb-btn { width: 100%; }
+
+/* Mua tài khoản: chọn gói gọn + tóm tắt đơn hàng dính bên phải. */
+.purchase { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 32px; align-items: start; }
+.purchase__section { border: 1px solid #ddd0b3; border-radius: 14px; background: #fffaf0; padding: 20px 24px 24px; margin: 0 0 20px; }
+.purchase__plans { display: grid; gap: 10px; margin: 8px 0 12px; }
+.plan-option { display: flex; align-items: center; gap: 12px; border: 1px solid #d9caa8; border-radius: 10px; padding: 12px 16px; background: #fffdf7; }
+.plan-option.is-selected { border-color: var(--green); box-shadow: 0 0 0 2px rgba(52, 75, 36, .25); }
+.plan-option label { flex: 1; display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "radio name price" "radio seats price"; column-gap: 12px; align-items: center; cursor: pointer; }
+.plan-option input { grid-area: radio; width: 18px; height: 18px; accent-color: var(--green); }
+.plan-option__name { grid-area: name; font-weight: 600; }
+.plan-option__name em { font-style: normal; font-size: 11px; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #e7eedd; color: var(--green); }
+.plan-option__seats { grid-area: seats; font-size: 14px; color: #5b6650; }
+.plan-option__price { grid-area: price; font-weight: 600; text-align: right; }
+.plan-option__price small { display: block; font-weight: 400; color: #5b6650; }
+.plan-option .onb-link { font-size: 14px; white-space: nowrap; }
+.purchase__summary { position: sticky; top: 24px; background: #fffaf0; border: 1px solid #c8b994; border-radius: 16px; padding: 24px; box-shadow: 0 12px 40px rgba(52, 75, 36, .08); }
+.purchase__summary h2 { margin: 0 0 16px; font-family: "Lora", Georgia, serif; font-weight: 500; font-size: 24px; }
+.order-plan { display: grid; gap: 8px; padding: 16px; border-radius: 12px; background: #f1ead6; }
+.order-plan__name { margin: 0; font-size: 20px; font-weight: 600; color: var(--green); }
+.order-plan__tag { justify-self: start; font-size: 13px; font-weight: 600; color: #7a5a22; background: #fff6e2; border: 1px solid #e2cf9f; border-radius: 999px; padding: 3px 10px; }
+.order-rows { margin: 16px 0 0; display: grid; gap: 10px; }
+.order-rows div { display: flex; justify-content: space-between; gap: 16px; }
+.order-rows dt { color: #5b6650; }
+.order-rows dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.order-rows__empty { color: #a39c88; font-weight: 400; font-style: italic; }
+.order-note { margin: 16px 0 0; padding: 12px 14px; border-radius: 10px; background: #eef3e6; color: #33462a; font-size: 14px; line-height: 1.5; }
+.order-total { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin: 20px 0; padding-top: 18px; border-top: 1px dashed #cdbf9c; }
+.order-total > span { color: #5b6650; min-width: 0; }
+.order-total p { margin: 0; flex: none; white-space: nowrap; display: flex; align-items: baseline; gap: 4px; }
+.order-total strong { font-size: 30px; font-weight: 700; color: var(--green); line-height: 1; }
+.order-total small { color: #5b6650; }
+.order-pay { font-size: 17px; padding: 14px 22px; }
+.order-perks { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 6px; font-size: 14px; color: #5b6650; }
+.order-perks li::before { content: "✓"; margin-right: 8px; color: #2f6b2a; font-weight: 700; }
+/* Thanh 3 bước của trang mua. */
+.stepper { list-style: none; display: flex; gap: 8px; margin: 0 0 28px; padding: 0; counter-reset: none; }
+.stepper li { flex: 1; display: flex; align-items: center; gap: 8px; color: #8b8a78; font-weight: 500; }
+.stepper li:not(:last-child)::after { content: ""; flex: 1; height: 2px; background: #e3d7bd; border-radius: 2px; }
+.stepper li.is-done:not(:last-child)::after { background: var(--green); }
+.stepper .stepper__item, .stepper button { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font: inherit; color: inherit; background: none; border: 0; padding: 0; }
+.stepper button { cursor: pointer; color: var(--green); }
+.stepper li > * > span { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #d9caa8; background: #fffdf7; font-size: 14px; }
+.stepper li.is-current { color: #24331b; font-weight: 600; }
+.stepper li.is-current > * > span { border-color: var(--green); background: var(--green); color: #fff9e9; }
+.stepper li.is-done > * > span { border-color: var(--green); background: #e7eedd; color: var(--green); }
+.purchase__section h1 { font-size: clamp(24px, 3vw, 32px); margin-top: 0; }
+.purchase__group { margin: 24px 0 10px; font-size: 13px; letter-spacing: 1.6px; text-transform: uppercase; color: var(--gold); }
+.purchase__row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.onb-field small { font-weight: 400; color: #8b8a78; }
+.purchase__nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 24px; }
+.purchase__nav > :only-child { margin-left: auto; }
+.purchase__locked { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 12px 14px; border-radius: 8px; background: #f1ead6; color: #5b6650; }
+.purchase__locked strong { margin-left: auto; color: #24331b; }
+.estimate input { max-width: 200px; }
+.estimate__tip { margin: -4px 0 12px; padding: 10px 14px; border-radius: 10px; background: #eef3e6; color: #33462a; }
+.review-email { display: grid; gap: 4px; padding: 18px; border-radius: 12px; border: 1px dashed var(--gold); background: #fffdf7; text-align: center; }
+.review-email span { color: #5b6650; }
+.review-email strong { font-size: 22px; color: var(--green); overflow-wrap: anywhere; }
+.review-rows { margin: 20px 0 8px; }
+.review-agree { margin-top: 20px; align-items: flex-start; line-height: 1.5; }
+.review-agree input { margin-top: 4px; accent-color: var(--green); }
+/* Xem trước tên gia phả như một bức hoành phi. */
+.plaque { display: grid; gap: 4px; place-items: center; margin-bottom: 18px; padding: 20px 12px; border-radius: 6px; text-align: center; background: linear-gradient(#5a1f16, #3f140e); border: 3px double #c9a45c; box-shadow: inset 0 0 0 6px #5a1f16, inset 0 0 0 7px #c9a45c; color: #f3d48b; }
+.plaque__name { font-family: "Lora", Georgia, serif; font-size: 26px; letter-spacing: 3px; text-transform: uppercase; overflow-wrap: anywhere; }
+.plaque__place { font-size: 13px; letter-spacing: 2px; opacity: .85; }
+.plaque.is-empty { opacity: .55; }
+.order-plan { grid-template-columns: 1fr auto; }
+.order-plan .onb-link { font-size: 14px; }
+.order-plan__tag { grid-column: 1 / -1; }
+.order-perday { margin: -10px 0 16px; text-align: right; font-size: 13px; color: #5b6650; }
+.purchase-done__tools { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.receipt { display: none; }
+@page receipt { size: A4 portrait; margin: 0; }
+@media print {
+  /* print.css đặt khổ ngang cho cây gia phả; trang có biên nhận thì in dọc, không cắt trang. */
+  html:has(.receipt), html:has(.receipt) body, html:has(.receipt) #root { width: auto; height: auto; overflow: visible !important; page: receipt; }
+  .receipt, .receipt * { visibility: visible !important; }
+  .receipt {
+    /* Lề nằm trong biên nhận: hộp thoại in của Chrome hay bỏ qua lề của @page. */
+    display: block; position: absolute; inset: 0 0 auto 0; box-sizing: border-box; min-height: 297mm; padding: 16mm 18mm; overflow: hidden;
+    color: #24331b; font: 14.5px/1.6 "Be Vietnam Pro", Arial, sans-serif; text-align: left;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+}
+.receipt-brand { display: flex; align-items: center; gap: 12px; color: #2f4222; }
+.receipt-brand__name { font: 500 30px/1 "Lora", Georgia, serif; letter-spacing: -1px; white-space: nowrap; }
+.receipt-brand__rule { width: 1px; height: 30px; background: #a88c59; }
+.receipt-brand__tagline { font-size: 9.5px; font-weight: 600; letter-spacing: 2px; line-height: 1.35; color: #a88c59; }
+.receipt__watermark { position: absolute; top: 52%; left: 50%; width: max-content; flex-direction: column; gap: 14px; transform: translate(-50%, -50%) rotate(-22deg); opacity: .08; pointer-events: none; }
+.receipt__watermark .receipt-brand__name { font-size: 112px; letter-spacing: -4px; }
+.receipt__watermark .receipt-brand__rule { width: 70%; height: 3px; }
+.receipt__watermark .receipt-brand__tagline { font-size: 26px; letter-spacing: 10px; text-align: center; }
+.receipt__watermark .receipt-brand__tagline br { display: none; }
+.receipt__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-bottom: 12px; border-bottom: 2px solid #2f4222; box-shadow: 0 3px 0 -2px #a88c59; }
+.receipt__contact { margin: 8px 0 0; font-size: 11.5px; color: #5b6650; }
+.receipt__no { margin: 4px 0 0; white-space: nowrap; }
+.receipt .receipt__title { margin: 40px 0 4px; font: 600 26px/1.2 "Lora", Georgia, serif; text-align: center; text-transform: uppercase; letter-spacing: 1px; }
+.receipt__date { margin: 0 0 34px; text-align: center; font-style: italic; color: #5b6650; }
+.receipt__fields { display: grid; grid-template-columns: max-content 1fr; gap: 12px 14px; margin: 0 0 24px; }
+.receipt__fields dd { margin: 0; font-weight: 600; border-bottom: 1px dotted #a88c59; }
+.receipt__table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+.receipt__table th, .receipt__table td { border: 1px solid #8f957f; padding: 10px 12px; vertical-align: top; }
+.receipt__table th { background: #f1ead6; font-weight: 600; text-align: center; }
+.receipt__table td:first-child { width: 44px; text-align: center; }
+.receipt__table td:nth-child(3) { width: 110px; text-align: right; white-space: nowrap; }
+.receipt__table td:last-child { width: 190px; }
+.receipt__table td:last-child small { white-space: nowrap; }
+.receipt__table small { color: #5b6650; }
+.receipt__table tfoot td { font-weight: 700; }
+.receipt > p { margin: 0 0 6px; }
+.receipt em { font-weight: 600; }
+.receipt__signs { display: grid; grid-template-columns: 1fr 1fr; margin-top: 40px; text-align: center; }
+.receipt__signs div { display: flex; flex-direction: column; }
+.receipt__signs small { font-style: italic; color: #5b6650; }
+.receipt__signs span { margin-top: 90px; font-weight: 600; }
+.receipt .receipt__foot { margin-top: 36px; padding-top: 10px; border-top: 1px solid #d9caa8; font-size: 11px; font-style: italic; color: #5b6650; text-align: center; }
+.plan-dialog { border: 0; padding: 0; background: transparent; width: min(440px, calc(100vw - 32px)); }
+.plan-dialog::backdrop { background: rgba(36, 51, 27, .45); }
+.plan-dialog__actions { display: flex; gap: 12px; }
+.plan-dialog__actions .onb-btn { flex: 1; }
+.purchase-done { text-align: center; background: #fffaf0; border: 1px solid #d9caa8; border-radius: 18px; padding: 40px 28px; }
+.purchase-done__icon { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #e7eedd; color: #2f6b2a; font-size: 28px; }
+.purchase-done__creds { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; text-align: left; max-width: 440px; margin: 24px auto 16px; padding: 18px 22px; border: 1px solid #e6dcc3; border-radius: 12px; background: #fffdf7; }
+.purchase-done__creds dt { color: #5b6650; }
+.purchase-done__creds dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.purchase-done__creds code { font-size: 20px; letter-spacing: 2px; padding: 4px 10px; border: 1px dashed var(--gold); border-radius: 6px; background: #fffdf7; }
+
+/* Chọn gia phả */
+.picker__list { list-style: none; padding: 0; margin: 24px 0 0; display: grid; gap: 14px; }
+.picker__card { width: 100%; display: grid; gap: 6px; text-align: left; cursor: pointer; padding: 20px 22px; border-radius: 14px; border: 1px solid #ddd0b3; background: #fffaf0; transition: transform .15s, box-shadow .15s, border-color .15s; }
+.picker__card:hover:not(:disabled), .picker__card:focus-visible { transform: translateY(-2px); border-color: var(--gold); box-shadow: 0 0 0 3px rgba(168, 137, 78, .2), 0 14px 32px rgba(52, 75, 36, .12); }
+.picker__card:disabled { cursor: not-allowed; opacity: .55; filter: grayscale(.6); }
+.picker__card strong { font-family: "Lora", Georgia, serif; font-weight: 500; font-size: 24px; }
+.picker__top { display: flex; gap: 8px; flex-wrap: wrap; }
+.picker__role, .picker__last { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: #ece3cc; }
+.picker__role--admin { background: var(--green); color: #fff9e9; }
+.picker__last { background: #f6e7c2; color: #7a5a17; }
+.picker__meta { color: #5b6650; }
+.picker__cta { color: var(--green); font-weight: 500; }
+.picker__empty { text-align: center; padding: 28px; border: 1px dashed #c8b994; border-radius: 14px; background: #fffaf0; }
+
+@media (max-width: 900px) {
+  .purchase { grid-template-columns: minmax(0, 1fr); }
+  .plan-option { flex-wrap: wrap; }
+  .plan-option .onb-link { margin-left: 30px; }
+  .purchase__row { grid-template-columns: 1fr; }
+  .stepper li { font-size: 0; flex: none; }
+  .stepper li:not(:last-child) { flex: 1; }
+  .stepper li.is-current { font-size: 15px; }
+  .purchase__summary { position: static; }
+  .onb__tagline { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plan-card, .picker__card, .onb-btn { transition: none; }
+  .services .plan-card:hover, .services .plan-card:focus-within, .picker__card:hover:not(:disabled) { transform: none; }
+}
+
+/* Ô chọn tỉnh: mũi tên riêng cho mọi trình duyệt; Chrome 135+ còn được vẽ lại cả danh sách xổ xuống (appearance: base-select). */
+.onb-field .province-select { appearance: none; padding-right: 44px; cursor: pointer; background: #fffdf7 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' fill='none' stroke='%23344b24' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") right 14px center / 18px no-repeat; }
+.province-select:has(option[value=""]:checked) { color: #8b8a78; }
+@supports (appearance: base-select) {
+  .onb-field .province-select, .province-select::picker(select) { appearance: base-select; }
+  .province-select::picker-icon { display: none; }
+  .province-select::picker(select) { margin-top: 6px; max-height: min(340px, 60vh); padding: 6px; border: 1px solid #d9caa5; border-radius: 12px; background: #fffdf7; box-shadow: 0 16px 40px rgba(36, 51, 27, .18); }
+  .province-select optgroup { margin-top: 4px; font-size: 12px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: #a88c59; padding-left: 10px; }
+  .province-select option { padding: 9px 12px; border-radius: 8px; font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; color: #24331b; cursor: pointer; }
+  .province-select option[value=""], .province-select option[value=""]:checked { background: none; color: #8b8a78; font-weight: 400; }
+  .province-select option[value=""]::checkmark { visibility: hidden; }
+  .province-select option:hover, .province-select option:focus-visible { background: #f1ead6; outline: none; }
+  .province-select option:checked { background: #e7ecdc; color: var(--green); font-weight: 600; }
+  .province-select option::checkmark { color: var(--green); }
+}
+/* Chữ "điều khoản sử dụng" như được tô dạ quang: gạch chân, nền vàng nhạt. */
+.terms-link { border: 0; padding: 0 4px; border-radius: 4px; font: inherit; font-weight: 600; cursor: pointer; color: var(--green); background: #f6e3a8; text-decoration: underline; text-underline-offset: 3px; }
+.terms-link:hover { background: #efd27f; }
+.terms-dialog { width: min(640px, calc(100vw - 32px)); }
+.terms { display: flex; flex-direction: column; gap: 16px; max-height: calc(100svh - 64px); }
+.terms h2 { margin: 0; font-family: "Lora", Georgia, serif; font-size: 24px; color: var(--green); }
+.terms__body { overflow-y: auto; padding-right: 8px; line-height: 1.6; color: #33462a; }
+.terms__body h3 { margin: 18px 0 6px; font-size: 16px; color: #24331b; }
+.terms__body ul { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.terms__updated { margin: 0; font-size: 13px; color: #8b8a78; }
+/* Màn hình thành công: tên gia phả là tiêu đề, khối thông tin và khối "Bước tiếp theo" cùng bề ngang để thẳng mép. */
+.purchase-done h1 { margin: 2px 0 8px; text-wrap: balance; }
+.purchase-done__icon { margin-bottom: 14px; }
+.purchase-done__eyebrow { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: #a88c59; }
+.purchase-done__lead { margin: 0; color: #5b6650; }
+.purchase-done__note, .purchase-done__warn { max-width: 440px; margin: 0 auto; font-size: 15px; line-height: 1.55; color: #5b6650; }
+.purchase-done__warn { color: #8a5a12; }
+.purchase-done__next { max-width: 440px; margin: 20px auto 0; padding: 16px 22px; border-radius: 12px; background: #f1ead6; text-align: left; }
+.purchase-done__next h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #5b6650; }
+.purchase-done__next ol { margin: 0; padding-left: 20px; line-height: 1.8; }
+@media (max-width: 600px) {
+  .purchase-done { padding: 32px 18px; }
+  .purchase-done__creds { grid-template-columns: 1fr; gap: 2px; padding: 14px 16px; }
+  .purchase-done__creds dt { font-size: 14px; }
+  .purchase-done__creds dt:not(:first-child) { margin-top: 10px; }
+  .purchase-done__next { padding: 14px 16px; }
+  .purchase-done__tools { flex-direction: column; }
+}

@@ -1,4 +1,8 @@
-import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseService } from '../supabase/supabase.service.js';
 import { AuthService } from './auth.service.js';
@@ -45,8 +49,7 @@ describe('AuthService', () => {
         id: 'u1',
         email: 'test@example.com',
         full_name: 'Tấn Phong',
-        role: 'Admin',
-        family_owner_id: 'u1',
+        must_change_password: false,
       },
     });
   });
@@ -67,49 +70,149 @@ describe('AuthService', () => {
       service.login({ email: 'bad@example.com', password: 'wrong' }),
     ).rejects.toBeInstanceOf(UnauthorizedException);
   });
-  it('activates an invitation only after checking family access', async () => {
-    const session = {
-      access_token: 'invite-access',
-      refresh_token: 'invite-refresh',
-      user: { id: 'member', email: 'member@example.com', user_metadata: {} },
-    };
-    const auth = {
-      verifyOtp: vi.fn().mockResolvedValue({ data: { session }, error: null }),
-      updateUser: vi.fn().mockResolvedValue({ error: null }),
-    };
-    const rpc = vi
-      .fn()
-      .mockResolvedValue({
-        data: { role: 'Member', family_owner_id: 'admin' },
-        error: null,
-      });
+
+  it('lets a user sign in before choosing a family and reports a pending password change', async () => {
+    const rpc = vi.fn();
     const service = new AuthService({
-      createAnonClient: () => ({ auth }),
+      createAnonClient: () => ({
+        auth: {
+          signInWithPassword: async () => ({
+            data: {
+              session: {
+                access_token: 'a',
+                refresh_token: 'r',
+                expires_at: 1,
+                user: {
+                  id: 'u',
+                  email: 'e@x.vn',
+                  user_metadata: {},
+                  app_metadata: { hh_must_change_password: true },
+                },
+              },
+            },
+            error: null,
+          }),
+        },
+      }),
       createUserClient: () => ({ rpc }),
     } as unknown as SupabaseService);
-    const result = await service.activate({
-      token_hash: 'invite-hash',
-      password: 'invited-password',
+    const { session } = await service.login({ email: 'e@x.vn', password: 'p' });
+    expect(session.user).toEqual({
+      id: 'u',
+      email: 'e@x.vn',
+      full_name: null,
+      must_change_password: true,
     });
-    expect(auth.verifyOtp).toHaveBeenCalledWith({
-      token_hash: 'invite-hash',
-      type: 'invite',
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('changes the first password and clears only the must-change flag', async () => {
+    const updateUserById = vi.fn().mockResolvedValue({
+      data: { user: { id: 'u', email: 'e@x.vn', app_metadata: {} } },
+      error: null,
     });
-    expect(auth.updateUser).toHaveBeenCalledWith({
-      password: 'invited-password',
+    const signInWithPassword = vi.fn().mockResolvedValue({
+      data: {
+        session: {
+          access_token: 'new-a',
+          refresh_token: 'new-r',
+          expires_at: 1,
+          user: { id: 'u', email: 'e@x.vn', app_metadata: {} },
+        },
+      },
+      error: null,
     });
-    expect(result.session.user.role).toBe('Member');
-    auth.updateUser.mockClear();
-    rpc.mockResolvedValue({
-      data: null,
-      error: { code: '42501', message: 'Tài khoản đã bị khóa.' },
-    });
-    await expect(
-      service.activate({
-        token_hash: 'invite-hash',
-        password: 'invited-password',
+    const service = new AuthService({
+      createAnonClient: () => ({
+        auth: {
+          signInWithPassword,
+          getUser: async () => ({
+            data: {
+              user: {
+                id: 'u',
+                app_metadata: { provider: 'email', hh_must_change_password: true },
+              },
+            },
+            error: null,
+          }),
+        },
       }),
-    ).rejects.toBeInstanceOf(ForbiddenException);
-    expect(auth.updateUser).not.toHaveBeenCalled();
+      createAdminClient: () => ({ auth: { admin: { updateUserById } } }),
+    } as unknown as SupabaseService);
+    await expect(
+      service.changePassword('jwt', { password: 'short' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    const { session } = await service.changePassword('jwt', {
+      password: 'mat-khau-moi',
+    });
+    expect(updateUserById).toHaveBeenCalledWith('u', {
+      password: 'mat-khau-moi',
+      app_metadata: { provider: 'email', hh_must_change_password: false },
+    });
+    // Phiên cũ bị Supabase thu hồi khi đổi mật khẩu: phải trả phiên mới.
+    expect(signInWithPassword).toHaveBeenCalledWith({
+      email: 'e@x.vn',
+      password: 'mat-khau-moi',
+    });
+    expect(session).toMatchObject({
+      access_token: 'new-a',
+      refresh_token: 'new-r',
+      user: { must_change_password: false },
+    });
+  });
+
+  it('hides the family list until the temp password is changed', async () => {
+    const service = new AuthService({
+      createAnonClient: () => ({
+        auth: {
+          getUser: async () => ({
+            data: { user: { id: 'u', app_metadata: { hh_must_change_password: true } } },
+            error: null,
+          }),
+        },
+      }),
+    } as unknown as SupabaseService);
+    await expect(service.families('jwt')).rejects.toMatchObject({
+      response: { code: 'PASSWORD_CHANGE_REQUIRED' },
+    });
+  });
+
+  it('asks the database for the picked family', async () => {
+    const createUserClient = vi.fn().mockReturnValue({
+      rpc: async () => ({
+        data: { role: 'Member', family_owner_id: 'f2' },
+        error: null,
+      }),
+    });
+    const service = new AuthService({
+      createAnonClient: () => ({
+        auth: {
+          getUser: async () => ({
+            data: { user: { id: 'u', app_metadata: {} } },
+            error: null,
+          }),
+        },
+      }),
+      createUserClient,
+    } as unknown as SupabaseService);
+    const { user } = await service.getSessionUser('jwt', 'f2');
+    expect(createUserClient).toHaveBeenCalledWith('jwt', 'f2');
+    expect(user).toMatchObject({ role: 'Member', family_owner_id: 'f2' });
+  });
+
+  it('does not report a temporary database failure as revoked access', async () => {
+    const service = new AuthService({
+      createAnonClient: () => ({
+        auth: {
+          getUser: async () => ({ data: { user: { id: 'u' } }, error: null }),
+        },
+      }),
+      createUserClient: () => ({
+        rpc: async () => ({ error: { code: 'PGRST000', message: 'Offline' } }),
+      }),
+    } as unknown as SupabaseService);
+    await expect(service.getSessionUser('jwt')).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
   });
 });

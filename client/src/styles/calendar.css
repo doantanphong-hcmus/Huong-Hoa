@@ -7,6 +7,7 @@
 .calendar-heading h1 { margin: 0; font-family: "Lora", Georgia, serif; font-size: 54px; font-weight: 500; letter-spacing: -2px; }
 .calendar-heading > button { height: 48px; margin-top: 18px; padding: 0 24px; border: 1px solid #3b512a; border-radius: 9px; color: #fffaf0; background: #3b512a; font-size: 17px; font-weight: 500; cursor: pointer; }
 .calendar-layout { display: grid; grid-template-columns: 790px 1fr; gap: 90px; align-items: start; }
+.calendar-status { margin: 0 0 20px; max-height: 180px; overflow: auto; padding: 12px 20px; border: 1px solid #c8b994; border-radius: 8px; background: #fff9ed; color: #563b24; }
 .calendar-bloc { position: relative; width: 700px; height: 936px; margin-left: 35px; }
 .calendar-bloc > img { position: absolute; inset: 0; width: 700px; height: 936px; object-fit: fill; display: block; }
 .calendar-sheet { position: absolute; left: 69px; top: 115px; width: 562px; color: #4a2f20; }

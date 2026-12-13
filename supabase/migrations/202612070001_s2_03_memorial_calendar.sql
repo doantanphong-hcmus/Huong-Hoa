@@ -1,11 +1,12 @@
+begin;
 -- S2-03: configuration is saved atomically with the member; preserve S2-05 rules.
 alter table public.deceased_profiles
-  add column death_lunar_year smallint check (death_lunar_year between 1800 and 2199),
-  add column death_lunar_leap boolean not null default false,
-  add column leap_policy text not null default 'regular' check (leap_policy in ('regular','leap','both')),
-  add column eve_worship_time time not null default '17:00';
+  add column if not exists death_lunar_year smallint check (death_lunar_year between 1800 and 2199),
+  add column if not exists death_lunar_leap boolean not null default false,
+  add column if not exists leap_policy text not null default 'regular' check (leap_policy in ('regular','leap','both')),
+  add column if not exists eve_worship_time time not null default '17:00';
 -- Do not infer lunar death years from Gregorian years for existing records.
-drop function public.save_family_member(uuid, text, text, smallint, smallint, smallint, text,
+drop function if exists public.save_family_member(uuid, text, text, smallint, smallint, smallint, text,
   uuid, uuid, uuid, smallint, smallint, time, text[],
   text, text, text, text, text);
 
@@ -30,9 +31,9 @@ create or replace function public.save_family_member(
   p_grave_location text default '',
   p_grave_map_url text default null,
   p_death_lunar_year smallint default null,
-  p_death_lunar_leap boolean default false,
-  p_leap_policy text default 'regular',
-  p_eve_worship_time time default '17:00'
+  p_death_lunar_leap boolean default null,
+  p_leap_policy text default null,
+  p_eve_worship_time time default null
 )
 returns uuid
 language plpgsql
@@ -40,7 +41,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  owner uuid := auth.uid();
+  owner uuid;
   saved_id uuid := coalesce(p_id, gen_random_uuid());
   current_yr int := extract(year from current_date)::int;
   food text;
@@ -48,6 +49,15 @@ declare
   mother_birth smallint;
   has_cycle boolean;
 begin
+  -- Keep S2-02 authorization and shared ownership if it has already been installed.
+  if to_regprocedure('private.hh_family_owner(boolean)') is not null then
+    owner := private.hh_family_owner(true);
+  else
+    owner := auth.uid();
+  end if;
+  if coalesce(p_worship_time,'10:00') >= '24:00'::time or coalesce(p_eve_worship_time,'17:00') >= '24:00'::time then
+    raise exception 'Giờ cúng không hợp lệ';
+  end if;
   if owner is null then raise exception 'Authentication required'; end if;
   if nullif(trim(p_name), '') is null or length(trim(p_name)) > 120 then raise exception 'Invalid name'; end if;
   if p_generation not between 1 and 20 then raise exception 'Invalid generation'; end if;
@@ -60,7 +70,7 @@ begin
   if p_birth_year is not null and p_death_year is not null and p_death_year < p_birth_year then
     raise exception 'Năm mất phải lớn hơn hoặc bằng năm sinh';
   end if;
-  if p_death_year is null and (p_lunar_day is not null or p_lunar_month is not null) then
+  if p_death_year is null and (p_lunar_day is not null or p_lunar_month is not null or p_death_lunar_year is not null or coalesce(p_death_lunar_leap,false)) then
     raise exception 'Memorial date requires a deceased member';
   end if;
   if p_id is not null and not exists (select 1 from public.family_members where id = p_id and owner_id = owner) then
@@ -186,8 +196,10 @@ begin
       biography = excluded.biography,
       grave_location = excluded.grave_location,
       grave_map_url = excluded.grave_map_url,
-      death_lunar_year = excluded.death_lunar_year, death_lunar_leap = excluded.death_lunar_leap,
-      leap_policy = excluded.leap_policy, eve_worship_time = excluded.eve_worship_time;
+      death_lunar_year = case when p_death_lunar_year is null and p_death_lunar_leap is null and p_leap_policy is null and p_eve_worship_time is null then public.deceased_profiles.death_lunar_year else excluded.death_lunar_year end,
+      death_lunar_leap = case when p_death_lunar_year is null and p_death_lunar_leap is null and p_leap_policy is null and p_eve_worship_time is null then public.deceased_profiles.death_lunar_leap else excluded.death_lunar_leap end,
+      leap_policy = case when p_death_lunar_year is null and p_death_lunar_leap is null and p_leap_policy is null and p_eve_worship_time is null then public.deceased_profiles.leap_policy else excluded.leap_policy end,
+      eve_worship_time = case when p_death_lunar_year is null and p_death_lunar_leap is null and p_leap_policy is null and p_eve_worship_time is null then public.deceased_profiles.eve_worship_time else excluded.eve_worship_time end;
   end if;
 
   delete from public.favorite_foods where member_id = saved_id and owner_id = owner;
@@ -213,3 +225,5 @@ grant execute on function public.save_family_member(
   uuid, uuid, uuid, smallint, smallint, time, text[],
   text, text, text, text, text, smallint, boolean, text, time
 ) to authenticated;
+
+commit;
