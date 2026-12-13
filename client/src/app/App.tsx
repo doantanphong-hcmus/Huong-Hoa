@@ -10,6 +10,7 @@ import CalendarPage from '../features/calendar/CalendarPage'
 import FamilyPage from '../features/family/FamilyPage'
 import HomePage from '../features/home/HomePage'
 import LandingPage from '../features/landing/LandingPage'
+import MemoriesPage from '../features/memories/MemoriesPage'
 import PreparationPage from '../features/preparation/PreparationPage'
 import type { MemorialEvent } from '../types/app'
 import { apiRequest } from '../lib/api'
@@ -23,9 +24,58 @@ interface CalendarResult { year: number; events: MemorialEvent[]; warnings: stri
 // Dữ liệu gia phả gắn với cặp (người dùng, gia phả đang mở): đổi gia phả thì tải lại từ đầu.
 const familyScope = (session: AuthSession | null) => session?.user.family_owner_id ? `${session.user.id}:${session.user.family_owner_id}` : undefined
 
+const DEFAULT_FAMILY_SLUG = 'ho-doan'
+
+const STATIC_VIEW_PATHS: Partial<Record<AppView, string>> = {
+  landing: '/',
+  login: '/login',
+  services: '/services',
+  purchase: '/purchase',
+  changePassword: '/change-password',
+  pickFamily: '/families',
+  home: '/dashboard',
+}
+
+const FAMILY_SUB_PATHS: Partial<Record<AppView, string>> = {
+  family: 'family',
+  calendar: 'calendar',
+  preparation: 'preparation',
+  memories: 'memories',
+  accounts: 'accounts',
+}
+
+const PROTECTED_VIEWS = new Set<AppView>(['changePassword', 'pickFamily', 'home', 'family', 'calendar', 'preparation', 'memories', 'accounts'])
+
+function extractFamilySlug(pathname: string): string {
+  const match = pathname.match(/^\/dashboard\/([^/]+)\//)
+  return match?.[1] || DEFAULT_FAMILY_SLUG
+}
+
+function pathForView(view: AppView, currentPathname: string): string {
+  const staticPath = STATIC_VIEW_PATHS[view]
+  if (staticPath) return staticPath
+  const subPath = FAMILY_SUB_PATHS[view]
+  if (subPath) return `/dashboard/${extractFamilySlug(currentPathname)}/${subPath}`
+  return '/'
+}
+
+function viewFromPath(pathname: string): AppView {
+  const normalized = pathname.replace(/\/+$/, '') || '/'
+  if (normalized === '/') return 'landing'
+  if (normalized === '/login') return 'login'
+  if (normalized === '/services') return 'services'
+  if (normalized === '/purchase') return 'purchase'
+  if (normalized === '/change-password') return 'changePassword'
+  if (normalized === '/families') return 'pickFamily'
+  if (normalized === '/dashboard') return 'home'
+  const match = normalized.match(/^\/dashboard\/[^/]+\/(family|calendar|preparation|memories|accounts)$/)
+  if (match) return match[1] as AppView
+  return 'landing'
+}
+
 export default function App() {
   const [purchasePlan, setPurchasePlan] = useState<PlanId | null>(null)
-  const [view, setView] = useState<AppView>('landing')
+  const [view, setView] = useState<AppView>(() => viewFromPath(window.location.pathname))
   const [session, setSession] = useState<AuthSession | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [authError, setAuthError] = useState('')
@@ -44,9 +94,28 @@ export default function App() {
   const userId = familyScope(session)
   const currentSession = useRef(session)
   const currentView = useRef(view)
+  const intendedView = useRef<AppView | null>(null)
   const familyLoadedAt = useRef(0)
   currentSession.current = session
   currentView.current = view
+
+  useEffect(() => {
+    const onPopState = () => setView(viewFromPath(window.location.pathname))
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  useEffect(() => {
+    if (!checkingSession && !session && PROTECTED_VIEWS.has(view)) {
+      intendedView.current = view
+      setView('login')
+      return
+    }
+    const targetPath = pathForView(view, window.location.pathname)
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath)
+    }
+  }, [view, session, checkingSession])
   const updateOccasion: UpdateOccasion = (id, updater) => setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
 
   useEffect(() => {
@@ -59,7 +128,11 @@ export default function App() {
     void authApi.restoreSession().then((restored) => {
       if (!active) return
       setSession(restored)
-      if (restored) setView('home')
+      if (restored) {
+        const nextView = intendedView.current ?? 'home'
+        intendedView.current = null
+        setView((current) => (current === 'landing' || current === 'login' ? nextView : current))
+      }
       setCheckingSession(false)
     }).catch((error: unknown) => {
       if (!active) return
@@ -154,7 +227,9 @@ export default function App() {
     const opened = await authApi.selectFamily(familyId)
     currentSession.current = opened
     setSession(opened)
-    setView(opened ? 'home' : 'login')
+    const nextView = intendedView.current ?? 'home'
+    intendedView.current = null
+    setView(opened ? nextView : 'login')
   }
 
   const submitAuth = async (email: string, password: string) => {
@@ -220,5 +295,6 @@ export default function App() {
   if (view === 'calendar') return <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'preparation') return <PreparationPage user={session.user} initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'family') return <FamilyPage user={session.user} members={family} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'memories') return <MemoriesPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
   return <LandingPage onLogin={openLogin} onServices={() => setView('services')} onBuy={() => buy(null)} />
 }

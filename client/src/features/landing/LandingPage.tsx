@@ -14,6 +14,7 @@ import mailIcon from '../../assets/images/landing/icons/mail.svg'
 import mapPinIcon from '../../assets/images/landing/icons/map-pin.svg'
 import menuIcon from '../../assets/images/landing/icons/menu.svg'
 import phoneIcon from '../../assets/images/landing/icons/phone.svg'
+import searchIcon from '../../assets/images/landing/icons/search.svg'
 import youtubeIcon from '../../assets/images/landing/icons/youtube.svg'
 
 interface Slide {
@@ -78,11 +79,17 @@ function Header({ onLogin, onServices, onBuy }: LandingActions) {
         <button type="button">GIÁ TRỊ</button>
         <button className="nav__dropdown" type="button">TÍNH NĂNG <img src={chevronDown} alt="" /></button>
         <button type="button" onClick={onServices}>DỊCH VỤ</button>
+        <button className="nav__dropdown" type="button">CỘNG ĐỒNG <img src={chevronDown} alt="" /></button>
+        <div className="nav__mobile-actions">
+          <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
+          <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
+        </div>
       </nav>
       <div className="header__actions">
         <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
         <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
-        <button className="icon-button header__menu" type="button" aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenuOpen(!menuOpen)}>
+        <button className="icon-button header__search" type="button" aria-label="Tìm kiếm" onClick={() => document.querySelector('.showcase')?.scrollIntoView({ behavior: 'smooth' })}><img src={searchIcon} alt="" /></button>
+        <button className="icon-button header__menu" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenuOpen(!menuOpen)}>
           <img src={menuOpen ? closeIcon : menuIcon} alt="" />
         </button>
       </div>
@@ -161,11 +168,15 @@ function ScrollShowcase() {
 
   const animateScrollTo = (top: number) => {
     cancelAnimationFrame(scrollAnimation.current)
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      window.scrollTo(0, top)
+      return
+    }
     document.documentElement.classList.add('is-programmatic-scroll')
     const start = window.scrollY
     const distance = top - start
     const startedAt = performance.now()
-    const duration = 1050
+    const duration = 780
     const tick = (now: number) => {
       const elapsed = Math.min(1, (now - startedAt) / duration)
       const eased = .5 - Math.cos(Math.PI * elapsed) / 2
@@ -242,7 +253,7 @@ function ScrollShowcase() {
       window.clearTimeout(wheelTimer.current)
       wheelTimer.current = window.setTimeout(() => {
         wheelLock.current = false
-      }, 1120)
+      }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 200 : 820)
     }
     window.addEventListener('wheel', onWheel, { passive: false })
 
@@ -287,7 +298,7 @@ function Footer({ onServices, onBuy }: Pick<LandingActions, 'onServices' | 'onBu
         <div className="footer__intro">
           <div className="footer__brand">Hương Hỏa</div>
           <div className="footer__tagline">GÌN GIỮ NẾP NHÀ VIỆT</div>
-          <p>Không chỉ là một ứng dụng, Hương Hỏa là không gian số để gìn giữ ký ức tổ tiên, tổ chức ngày giỗ và gắn kết các thế hệ trong gia đình.</p>
+          <p>Không chỉ là một ứng dụng, Hương Hỏa là <br />không gian số để gìn giữ ký ức tổ tiên, tổ chức <br />ngày giỗ và gắn kết các thế hệ trong gia đình.</p>
           <div className="socials">
             <button type="button" aria-label="Facebook"><img src={facebookIcon} alt="" /></button>
             <button type="button" aria-label="YouTube"><img src={youtubeIcon} alt="" /></button>
@@ -317,11 +328,16 @@ function Footer({ onServices, onBuy }: Pick<LandingActions, 'onServices' | 'onBu
 
 
 export default function LandingPage({ onLogin, onServices, onBuy }: LandingActions) {
+  useEffect(() => {
+    document.documentElement.classList.add('landing-is-open')
+    return () => document.documentElement.classList.remove('landing-is-open')
+  }, [])
+
   return (
-    <>
+    <div className="landing-page">
       <Header onLogin={onLogin} onServices={onServices} onBuy={onBuy} />
       <main><ScrollShowcase /></main>
       <Footer onServices={onServices} onBuy={onBuy} />
-    </>
+    </div>
   )
 }

@@ -10,6 +10,7 @@ interface DigitalTabletPanelProps {
   onSelect: (id: string) => void
   isAdmin: boolean
   onEditMember: (member: FamilyMemberRecord) => void
+  onAddWorshipPerson: () => void
 }
 
 export default function DigitalTabletPanel({
@@ -18,6 +19,7 @@ export default function DigitalTabletPanel({
   onSelect,
   isAdmin,
   onEditMember,
+  onAddWorshipPerson,
 }: DigitalTabletPanelProps) {
   const [query, setQuery] = useState('')
   const deceasedMembers = members.filter((member) => member.death_year !== null && !member.is_hidden)
@@ -45,13 +47,18 @@ export default function DigitalTabletPanel({
 
       <div className="family-members__filters">
         <label>
-          <span aria-hidden="true">⌕</span>
+          <span aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg></span>
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Tìm theo tên hoặc tôn xưng"
           />
         </label>
+        {isAdmin && (
+          <button type="button" onClick={onAddWorshipPerson}>
+            ＋ Thêm người thờ cúng
+          </button>
+        )}
       </div>
 
       <div className="family-tablet__layout">
@@ -95,7 +102,7 @@ export default function DigitalTabletPanel({
         </div>
 
         {activeMember ? (
-          <article className="family-tablet-card" aria-label={`Bài vị ${activeMember.name}`}>
+          <article key={activeMember.id} className="family-tablet-card" aria-label={`Bài vị ${activeMember.name}`}>
             <div className="family-tablet-card__header">
               <div className="family-tablet-card__portrait">
                 <img
