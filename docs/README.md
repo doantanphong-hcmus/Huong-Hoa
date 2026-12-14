@@ -14,12 +14,13 @@ Thư mục `docs/` được tổ chức theo nguyên tắc **Một chủ đề �
 | **Schema & Migrations** | [database/schema-and-migrations.md](database/schema-and-migrations.md) | BE / DB Lead | 10 bảng thực tế, RPCs, RLS policies, private Storage `portraits` & `memories` |
 | **Hướng dẫn phát triển** | [guides/development.md](guides/development.md) | Tech Lead / DevOps | Node 22, `.env`, Docker Compose, seed & workflow phát triển |
 | **Kiểm thử & QA** | [guides/testing-and-qa.md](guides/testing-and-qa.md) | QA / BE / FE | Vitest, Supertest, PGlite (`test:db`, `test:migrations`), client `check`, checklist QA |
-| **Kế hoạch & Theo dõi Sprint 3** | *(Đang hoàn thiện — sẽ bổ sung khi chốt Sprint 3)* | PM / Cả nhóm | Kế hoạch & bảng theo dõi Sprint 3 |
+| **Kế hoạch Sprint 3** | [sprints/sprint-3-plan.md](sprints/sprint-3-plan.md) | PM / Tech Lead | Backlog `S3-00`..`S3-08` (5 ngày, 20 SP + 2 SP stretch), ADR-001 PayOS/Security + `.ics`/`assigned_to`, lộ trình & DoD |
+| **Theo dõi Sprint 3** | [sprints/sprint-3-tracking.md](sprints/sprint-3-tracking.md) | PM / Cả nhóm | Bảng trạng thái sống Sprint 3, đăng ký migration & checkpoints (cập nhật theo PR) |
 | **Quy trình & Doc-Sync** | [sprints/doc-reorg-and-process.md](sprints/doc-reorg-and-process.md) | PM / Tech Lead | Quy tắc Git, CI, Contract-First và PR Doc-Sync Checklist |
 
 ## 2. Tài liệu Quản trị & Kiểm toán (PM Deliverables)
 
-Báo cáo kiểm toán tài liệu được giữ nguyên đường dẫn để bảo toàn liên kết (tài liệu hoạch định Sprint 3 đang hoàn thiện cục bộ):
+Báo cáo kiểm toán tài liệu được giữ nguyên đường dẫn để bảo toàn liên kết:
 
 - [Document_Audit_Report.md](Document_Audit_Report.md) ([HTML](Document_Audit_Report.html)) — Báo cáo kiểm toán toàn bộ 34 tài liệu đối chiếu với mã nguồn.
 
