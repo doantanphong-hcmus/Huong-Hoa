@@ -68,11 +68,11 @@ Ngày 5 (Hội tụ): ───────────────────�
 ### Đặc tả Acceptance Criteria & Verification cho từng Task
 
 #### `S3-00` — Chốt Repo Hygiene & Bật GitHub Ruleset (P0 · 1 SP · Trường)
-- **Trạng thái hiện tại:** PR `#11` (`chore/s3-00-repo-hygiene` → `main`) đã merge (`1eee250`) với CI xanh 3/3 jobs (`Repo Hygiene`, `Client Checks`, `Server Checks`); nhánh `chore/s3-00-repo-hygiene` sẽ được xóa và bộ tài liệu Sprint 3 được hợp nhất lên `main` qua PR. Còn lại: bật GitHub Ruleset / Branch Protection trên `main`.
+- **Trạng thái hiện tại:** Đã hoàn thành (PR `#11` `1eee250` & PR `#12`, CI 3/3 jobs xanh, đã xóa nhánh `chore/s3-00-repo-hygiene`).
 - **Files chạm:** [`.github/CODEOWNERS`](../../.github/CODEOWNERS), [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), [docs/README.md](../README.md), [adr-payment-and-security.md](../architecture/adr-payment-and-security.md), `docs/sprints/sprint-3-plan.md`, [sprint-3-tracking.md](./sprint-3-tracking.md).
 - **Acceptance Criteria:**
   - [x] Merge `chore/s3-00-repo-hygiene` vào `main` qua PR `#11` (`1eee250`) với CI xanh 100% (`Repo Hygiene`, `Client Checks`, `Server Checks`).
-  - [ ] Bật GitHub Ruleset trên `main`: yêu cầu PR + tối thiểu 1 approval + required status checks + auto-delete head branches + chỉ cho Squash/Rebase merge.
+  - [x] Bật GitHub Ruleset trên `main`: yêu cầu PR + tối thiểu 1 approval + required status checks + auto-delete head branches + chỉ cho Squash/Rebase merge.
   - [x] Xóa nhánh đã merge `chore/s3-00-repo-hygiene` (remote & local) và hợp nhất bộ tài liệu Sprint 3 (`sprint-3-plan.md`, `sprint-3-tracking.md`) vào `main` qua PR riêng.
 - **Verification:** Tab GitHub Actions xanh trên `main`; root repo không còn `package.json`/`package-lock.json`; API `branches/main` xác nhận có protection/ruleset.
 

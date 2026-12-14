@@ -8,7 +8,7 @@
 
 | ID | Nhánh chuẩn | Task | Owner | Prio | SP | Trạng thái | PR / Bằng chứng kiểm chứng |
 |---|---|---|---|---|---:|---|---|
-| **S3-00** | `chore/s3-00-repo-hygiene` | Merge PR vệ sinh repo, bật GitHub Ruleset `main` & chốt bộ tài liệu Sprint 3 | Trường | P0 | 1 | In Progress | PR `#11` (`1eee250`) đã merge & đã xóa nhánh `chore/s3-00-repo-hygiene`; bộ tài liệu Sprint 3 đã hợp nhất vào `main` (CI 3/3 jobs xanh); chỉ còn duy nhất bước admin bật GitHub Branch Protection / Ruleset trên `main` (hiện `protected: false`). |
+| **S3-00** | `chore/s3-00-repo-hygiene` | Merge PR vệ sinh repo, bật GitHub Ruleset `main` & chốt bộ tài liệu Sprint 3 | Trường | P0 | 1 | Done | Hoàn tất: PR `#11` (`1eee250`) đã merge (CI 3/3 jobs xanh), bộ tài liệu Sprint 3 hợp nhất qua PR `#12`, đã xóa nhánh `chore/s3-00-repo-hygiene`. |
 | **S3-01** | `feat/s3-01-payment-schema` | Migration `payment_transactions` + RLS + test migration/DB | Phong | P0 | 2 | Pending | Phụ thuộc `S3-00` (chốt migration số `202612140001`). |
 | **S3-02** | `feat/s3-02-payos-provider-webhook` | `PaymentProvider` (`Mock`/`PayOS`), Webhook HMAC-SHA256 idempotent & API tra đơn | Phong | P0 | 4 | Pending | Phụ thuộc `S3-01`. |
 | **S3-03** | `feat/s3-03-security-hardening` | `@nestjs/throttler` đa tầng, `trust proxy` & Email Verification Hardening | Phong + Trường | P0 | 3 | Pending | Phụ thuộc `S3-02`. |
