@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { resolve } from 'node:path';
 import { createObserveModule } from '@nestjs/observe';
 import { AccountsModule } from './accounts/accounts.module.js';
@@ -10,6 +12,12 @@ import { FamilyModule } from './family/family.module.js';
 import { MemoriesModule } from './memories/memories.module.js';
 import { PlansModule } from './plans/plans.module.js';
 import { PreparationsModule } from './preparations/preparations.module.js';
+import { AppThrottlerGuard } from './security/app-throttler.guard.js';
+import {
+  getThrottleDefaultLimit,
+  getThrottleTtlMs,
+  isThrottleDisabled,
+} from './security/throttle.config.js';
 import { SupabaseModule } from './supabase/supabase.module.js';
 
 const configModule = ConfigModule.forRoot({
@@ -36,6 +44,17 @@ export const ObserveInstrument = observeSetup?.ObserveInstrument;
 @Module({
   imports: [
     configModule,
+    ThrottlerModule.forRoot({
+      throttlers: [
+        {
+          name: 'default',
+          ttl: () => getThrottleTtlMs(),
+          limit: () => getThrottleDefaultLimit(),
+        },
+      ],
+      skipIf: () => isThrottleDisabled(),
+      errorMessage: 'Bạn gửi quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.',
+    }),
     ...(observeSetup
       ? [
           observeSetup.ObserveModule.forRoot({
@@ -54,6 +73,12 @@ export const ObserveInstrument = observeSetup?.ObserveInstrument;
     PlansModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: AppThrottlerGuard,
+    },
+  ],
 })
 export class AppModule {}

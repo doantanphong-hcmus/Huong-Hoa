@@ -3,15 +3,17 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  ServiceUnavailableException,
 } from '@nestjs/common';
-import type { User } from '@supabase/supabase-js';
 import { SupabaseService } from '../supabase/supabase.service.js';
-import { emailExists, findUserByEmail, tempPassword } from './provisioning.js';
+import {
+  provisionAuthUser,
+  type AuthInviteMode,
+} from './provisioning.js';
 export interface InviteAccountDto {
   email: string;
   full_name: string;
   role?: 'Admin' | 'Member';
+  invite_mode?: AuthInviteMode;
 }
 export interface ChangeAccountDto {
   role?: 'Admin' | 'Member';
@@ -33,7 +35,7 @@ export class AccountsService {
     if (error) this.fail(error);
     return data ?? [];
   }
-  /** Admin mời người thân: tạo tài khoản với mật khẩu tạm (hiện một lần cho Admin gửi), hoặc thêm tài khoản sẵn có (người đã ở gia đình khác). */
+  /** Admin mời người thân: gửi email kích hoạt (`inviteUserByEmail`) hoặc cấp mật khẩu tạm dùng 1 lần, hoặc gắn tài khoản sẵn có. */
   async invite(token: string, familyId: string | undefined, body: InviteAccountDto) {
     if (
       typeof body.email !== 'string' ||
@@ -41,7 +43,9 @@ export class AccountsService {
       typeof body.full_name !== 'string' ||
       !body.full_name.trim() ||
       body.full_name.trim().length > 120 ||
-      !['Admin', 'Member'].includes(body.role ?? 'Member')
+      !['Admin', 'Member'].includes(body.role ?? 'Member') ||
+      (body.invite_mode !== undefined &&
+        !['email', 'temp_password'].includes(body.invite_mode))
     )
       throw new BadRequestException('Nhập đúng họ tên, email và vai trò.');
     const client = this.supabase.createUserClient(token, familyId);
@@ -53,53 +57,28 @@ export class AccountsService {
       throw new ForbiddenException('Chỉ Admin được thêm tài khoản.');
     const family = access.family_owner_id as string;
     const admin = this.supabase.createAdminClient().auth.admin;
-    const email = body.email.trim();
-    let password: string | null = tempPassword();
-    const { data, error } = await admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { full_name: body.full_name.trim() },
-      // Only the Auth admin can set these markers. They grant no family role.
-      app_metadata: { hh_setup_family: family, hh_must_change_password: true },
+    const provisioned = await provisionAuthUser({
+      admin,
+      email: body.email,
+      fullName: body.full_name,
+      mode: body.invite_mode,
+      setupFamilyId: family,
     });
-    let account: User | null = data.user;
-    const created = Boolean(account && !error);
-    if (!created) {
-      if (!emailExists(error))
-        throw new BadRequestException(
-          error?.message ?? 'Không tạo được tài khoản.',
-        );
-      account = await findUserByEmail(admin, email);
-      if (!account) throw new BadRequestException('Không tạo được tài khoản.');
-      if (
-        !account.last_sign_in_at &&
-        account.app_metadata?.hh_setup_family === family
-      ) {
-        // Mời lại người do chính gia đình này tạo mà chưa từng đăng nhập: cấp mật khẩu tạm mới.
-        const reset = await admin.updateUserById(account.id, {
-          password,
-          app_metadata: { ...account.app_metadata, hh_must_change_password: true },
-        });
-        if (reset.error)
-          throw new ServiceUnavailableException(
-            'Chưa cấp lại được mật khẩu tạm. Vui lòng thử lại.',
-          );
-      } else {
-        // Người đã có tài khoản (ví dụ Admin bên nội): giữ nguyên mật khẩu của họ.
-        password = null;
-      }
-    }
     const { error: grantError } = await client.rpc('add_family_account', {
-      p_user_id: account!.id,
+      p_user_id: provisioned.user.id,
       p_role: body.role ?? 'Member',
     });
     if (grantError) {
       // Không để lại tài khoản mồ côi khi hết chỗ trong gói hoặc mất quyền giữa chừng.
-      if (created) await admin.deleteUser(account!.id);
+      if (provisioned.created) await admin.deleteUser(provisioned.user.id);
       this.fail(grantError);
     }
-    return { ok: true, created, temp_password: password };
+    return {
+      ok: true,
+      created: provisioned.created,
+      temp_password: provisioned.tempPassword,
+      ...(provisioned.inviteEmailSent ? { invite_sent: true } : {}),
+    };
   }
   async change(
     token: string,

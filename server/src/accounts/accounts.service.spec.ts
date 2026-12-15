@@ -1,5 +1,10 @@
-import { ConflictException, ForbiddenException } from '@nestjs/common';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SupabaseService } from '../supabase/supabase.service.js';
 import { AccountsService } from './accounts.service.js';
 import { tempPassword } from './provisioning.js';
@@ -15,6 +20,10 @@ const existing = (over: Record<string, unknown> = {}) => ({
 function setup() {
   const createUser = vi.fn().mockResolvedValue({
     data: { user: { id: 'new-user', app_metadata: {} } },
+    error: null,
+  });
+  const inviteUserByEmail = vi.fn().mockResolvedValue({
+    data: { user: { id: 'invited-user', app_metadata: {} } },
     error: null,
   });
   const listUsers = vi
@@ -37,7 +46,15 @@ function setup() {
       };
     },
     createAdminClient: () => ({
-      auth: { admin: { createUser, listUsers, deleteUser, updateUserById } },
+      auth: {
+        admin: {
+          createUser,
+          inviteUserByEmail,
+          listUsers,
+          deleteUser,
+          updateUserById,
+        },
+      },
     }),
   } as unknown as SupabaseService);
   const body = { email: 'relative@example.com', full_name: 'Người thân' };
@@ -50,6 +67,7 @@ function setup() {
     service,
     body,
     createUser,
+    inviteUserByEmail,
     listUsers,
     grant,
     access,
@@ -61,6 +79,15 @@ function setup() {
 }
 
 describe('AccountsService invite', () => {
+  const origInviteMode = process.env.AUTH_INVITE_MODE;
+  const origAppUrl = process.env.APP_URL;
+
+  afterEach(() => {
+    if (origInviteMode === undefined) delete process.env.AUTH_INVITE_MODE;
+    else process.env.AUTH_INVITE_MODE = origInviteMode;
+    if (origAppUrl === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = origAppUrl;
+  });
   it('creates an account with a one-time temp password that must be changed, in the picked family', async () => {
     const s = setup();
     const result = await s.service.invite('admin', FAMILY, s.body);
@@ -146,6 +173,96 @@ describe('AccountsService invite', () => {
       s.service.invite('member', FAMILY, s.body),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(s.createUser).not.toHaveBeenCalled();
+  });
+
+  it('sends an activation email via inviteUserByEmail when AUTH_INVITE_MODE=email', async () => {
+    process.env.AUTH_INVITE_MODE = 'email';
+    process.env.APP_URL = 'https://huonghoa.vn/';
+    const s = setup();
+    const result = await s.service.invite('admin', FAMILY, s.body);
+    expect(result).toEqual({
+      ok: true,
+      created: true,
+      temp_password: null,
+      invite_sent: true,
+    });
+    expect(s.createUser).not.toHaveBeenCalled();
+    expect(s.inviteUserByEmail).toHaveBeenCalledWith('relative@example.com', {
+      data: { full_name: 'Người thân' },
+      redirectTo: 'https://huonghoa.vn/activate',
+    });
+    expect(s.updateUserById).toHaveBeenCalledWith('invited-user', {
+      app_metadata: {
+        hh_must_change_password: true,
+        hh_setup_family: FAMILY,
+      },
+    });
+    expect(s.grant).toHaveBeenCalledWith({
+      p_user_id: 'invited-user',
+      p_role: 'Member',
+    });
+  });
+
+  it('deletes newly invited user if updateUserById or add_family_account fails in email mode', async () => {
+    process.env.AUTH_INVITE_MODE = 'email';
+    const s1 = setup();
+    s1.updateUserById.mockResolvedValue({ error: { message: 'update failed' } });
+    await expect(
+      s1.service.invite('admin', FAMILY, s1.body),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(s1.deleteUser).toHaveBeenCalledWith('invited-user');
+
+    const s2 = setup();
+    s2.grant.mockResolvedValue({ error: { code: 'P0001', message: 'full' } });
+    await expect(
+      s2.service.invite('admin', FAMILY, s2.body),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(s2.deleteUser).toHaveBeenCalledWith('invited-user');
+  });
+
+  it('attaches existing user in email mode without overwriting password', async () => {
+    process.env.AUTH_INVITE_MODE = 'email';
+    const s = setup();
+    s.inviteUserByEmail.mockResolvedValue({
+      data: { user: null },
+      error: { code: 'email_exists', message: 'exists' },
+    });
+    const result = await s.service.invite('admin', FAMILY, s.body);
+    expect(result).toEqual({
+      ok: true,
+      created: false,
+      temp_password: null,
+    });
+    expect(s.updateUserById).not.toHaveBeenCalled();
+    expect(s.grant).toHaveBeenCalledWith({
+      p_user_id: 'existing-user',
+      p_role: 'Member',
+    });
+  });
+
+  it('allows per-request invite_mode=temp_password override even when AUTH_INVITE_MODE=email', async () => {
+    process.env.AUTH_INVITE_MODE = 'email';
+    const s = setup();
+    const result = await s.service.invite('admin', FAMILY, {
+      ...s.body,
+      invite_mode: 'temp_password',
+    });
+    expect(result.created).toBe(true);
+    expect(result.temp_password).toBeTruthy();
+    expect(s.inviteUserByEmail).not.toHaveBeenCalled();
+    expect(s.createUser).toHaveBeenCalled();
+  });
+
+  it('rejects invalid invite_mode before touching Auth', async () => {
+    const s = setup();
+    await expect(
+      s.service.invite('admin', FAMILY, {
+        ...s.body,
+        invite_mode: 'sms' as never,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(s.createUser).not.toHaveBeenCalled();
+    expect(s.inviteUserByEmail).not.toHaveBeenCalled();
   });
 });
 
