@@ -108,7 +108,11 @@ function expireSession(message: string) {
   window.dispatchEvent(new CustomEvent('huong-hoa-session-ended', { detail: message }))
 }
 let refreshInFlight: Promise<AuthSession | null> | null = null
-export async function apiRequest<T>(path: string, init: RequestInit = {}, authRequired = true): Promise<T> {
+async function sendWithAuthRetry(
+  path: string,
+  init: RequestInit = {},
+  authRequired = true,
+): Promise<Response> {
   const send = (token?: string) => {
     const headers = new Headers(init.headers)
     const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData
@@ -150,7 +154,35 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}, authRe
     throw new ApiError(message, response.status, payload.code)
   }
 
+  return response
+}
+
+export async function apiRequest<T>(path: string, init: RequestInit = {}, authRequired = true): Promise<T> {
+  const response = await sendWithAuthRetry(path, init, authRequired)
   return readApiJson<T>(response)
+}
+
+export async function apiBlob(
+  path: string,
+  init: RequestInit = {},
+  authRequired = true,
+): Promise<{ blob: Blob; filename: string | null }> {
+  const response = await sendWithAuthRetry(path, init, authRequired)
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const match = disposition.match(/filename\*?=(?:UTF-8''|")?([^";\r\n"]+)/i)
+  const filename = match?.[1] ? decodeURIComponent(match[1].replace(/"$/g, '')) : null
+  return { blob: await response.blob(), filename }
+}
+
+export function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export const authApi = {
@@ -216,6 +248,14 @@ export const plansApi = {
   list: () => apiRequest<Plan[]>('/api/plans', {}, false),
   checkout: (body: { plan_id: PlanId; family_name: string; email: string; full_name: string }) =>
     apiRequest<CheckoutResult>('/api/plans/checkout', { method: 'POST', body: JSON.stringify(body) }, false),
+}
+
+export const calendarApi = {
+  downloadIcs: (year: number, occasionKey?: string) => {
+    const search = new URLSearchParams({ year: String(year) })
+    if (occasionKey) search.set('occasion_key', occasionKey)
+    return apiBlob(`/api/family/memorials.ics?${search.toString()}`)
+  },
 }
 
 export interface PreparationsListResponse {

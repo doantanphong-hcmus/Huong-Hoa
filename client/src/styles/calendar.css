@@ -79,6 +79,10 @@
 .calendar-event-detail button:active { transform: translateY(0); }
 .calendar-event-detail button img { width: 22px; filter: brightness(0) invert(1); transition: transform 160ms ease; }
 .calendar-event-detail button:hover img { transform: translateX(4px); }
+.calendar-event-detail__actions { display: flex; flex-wrap: wrap; gap: 10px 12px; margin-top: 20px; }
+.calendar-event-detail__actions button { margin-top: 0; }
+.calendar-event-detail button.is-secondary { border: 1px solid #3b512a; color: #3b512a; background: rgba(255, 250, 239, .9); gap: 8px; }
+.calendar-event-detail button.is-secondary:hover { background: #efe4ce; box-shadow: 0 4px 10px rgba(45, 58, 30, .1); }
 
 .calendar-heading__actions { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; }
 .calendar-heading__actions button { height: 46px; padding: 0 20px; border: 1px solid #3b512a; border-radius: 9px; color: #fffaf0; background: #3b512a; font-size: 16px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, transform 140ms ease, box-shadow 150ms ease; }

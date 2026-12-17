@@ -356,6 +356,12 @@
   font-style: normal;
 }
 
+.upcoming__actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .upcoming__action {
   height: 38px;
   padding: 0 16px;
@@ -395,7 +401,7 @@
     align-items: baseline;
     gap: 10px;
   }
-  .upcoming__action {
+  .upcoming__actions {
     grid-column: 2;
     justify-self: start;
   }
@@ -419,5 +425,5 @@
   .upcoming__list li { grid-template-columns: 1fr; padding: 14px 0; }
   .upcoming__count { flex-direction: row; gap: 10px; border-right: 0; padding-right: 0; border-bottom: 1px solid rgba(170, 140, 92, .45); padding-bottom: 8px; }
   .upcoming__count strong { font-size: 28px; }
-  .upcoming__time, .upcoming__action { grid-column: 1; }
+  .upcoming__time, .upcoming__actions { grid-column: 1; }
 }

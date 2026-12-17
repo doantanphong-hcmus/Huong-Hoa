@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import AppHeader from '../../components/AppHeader'
+import { calendarApi, triggerBlobDownload } from '../../lib/api'
 import type { AuthUser } from '../../lib/api'
 import { buildOccasionRows, countdownLabel, formatFullDate, formatShortDate, getCalendarDays } from '../../data/calendar'
 import type { FamilyMemberRecord } from '../../data/familyStore'
@@ -32,6 +33,8 @@ export default function CalendarPage({ user, status, onPlan, family = [], occasi
   const [yearMenuOpen, setYearMenuOpen] = useState(false)
   const [yearMenuPinned, setYearMenuPinned] = useState(false)
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false)
+  const [icsBusyKey, setIcsBusyKey] = useState<string | null>(null)
+  const [icsError, setIcsError] = useState('')
   const yearPickerRef = useRef<HTMLDivElement>(null)
   const yearListRef = useRef<HTMLDivElement>(null)
   const yearTriggerRef = useRef<HTMLButtonElement>(null)
@@ -146,6 +149,21 @@ export default function CalendarPage({ user, status, onPlan, family = [], occasi
     setSelectedDate(occasions.find((event) => event.date.startsWith(prefix))?.date ?? '')
   }
 
+  const handleDownloadIcs = async (targetYear: number, occasionKey?: string) => {
+    const busyId = occasionKey ?? `year:${targetYear}`
+    if (icsBusyKey) return
+    setIcsBusyKey(busyId)
+    setIcsError('')
+    try {
+      const { blob, filename } = await calendarApi.downloadIcs(targetYear, occasionKey)
+      triggerBlobDownload(blob, filename ?? `huong-hoa-lich-gio-${targetYear}.ics`)
+    } catch (cause) {
+      setIcsError(cause instanceof Error ? cause.message : 'Chưa tải được tệp lịch .ics.')
+    } finally {
+      setIcsBusyKey(null)
+    }
+  }
+
   return (
     <div className="calendar-page">
       <div className="calendar-stage">
@@ -155,11 +173,20 @@ export default function CalendarPage({ user, status, onPlan, family = [], occasi
             <div className="calendar-heading">
               <div><p>GÌN GIỮ NGÀY ĐOÀN VIÊN</p><h1>Lịch giỗ gia đình</h1></div>
               <div className="calendar-heading__actions">
+                <button
+                  type="button"
+                  className="is-secondary"
+                  disabled={icsBusyKey !== null}
+                  onClick={() => void handleDownloadIcs(year)}
+                >
+                  {icsBusyKey === `year:${year}` ? 'Đang tạo .ics…' : `↓ Tải lịch (.ics) ${year}`}
+                </button>
                 <button type="button" className="is-secondary" onClick={() => setPrintPreviewOpen(true)}>▣&nbsp; Xem trước &amp; In lịch A4</button>
                 <button type="button" onClick={() => onNavigate('family')}>Cấu hình ngày giỗ</button>
               </div>
             </div>
 
+            {icsError && <div className="calendar-status" role="alert">{icsError}</div>}
             {status && <div className="calendar-status">{status}</div>}
 
             <section className="calendar-layout">
@@ -298,7 +325,17 @@ export default function CalendarPage({ user, status, onPlan, family = [], occasi
                     <p>{selectedEvent.kind}</p>
                     {selectedEvent.note && <p role="note">{selectedEvent.note}</p>}
                     <p>Địa điểm: {selectedEvent.place}</p>
-                    <button type="button" onClick={() => onPlan(selectedEvent.id.replace(/:eve$/, ''))}>Xem kế hoạch <img src={arrowRightIcon} alt="" /></button>
+                    <div className="calendar-event-detail__actions">
+                      <button type="button" onClick={() => onPlan(selectedEvent.id.replace(/:eve$/, ''))}>Xem kế hoạch <img src={arrowRightIcon} alt="" /></button>
+                      <button
+                        type="button"
+                        className="is-secondary"
+                        disabled={icsBusyKey !== null}
+                        onClick={() => void handleDownloadIcs(year, selectedEvent.id.replace(/:eve$/, ''))}
+                      >
+                        {icsBusyKey === selectedEvent.id.replace(/:eve$/, '') ? 'Đang tải…' : '↓ Tải .ics'}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </aside>

@@ -1,10 +1,12 @@
 import {
   BadRequestException,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
   Logger,
   ForbiddenException,
 } from '@nestjs/common';
+import { buildMemorialsIcs } from './ics.js';
 import { buildMemorials } from './memorial.js';
 import { dateKey as dateKeyForValidation, lunarToSolar } from './lunar.js';
 import { SupabaseService } from '../supabase/supabase.service.js';
@@ -234,6 +236,33 @@ export class FamilyService {
     );
     const { events, warnings } = calendars[0];
     return { events, warnings };
+  }
+
+  async exportMemorialsIcs(
+    accessToken: string,
+    year: number,
+    occasionKey?: string,
+    familyId?: string,
+  ): Promise<{ filename: string; content: string }> {
+    const { events } = await this.loadMemorials(accessToken, year, familyId);
+    const cleanKey = occasionKey?.trim();
+    const filtered = cleanKey
+      ? events.filter((event) => event.id === cleanKey)
+      : events;
+    if (cleanKey && filtered.length === 0) {
+      throw new NotFoundException('Không tìm thấy dịp giỗ để xuất lịch.');
+    }
+    const safeSuffix = cleanKey
+      ? cleanKey.replace(/[^A-Za-z0-9_-]+/g, '-')
+      : String(year);
+    return {
+      filename: `huong-hoa-lich-gio-${safeSuffix}.ics`,
+      content: buildMemorialsIcs(filtered, {
+        calendarName: cleanKey
+          ? filtered[0].title
+          : `Lịch giỗ Hương Hỏa ${year}`,
+      }),
+    };
   }
 
   async loadMemorialCalendars(

@@ -8,6 +8,7 @@ import {
   Query,
   Patch,
   Post,
+  StreamableFile,
   UploadedFile,
   UseInterceptors,
   UseGuards,
@@ -56,6 +57,26 @@ export class FamilyController {
       Number(year),
       familyIdFrom(familyId),
     );
+  }
+
+  @Get('memorials.ics')
+  async downloadMemorialsIcs(
+    @Headers('authorization') authorization: string | undefined,
+    @Query('year') year: string,
+    @Query('occasion_key') occasionKey?: string,
+    @Headers('x-family-id') familyId?: string,
+  ): Promise<StreamableFile> {
+    const parsedYear = Number(year);
+    const { filename, content } = await this.familyService.exportMemorialsIcs(
+      extractBearerToken(authorization),
+      parsedYear,
+      occasionKey,
+      familyIdFrom(familyId),
+    );
+    return new StreamableFile(Buffer.from(content, 'utf8'), {
+      type: 'text/calendar; charset=utf-8',
+      disposition: `attachment; filename="${filename}"`,
+    });
   }
 
   @Post('members')

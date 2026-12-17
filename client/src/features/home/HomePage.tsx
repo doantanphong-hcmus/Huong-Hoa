@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
-import { preparationsApi } from '../../lib/api'
+import { calendarApi, preparationsApi, triggerBlobDownload } from '../../lib/api'
 import type { AuthUser } from '../../lib/api'
 import { countdownLabel, formatFullDate, formatShortDate, getUpcomingOccasions } from '../../data/calendar'
 import { canToggleMemorialTask } from '../../data/preparation'
@@ -126,7 +126,23 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
 
 function UpcomingMemorials({ occasions, onPlan }: { occasions: MemorialEvent[]; onPlan: (id: string) => void }) {
   const [range, setRange] = useState<30 | 60>(60)
+  const [icsBusyId, setIcsBusyId] = useState<string | null>(null)
+  const [icsError, setIcsError] = useState('')
   const items = useMemo(() => getUpcomingOccasions(occasions, range), [occasions, range])
+
+  const handleDownloadOccasion = async (occasionYear: number, occasionId: string) => {
+    if (icsBusyId) return
+    setIcsBusyId(occasionId)
+    setIcsError('')
+    try {
+      const { blob, filename } = await calendarApi.downloadIcs(occasionYear, occasionId)
+      triggerBlobDownload(blob, filename ?? `huong-hoa-${occasionYear}.ics`)
+    } catch (cause) {
+      setIcsError(cause instanceof Error ? cause.message : 'Chưa tải được lịch .ics.')
+    } finally {
+      setIcsBusyId(null)
+    }
+  }
 
   return (
     <section className="upcoming" aria-label="Ngày giỗ sắp tới">
@@ -143,6 +159,8 @@ function UpcomingMemorials({ occasions, onPlan }: { occasions: MemorialEvent[]; 
           ))}
         </div>
       </div>
+
+      {icsError && <p className="home-task-error" role="alert">{icsError}</p>}
 
       {items.length === 0 ? (
         <p className="upcoming__empty">Không có ngày giỗ nào trong {range} ngày tới.</p>
@@ -171,9 +189,19 @@ function UpcomingMemorials({ occasions, onPlan }: { occasions: MemorialEvent[]; 
                 <strong>{item.chinhGioTime}</strong>
                 <em>{formatShortDate(item.solar)}</em>
               </span>
-              <button type="button" className="upcoming__action" onClick={() => onPlan(item.id)}>
-                Kế hoạch
-              </button>
+              <div className="upcoming__actions">
+                <button
+                  type="button"
+                  className="upcoming__action upcoming__action--ics"
+                  disabled={icsBusyId !== null}
+                  onClick={() => void handleDownloadOccasion(item.solar.getFullYear(), item.id)}
+                >
+                  {icsBusyId === item.id ? 'Đang tải…' : '↓ .ics'}
+                </button>
+                <button type="button" className="upcoming__action" onClick={() => onPlan(item.id)}>
+                  Kế hoạch
+                </button>
+              </div>
             </li>
           ))}
         </ul>
