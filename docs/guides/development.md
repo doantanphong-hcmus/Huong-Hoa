@@ -26,11 +26,15 @@ Tài liệu SSOT cho thiết lập môi trường lập trình, biến môi trư
 | `SUPABASE_PUBLISHABLE_KEY` | Có | Anon / Publishable key (fallback: `SUPABASE_ANON_KEY`, `VITE_SUPABASE_PUBLISHABLE_KEY`). |
 | `SUPABASE_SECRET_KEY` | Có (cho Auth Admin) | Service Role / Secret key dùng tạo user & gỡ cờ mật khẩu tạm (fallback: `SUPABASE_SERVICE_ROLE_KEY`). **Không bao giờ** đặt prefix `VITE_` hoặc đưa xuống client. |
 | `CLIENT_ORIGIN` | Khuyến nghị | Danh sách origin CORS phân tách bằng dấu `,` (ví dụ `http://localhost:5173`). |
-| `APP_URL` | Khuyến nghị | URL gốc của Frontend (mặc định dev `http://localhost:5173`). |
+| `APP_URL` | Khuyến nghị | URL gốc của Frontend (mặc định dev `http://localhost:5173`; dùng tạo `redirectTo` `${APP_URL}/activate` khi `AUTH_INVITE_MODE=email`). |
 | `PAYMENT_PROVIDER` | Không | `mock` (mặc định dev/CI, hoàn tất ngay với badge Sandbox) hoặc `payos` (VietQR + Webhook). |
 | `PAYOS_CLIENT_ID` / `PAYOS_API_KEY` / `PAYOS_CHECKSUM_KEY` | Khi `PAYMENT_PROVIDER=payos` | Thông tin kênh thanh toán PayOS Sandbox/Live và khóa HMAC-SHA256 để ký/xác thực webhook (`/api/payments/webhook/payos`). |
 | `PAYOS_API_BASE_URL` | Không | URL API PayOS (mặc định `https://api-merchant.payos.vn`). |
 | `OBSERVE_APP_KEY` / `OBSERVE_APP_SECRET` | Không | Khóa cho `@nestjs/observe`. Từ `S3-05`, chỉ kích hoạt khi có cặp key thật. |
+| `THROTTLE_TTL_MS` | Không | Cửa sổ thời gian rate limit tính bằng ms (mặc định `60000`). |
+| `THROTTLE_LIMIT` | Không | Ngưỡng request mặc định toàn cục mỗi cửa sổ (mặc định `60`; nếu đặt `> 60` sẽ nới tương ứng cho các route giới hạn chặt khi test/E2E). |
+| `THROTTLE_DISABLED` | Không | Đặt `true` để tắt `@nestjs/throttler` ở môi trường kiểm thử cục bộ (mặc định `false`). |
+| `AUTH_INVITE_MODE` | Không | Chế độ mời người dùng mới: `temp_password` (mặc định, cấp mật khẩu tạm dùng 1 lần) hoặc `email` (gửi link kích hoạt qua `inviteUserByEmail`, không đặt `email_confirm: true`). |
 
 ### Thiết lập PayOS Sandbox & SMTP kiểm thử (Sprint 3)
 1. **PayOS Sandbox (`PAYMENT_PROVIDER=payos`):**

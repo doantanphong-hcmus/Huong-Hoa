@@ -10,11 +10,7 @@ import {
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import { randomUUID } from 'node:crypto';
 import { SupabaseService } from '../supabase/supabase.service.js';
-import {
-  emailExists,
-  findUserByEmail,
-  tempPassword,
-} from '../accounts/provisioning.js';
+import { provisionAuthUser } from '../accounts/provisioning.js';
 import {
   getConfiguredPaymentProviderName,
   MockPaymentProvider,
@@ -149,31 +145,16 @@ export class PlansService {
     tempPassword: string | null;
     inviteEmailSent: boolean;
   }> {
-    const temp = tempPassword();
-    const { data, error } = await admin.createUser({
+    const provisioned = await provisionAuthUser({
+      admin,
       email,
-      password: temp,
-      email_confirm: true,
-      user_metadata: { full_name: fullName },
-      app_metadata: { hh_must_change_password: true },
+      fullName,
     });
-    let user: User | null = data.user;
-    const created = Boolean(user && !error);
-    if (!created) {
-      if (!emailExists(error)) {
-        throw new BadRequestException(
-          error?.message ?? 'Chưa tạo được tài khoản.',
-        );
-      }
-      // Đã có tài khoản (ví dụ đang là thành viên bên nội): mua thêm gia đình, giữ mật khẩu cũ.
-      user = await findUserByEmail(admin, email);
-      if (!user) throw new BadRequestException('Chưa tạo được tài khoản.');
-    }
     return {
-      user: user!,
-      created,
-      tempPassword: created ? temp : null,
-      inviteEmailSent: false,
+      user: provisioned.user,
+      created: provisioned.created,
+      tempPassword: provisioned.tempPassword,
+      inviteEmailSent: provisioned.inviteEmailSent,
     };
   }
 

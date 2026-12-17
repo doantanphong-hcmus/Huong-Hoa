@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Headers, Post } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type {
   ChangePasswordDto,
   LoginDto,
@@ -7,6 +8,7 @@ import type {
 } from './auth.dto.js';
 import { AuthService } from './auth.service.js';
 import { extractBearerToken, familyIdFrom } from './bearer-token.js';
+import { routeThrottle } from '../security/throttle.config.js';
 
 @Controller('api/auth')
 export class AuthController {
@@ -18,11 +20,13 @@ export class AuthController {
   }
 
   @Post('login')
+  @Throttle(routeThrottle(5))
   login(@Body() body: LoginDto) {
     return this.authService.login(body);
   }
 
   @Post('refresh')
+  @Throttle(routeThrottle(10))
   refresh(
     @Body() body: RefreshTokenDto,
     @Headers('x-family-id') familyId?: string,
@@ -47,6 +51,7 @@ export class AuthController {
   }
 
   @Post('password')
+  @Throttle(routeThrottle(10))
   changePassword(
     @Body() body: ChangePasswordDto,
     @Headers('authorization') authorization?: string,

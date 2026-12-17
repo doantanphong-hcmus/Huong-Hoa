@@ -37,6 +37,11 @@ function setup(initialRows: StoredTx[] = []) {
   let nextOrderCode = 100001 + initialRows.length;
   const rows: StoredTx[] = initialRows.map((row) => ({ ...row }));
 
+  const inviteUserByEmail = vi.fn().mockResolvedValue({
+    data: { user: { id: 'invited-admin', app_metadata: {} } },
+    error: null,
+  });
+  const updateUserById = vi.fn().mockResolvedValue({ error: null });
   const createUser = vi.fn().mockResolvedValue({
     data: { user: { id: 'new-admin' } },
     error: null,
@@ -174,7 +179,15 @@ function setup(initialRows: StoredTx[] = []) {
     createAdminClient: () => ({
       from,
       rpc,
-      auth: { admin: { createUser, listUsers, deleteUser } },
+      auth: {
+        admin: {
+          createUser,
+          inviteUserByEmail,
+          updateUserById,
+          listUsers,
+          deleteUser,
+        },
+      },
     }),
   } as unknown as SupabaseService);
 
@@ -186,7 +199,17 @@ function setup(initialRows: StoredTx[] = []) {
     idempotency_key: 'idem-1',
   };
 
-  return { service, body, rows, createUser, listUsers, deleteUser, rpc };
+  return {
+    service,
+    body,
+    rows,
+    createUser,
+    inviteUserByEmail,
+    updateUserById,
+    listUsers,
+    deleteUser,
+    rpc,
+  };
 }
 
 describe('PlansService checkout, PayOS provider, webhook, and order status', () => {
@@ -194,6 +217,7 @@ describe('PlansService checkout, PayOS provider, webhook, and order status', () 
   const origClientId = process.env.PAYOS_CLIENT_ID;
   const origApiKey = process.env.PAYOS_API_KEY;
   const origChecksum = process.env.PAYOS_CHECKSUM_KEY;
+  const origInviteMode = process.env.AUTH_INVITE_MODE;
   const origFetch = globalThis.fetch;
 
   afterEach(() => {
@@ -205,6 +229,8 @@ describe('PlansService checkout, PayOS provider, webhook, and order status', () 
     else process.env.PAYOS_API_KEY = origApiKey;
     if (origChecksum === undefined) delete process.env.PAYOS_CHECKSUM_KEY;
     else process.env.PAYOS_CHECKSUM_KEY = origChecksum;
+    if (origInviteMode === undefined) delete process.env.AUTH_INVITE_MODE;
+    else process.env.AUTH_INVITE_MODE = origInviteMode;
     globalThis.fetch = origFetch;
   });
 
@@ -473,5 +499,51 @@ describe('PlansService checkout, PayOS provider, webhook, and order status', () 
     const provider = new PayOSPaymentProvider();
     expect(() => provider.verifyWebhook('bad')).toThrow(BadRequestException);
     expect(() => provider.verifyWebhook({})).toThrow(UnauthorizedException);
+  });
+
+  it('uses inviteUserByEmail without email_confirm when AUTH_INVITE_MODE=email on paid webhook', async () => {
+    process.env.PAYOS_CHECKSUM_KEY = 'checksum-secret';
+    process.env.AUTH_INVITE_MODE = 'email';
+    const s = setup([
+      {
+        id: 'tx-email-1',
+        order_code: 100001,
+        idempotency_key: 'idem-email-1',
+        provider: 'payos',
+        provider_tx_id: 'pl-email-1',
+        plan_id: 'small',
+        seat_count: 1,
+        amount_vnd: 99000,
+        buyer_email: 'verify@example.com',
+        buyer_full_name: 'Người Mua Email',
+        family_name: 'Họ Phạm',
+        status: 'pending',
+        checkout_url: 'https://pay.payos.vn/web/pl-email-1',
+        qr_code: 'qr-email',
+        webhook_verified: false,
+        raw_webhook: null,
+        provisioned_family_id: null,
+        provisioned_user_id: null,
+        expires_at: new Date(Date.now() + 600000).toISOString(),
+        paid_at: null,
+      },
+    ]);
+
+    const data = { orderCode: 100001, amount: 99000, code: '00' };
+    const result = await s.service.handlePayOSWebhook({
+      code: '00',
+      success: true,
+      data,
+      signature: computePayOSSignature(data, 'checksum-secret'),
+    });
+
+    expect(result).toMatchObject({ ok: true, status: 'paid', family_id: 'family-1' });
+    expect(s.inviteUserByEmail).toHaveBeenCalledWith(
+      'verify@example.com',
+      expect.objectContaining({
+        data: { full_name: 'Người Mua Email' },
+      }),
+    );
+    expect(s.createUser).not.toHaveBeenCalled();
   });
 });
