@@ -10,7 +10,7 @@
 |---|---|---|---|---|---:|---|---|
 | **S3-00** | `chore/s3-00-repo-hygiene` | Merge PR vệ sinh repo, bật GitHub Ruleset `main` & chốt bộ tài liệu Sprint 3 | Trường | P0 | 1 | Done | Hoàn tất: PR `#11` (`1eee250`) đã merge (CI 3/3 jobs xanh), bộ tài liệu Sprint 3 hợp nhất qua PR `#12`, đã xóa nhánh `chore/s3-00-repo-hygiene`. |
 | **S3-01** | `feat/s3-01-payment-schema` | Migration `payment_transactions` + RLS + test migration/DB | Phong | P0 | 2 | Done | Migration `202612140001_payment_transactions.sql`, RLS `service_role`-only, RPC `complete_payment_transaction`, kiểm chứng qua `test:migrations` & `test:db`. |
-| **S3-02** | `feat/s3-02-payos-provider-webhook` | `PaymentProvider` (`Mock`/`PayOS`), Webhook HMAC-SHA256 idempotent & API tra đơn | Phong | P0 | 4 | Pending | Phụ thuộc `S3-01`. |
+| **S3-02** | `feat/s3-02-payos-provider-webhook` | `PaymentProvider` (`Mock`/`PayOS`), Webhook HMAC-SHA256 idempotent & API tra đơn | Phong | P0 | 4 | Done | `PaymentProvider` (`Mock`/`PayOS`), `POST /api/payments/webhook/payos` verify HMAC (`timingSafeEqual`) + RPC `complete_payment_transaction`, `GET /api/plans/orders/:orderCode` không lộ mật khẩu, unit & E2E tests xanh. |
 | **S3-03** | `feat/s3-03-security-hardening` | `@nestjs/throttler` đa tầng, `trust proxy` & Email Verification Hardening | Phong + Trường | P0 | 3 | Pending | Phụ thuộc `S3-02`. |
 | **S3-04** | `feat/s3-04-purchase-ui-polling` | `PurchasePage` & `Receipt`: VietQR/redirect PayOS, polling đơn & nhãn Sandbox | Vân | P0 | 3 | Pending | Phụ thuộc `S3-02`. |
 | **S3-05** | `feat/s3-05-calendar-ics-export` | Xuất lịch giỗ `.ics` chuẩn RFC 5545 (cả năm & từng dịp) + nút tải FE | Vinh | P0 | 2 | Pending | Phụ thuộc `S3-00` (độc lập với luồng Payment). |
