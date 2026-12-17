@@ -14,7 +14,7 @@
 | **S3-03** | `feat/s3-03-security-hardening` | `@nestjs/throttler` đa tầng, `trust proxy` & Email Verification Hardening | Phong + Trường | P0 | 3 | Pending | Phụ thuộc `S3-02`. |
 | **S3-04** | `feat/s3-04-purchase-ui-polling` | `PurchasePage` & `Receipt`: VietQR/redirect PayOS, polling đơn & nhãn Sandbox | Vân | P0 | 3 | Pending | Phụ thuộc `S3-02`. |
 | **S3-05** | `feat/s3-05-calendar-ics-export` | Xuất lịch giỗ `.ics` chuẩn RFC 5545 (cả năm & từng dịp) + nút tải FE | Vinh | P0 | 2 | Pending | Phụ thuộc `S3-00` (độc lập với luồng Payment). |
-| **S3-06** | `feat/s3-06-preparation-assignees` | Nối phân công người phụ trách (`assigned_to`) trên BE & UI Chuẩn bị lễ / Trang chủ | Vân + Vinh | P1 | 3 | Pending | Phụ thuộc `S3-00` (độc lập với luồng Payment). |
+| **S3-06** | `feat/s3-06-preparation-assignees` | Nối phân công người phụ trách (`assigned_to`) trên BE & UI Chuẩn bị lễ / Trang chủ | Vân + Vinh | P1 | 3 | Done | Bổ sung `GET /api/preparations/assignees` (Admin & Member) và `assigned_to_name`; UI `PreparationPage` dropdown chọn người phụ trách + badge trạng thái quyền tick; `HomePage` "Việc của tôi" lọc việc được gán cho user/chưa phân công; unit, E2E & `client check` xanh. |
 | **S3-07** | `docs/s3-07-qa-and-doc-sync` | Kiểm thử hồi quy tích hợp, cập nhật SSOT `docs/` & gắn tag `v0.3.0-sprint3` | Trường + Cả nhóm | P1 | 2 | Pending | Phụ thuộc `S3-03`..`S3-06`. |
 | **S3-08** | `test/s3-08-playwright-smoke` | *(Stretch)* Bộ Playwright E2E smoke cho 4 luồng lõi | Vinh | P2 | 2 | Pending | Phụ thuộc `S3-04`, `S3-05` (chỉ làm sau khi xong P0 + P1). |
 

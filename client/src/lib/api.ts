@@ -4,6 +4,7 @@ import type {
   MemorialTask,
   MemoryEntry,
   MemoryMediaItem,
+  PreparationAssignee,
 } from '../types/app'
 
 export type PlanId = 'small' | 'big' | 'payg'
@@ -258,6 +259,8 @@ export const preparationsApi = {
     const query = occasionKey ? `?occasion_key=${encodeURIComponent(occasionKey)}` : ''
     return apiRequest<PreparationsListResponse>(`/api/preparations${query}`)
   },
+  listAssignees: () =>
+    apiRequest<PreparationAssignee[]>('/api/preparations/assignees'),
   createTask: (body: CreateMemorialTaskBody) =>
     apiRequest<MemorialTask>('/api/preparations/tasks', {
       method: 'POST',

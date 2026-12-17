@@ -9,7 +9,7 @@ const server = await createServer({
 })
 
 try {
-  const { splitByStatus, canToggleMemorialTask, validateHouseholdInput } = await server.ssrLoadModule('/src/data/preparation.ts')
+  const { splitByStatus, canToggleMemorialTask, selectMyHomeTasks, formatTaskAssignee, validateHouseholdInput } = await server.ssrLoadModule('/src/data/preparation.ts')
 
   // Fixture matching GET /api/family/memorials MemorialEvent contract
   const occasion = {
@@ -20,8 +20,8 @@ try {
     place: 'Từ đường',
     tasks: [
       { id: 't-1', title: 'Xác nhận số người tham dự', due: '22/11', done: false, assigned_to: null },
-      { id: 't-2', title: 'Đặt trái cây cúng', due: '25/11', done: false, assigned_to: 'user-2' },
-      { id: 't-3', title: 'Gọi mời cô Ba', due: '27/11', done: false, assigned_to: 'user-1' },
+      { id: 't-2', title: 'Đặt trái cây cúng', due: '25/11', done: false, assigned_to: 'user-2', assigned_to_name: 'Chú Tư' },
+      { id: 't-3', title: 'Gọi mời cô Ba', due: '27/11', done: false, assigned_to: 'user-1', assigned_to_name: 'Minh Trường' },
       { id: 't-4', title: 'Chốt giờ cúng', due: '', done: true, assigned_to: null },
     ],
     households: [
@@ -50,6 +50,12 @@ try {
   assert.equal(canToggleMemorialTask(occasion.tasks[2], memberUser), true)
   assert.equal(canToggleMemorialTask(occasion.tasks[1], memberUser), false)
   assert.equal(canToggleMemorialTask(occasion.tasks[0], null), false)
+
+  const homeTasks = selectMyHomeTasks(occasion.tasks, memberUser, 3)
+  assert.deepEqual(homeTasks.map((t) => t.id), ['t-3', 't-1'])
+  assert.equal(formatTaskAssignee(occasion.tasks[0], [], memberUser.id), 'Chưa phân công')
+  assert.equal(formatTaskAssignee(occasion.tasks[2], [], memberUser.id), 'Giao cho bạn')
+  assert.equal(formatTaskAssignee(occasion.tasks[1], [], memberUser.id), 'Chú Tư')
 
   assert.deepEqual(validateHouseholdInput('Chưa trả lời', 5), { ok: true, response: '', people: null })
   assert.deepEqual(validateHouseholdInput('Không về', 2), { ok: true, response: 'Không về', people: null })

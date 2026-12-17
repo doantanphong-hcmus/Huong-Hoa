@@ -227,4 +227,86 @@ describe('PreparationsService', () => {
     });
     expect(updated.people).toBe('');
   });
+
+  it('lists active family assignees sorted alphabetically without exposing raw emails and resolves assigned_to_name', async () => {
+    const USER_A = '00000000-0000-4000-8000-000000000001';
+    const USER_B = '00000000-0000-4000-8000-000000000002';
+
+    const makeListChain = (rows: unknown[]) => {
+      const chain: Record<string, unknown> = {
+        data: rows,
+        error: null,
+        order: () => chain,
+        eq: () => chain,
+      };
+      return chain;
+    };
+
+    const getUserById = vi.fn(async (uid: string) => ({
+      data: {
+        user:
+          uid === USER_A
+            ? {
+                id: USER_A,
+                email: 'secret-admin@example.com',
+                user_metadata: { full_name: 'Trần Minh Tâm' },
+              }
+            : {
+                id: USER_B,
+                email: 'an.nguyen@example.com',
+                user_metadata: {},
+              },
+      },
+      error: null,
+    }));
+
+    const service = new PreparationsService({
+      createUserClient: () => ({
+        rpc: vi.fn().mockResolvedValue({
+          data: { family_owner_id: FAMILY_ID, role: 'Member' },
+          error: null,
+        }),
+        from: (table: string) => ({
+          select: () =>
+            makeListChain(
+              table === 'memorial_tasks'
+                ? [
+                    {
+                      id: TASK_ID,
+                      occasion_key: 'm1:2026:regular',
+                      title: 'Chuẩn bị mâm cơm',
+                      due: '',
+                      done: false,
+                      assigned_to: USER_A,
+                      created_by: null,
+                      created_at: '2026-12-01T00:00:00Z',
+                      updated_at: '2026-12-01T00:00:00Z',
+                    },
+                  ]
+                : [],
+            ),
+        }),
+      }),
+      createAdminClient: () => ({
+        from: () => ({
+          select: () =>
+            makeListChain([
+              { user_id: USER_A, role: 'Admin', is_locked: false },
+              { user_id: USER_B, role: 'Member', is_locked: false },
+            ]),
+        }),
+        auth: { admin: { getUserById } },
+      }),
+    } as unknown as SupabaseService);
+
+    const assignees = await service.listAssignees('member-token', FAMILY_ID);
+    expect(assignees).toEqual([
+      { user_id: USER_B, full_name: 'an.nguyen', role: 'Member' },
+      { user_id: USER_A, full_name: 'Trần Minh Tâm', role: 'Admin' },
+    ]);
+    expect(JSON.stringify(assignees)).not.toContain('secret-admin@example.com');
+
+    const listed = await service.list('member-token', 'm1:2026:regular', FAMILY_ID);
+    expect(listed.tasks[0].assigned_to_name).toBe('Trần Minh Tâm');
+  });
 });

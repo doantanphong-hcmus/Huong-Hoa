@@ -14,6 +14,7 @@ import type {
   MemorialHouseholdRow,
   MemorialTaskItem,
   MemorialTaskRow,
+  PreparationAssignee,
   UpdateMemorialHouseholdDto,
   UpdateMemorialTaskDto,
   UpdateMemorialTaskStatusDto,
@@ -95,6 +96,86 @@ export class PreparationsService {
     return { response, people: parsed };
   }
 
+  private displayNameFromAuthUser(user?: {
+    email?: string | null;
+    user_metadata?: Record<string, unknown> | null;
+  } | null): string {
+    const rawName = user?.user_metadata?.full_name;
+    if (typeof rawName === 'string' && rawName.trim()) return rawName.trim();
+    const localPart = user?.email?.split('@')[0]?.trim();
+    if (localPart) return localPart;
+    return 'Thành viên';
+  }
+
+  private async resolveAssigneeNames(
+    userIds: Array<string | null | undefined>,
+  ): Promise<Map<string, string>> {
+    const uniqueIds = Array.from(
+      new Set(userIds.filter((value): value is string => Boolean(value))),
+    );
+    const names = new Map<string, string>();
+    if (
+      uniqueIds.length === 0 ||
+      typeof this.supabaseService?.createAdminClient !== 'function'
+    ) {
+      return names;
+    }
+    try {
+      const admin = this.supabaseService.createAdminClient();
+      if (typeof admin?.auth?.admin?.getUserById !== 'function') return names;
+      const results = await Promise.all(
+        uniqueIds.map(async (uid) => {
+          const { data } = await admin.auth.admin.getUserById(uid);
+          return [uid, this.displayNameFromAuthUser(data?.user)] as const;
+        }),
+      );
+      for (const [uid, name] of results) names.set(uid, name);
+    } catch {
+      return names;
+    }
+    return names;
+  }
+
+  async listAssignees(
+    accessToken: string,
+    familyId?: string,
+  ): Promise<PreparationAssignee[]> {
+    const userClient = this.supabaseService.createUserClient(
+      accessToken,
+      familyId,
+    );
+    const { data: access, error: accessError } =
+      await userClient.rpc('get_family_access');
+    if (accessError || !access?.family_owner_id) {
+      throw new ForbiddenException(
+        accessError?.message ?? 'Tài khoản chưa được cấp quyền gia đình.',
+      );
+    }
+    const familyOwnerId = access.family_owner_id as string;
+    const admin = this.supabaseService.createAdminClient();
+    const { data: accounts, error: accountsError } = await admin
+      .from('family_accounts')
+      .select('user_id,role,is_locked')
+      .eq('family_owner_id', familyOwnerId)
+      .eq('is_locked', false);
+
+    if (accountsError) this.fail(accountsError);
+    const rows = (accounts ?? []) as Array<{
+      user_id: string;
+      role: 'Admin' | 'Member';
+      is_locked: boolean;
+    }>;
+
+    const names = await this.resolveAssigneeNames(rows.map((r) => r.user_id));
+    return rows
+      .map((row) => ({
+        user_id: row.user_id,
+        full_name: names.get(row.user_id) ?? 'Thành viên',
+        role: row.role,
+      }))
+      .sort((a, b) => a.full_name.localeCompare(b.full_name, 'vi'));
+  }
+
   private async resolveAdminFamilyId(
     client: ReturnType<SupabaseService['createUserClient']>,
   ): Promise<string> {
@@ -148,8 +229,13 @@ export class PreparationsService {
     if (tasksRes.error) this.fail(tasksRes.error);
     if (householdsRes.error) this.fail(householdsRes.error);
 
+    const taskRows = (tasksRes.data ?? []) as MemorialTaskRow[];
+    const assigneeNames = await this.resolveAssigneeNames(
+      taskRows.map((row) => row.assigned_to),
+    );
+
     return {
-      tasks: ((tasksRes.data ?? []) as MemorialTaskRow[]).map(mapMemorialTask),
+      tasks: taskRows.map((row) => mapMemorialTask(row, assigneeNames)),
       households: ((householdsRes.data ?? []) as MemorialHouseholdRow[]).map(
         mapMemorialHousehold,
       ),
@@ -200,7 +286,9 @@ export class PreparationsService {
       .single();
 
     if (error) this.fail(error);
-    return mapMemorialTask(data as MemorialTaskRow);
+    const row = data as MemorialTaskRow;
+    const names = await this.resolveAssigneeNames([row.assigned_to]);
+    return mapMemorialTask(row, names);
   }
 
   async updateTask(
@@ -247,7 +335,9 @@ export class PreparationsService {
 
     if (error) this.fail(error);
     if (!data) throw new NotFoundException('Không tìm thấy công việc.');
-    return mapMemorialTask(data as MemorialTaskRow);
+    const row = data as MemorialTaskRow;
+    const names = await this.resolveAssigneeNames([row.assigned_to]);
+    return mapMemorialTask(row, names);
   }
 
   async updateTaskStatus(
@@ -271,7 +361,9 @@ export class PreparationsService {
 
     if (error) this.fail(error);
     if (!data) throw new NotFoundException('Không tìm thấy công việc.');
-    return mapMemorialTask(data as MemorialTaskRow);
+    const row = data as MemorialTaskRow;
+    const names = await this.resolveAssigneeNames([row.assigned_to]);
+    return mapMemorialTask(row, names);
   }
 
   async deleteTask(

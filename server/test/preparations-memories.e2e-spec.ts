@@ -28,6 +28,10 @@ describe('S3-07 & S3-08 HTTP guard & controller contracts', () => {
 
   const preparationsService = {
     list: vi.fn().mockResolvedValue({ tasks: [], households: [] }),
+    listAssignees: vi.fn().mockResolvedValue([
+      { user_id: 'u-1', full_name: 'Nguyễn Văn A', role: 'Admin' },
+      { user_id: 'u-2', full_name: 'Nguyễn Thị B', role: 'Member' },
+    ]),
     createTask: vi.fn().mockResolvedValue({ id: TASK_ID, title: 'Đặt hoa' }),
     updateTask: vi.fn().mockResolvedValue({ id: TASK_ID, title: 'Sửa' }),
     updateTaskStatus: vi.fn().mockResolvedValue({ id: TASK_ID, done: true }),
@@ -114,6 +118,17 @@ describe('S3-07 & S3-08 HTTP guard & controller contracts', () => {
     expect(preparationsService.list).toHaveBeenCalledWith(
       'member',
       'm1:2026:regular',
+      FAMILY_ID,
+    );
+
+    const assigneesRes = await request(app.getHttpServer())
+      .get('/api/preparations/assignees')
+      .set('Authorization', 'Bearer member')
+      .set('x-family-id', FAMILY_ID)
+      .expect(200);
+    expect(assigneesRes.body).toHaveLength(2);
+    expect(preparationsService.listAssignees).toHaveBeenCalledWith(
+      'member',
       FAMILY_ID,
     );
 

@@ -12,6 +12,12 @@ export interface MemorialTaskRow {
   updated_at: string;
 }
 
+export interface PreparationAssignee {
+  user_id: string;
+  full_name: string;
+  role: 'Admin' | 'Member';
+}
+
 export interface MemorialTaskItem {
   id: string;
   occasion_key: string;
@@ -19,6 +25,7 @@ export interface MemorialTaskItem {
   due: string;
   done: boolean;
   assigned_to: string | null;
+  assigned_to_name?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
