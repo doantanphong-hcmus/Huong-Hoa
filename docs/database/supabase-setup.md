@@ -19,7 +19,7 @@ APP_URL=http://localhost:5173
 - `SUPABASE_SECRET_KEY` chỉ dùng ở backend để tạo tài khoản (`AccountsService`, `PlansService`) hoặc xử lý auth admin (`changePassword`, `logout`). **Tuyệt đối không** đặt prefix `VITE_` cho khóa này.
 - FE dùng proxy `/api` tới `localhost:3000` khi chạy Vite (`npm run dev`). Nếu cần backend khác, đặt `VITE_API_URL` trong `client/.env` theo `client/.env.example`.
 
-## 2. Thứ tự chạy Supabase Migrations (11 files)
+## 2. Thứ tự chạy Supabase Migrations (12 files)
 
 Với database mới, chạy toàn bộ các file trong `supabase/migrations/` **theo đúng thứ tự tên file**:
 
@@ -34,6 +34,7 @@ Với database mới, chạy toàn bộ các file trong `supabase/migrations/` *
 9. `202612120001_plan_multi_family.sql` — Tạo bảng `public.families` (`plan`, `member_limit`), mở rộng khóa chính `family_accounts(user_id, family_owner_id)` cho đa gia đình qua header `x-family-id`, thêm `list_my_families()`, `provision_family()`, kiểm tra giới hạn tài khoản theo gói và policy ảnh thờ theo `family_owner_id`.
 10. `202612130001_s3_07_preparations.sql` — Tạo bảng `public.memorial_tasks` và `public.memorial_households`, helpers `private.hh_can_read_family` / `hh_is_family_admin`, trigger `private.hh_guard_memorial_task_write` và RLS cho phép Member chỉ cập nhật trạng thái `done` trên task được giao/chưa gán.
 11. `202612130002_s3_08_memories.sql` — Tạo bảng `public.family_memories` và `public.family_memory_likes`, private Storage bucket `memories` với policy `private.hh_memories_family` cô lập theo `<family_owner_id>/<author_id>/...`.
+12. `202612140001_payment_transactions.sql` — Tạo bảng `public.payment_transactions`, sequence `public.payment_order_code_seq`, khóa RLS `service_role`-only và RPC `public.complete_payment_transaction(...)` khóa `FOR UPDATE` đảm bảo webhook idempotent.
 
 > **Lưu ý nâng cấp:** Nếu database đã cài sẵn các migration trước đó, chỉ chạy nối tiếp các migration mới hơn theo thứ tự ngày; **không** chạy lại seed hay migration cũ vì có thể ghi đè hàm kiểm tra quyền hoặc dữ liệu đang có.
 

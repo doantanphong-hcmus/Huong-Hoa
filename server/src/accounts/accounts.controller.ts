@@ -8,8 +8,10 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AdminOnly, FamilyAccessGuard } from '../auth/family-access.guard.js';
 import { extractBearerToken, familyIdFrom } from '../auth/bearer-token.js';
+import { routeThrottle } from '../security/throttle.config.js';
 import {
   AccountsService,
   type InviteAccountDto,
@@ -31,6 +33,7 @@ export class AccountsController {
     );
   }
   @Post()
+  @Throttle(routeThrottle(10))
   invite(
     @Headers('authorization') authorization: string | undefined,
     @Headers('x-family-id') familyId: string | undefined,
