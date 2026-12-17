@@ -69,6 +69,7 @@ describe('Security Hardening — Multi-tier Rate Limiting & Trust Proxy (e2e)', 
   const origLimit = process.env.THROTTLE_LIMIT;
   const origTtl = process.env.THROTTLE_TTL_MS;
   const origDisabled = process.env.THROTTLE_DISABLED;
+  const origChecksum = process.env.PAYOS_CHECKSUM_KEY;
   let app: NestExpressApplication<App> | null = null;
 
   afterEach(async () => {
@@ -78,6 +79,8 @@ describe('Security Hardening — Multi-tier Rate Limiting & Trust Proxy (e2e)', 
     else process.env.THROTTLE_TTL_MS = origTtl;
     if (origDisabled === undefined) delete process.env.THROTTLE_DISABLED;
     else process.env.THROTTLE_DISABLED = origDisabled;
+    if (origChecksum === undefined) delete process.env.PAYOS_CHECKSUM_KEY;
+    else process.env.PAYOS_CHECKSUM_KEY = origChecksum;
 
     if (app) {
       await app.close();
@@ -250,5 +253,22 @@ describe('Security Hardening — Multi-tier Rate Limiting & Trust Proxy (e2e)', 
       .get('/')
       .set('X-Forwarded-For', '203.0.113.50')
       .expect(200);
+  });
+
+  it('skips rate limiting on POST /api/payments/webhook/payos (@SkipThrottle)', async () => {
+    process.env.THROTTLE_LIMIT = '3';
+    process.env.THROTTLE_TTL_MS = '60000';
+    process.env.PAYOS_CHECKSUM_KEY = 'checksum-secret';
+    delete process.env.THROTTLE_DISABLED;
+    app = await createThrottledApp();
+    const server = app.getHttpServer();
+
+    for (let i = 0; i < 8; i++) {
+      await request(server)
+        .post('/api/payments/webhook/payos')
+        .set('X-Forwarded-For', '203.0.113.77')
+        .send({ data: { orderCode: 100001, amount: 99000 }, signature: '0'.repeat(64) })
+        .expect(401);
+    }
   });
 });

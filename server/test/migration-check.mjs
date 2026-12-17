@@ -138,15 +138,24 @@ for (const file of [
   '202612120001_plan_multi_family.sql',
   '202612130001_s3_07_preparations.sql',
   '202612130002_s3_08_memories.sql',
+  '202612140001_payment_transactions.sql',
 ]) {
   await fullDb.exec(await readFile(new URL(`../../supabase/migrations/${file}`, import.meta.url), 'utf8'));
 }
-// Replay S3-07 and S3-08 to verify idempotency.
+// Replay S3-07, S3-08 and S3-01 to verify idempotency.
 await fullDb.exec(await readFile(new URL('../../supabase/migrations/202612130001_s3_07_preparations.sql', import.meta.url), 'utf8'));
 await fullDb.exec(await readFile(new URL('../../supabase/migrations/202612130002_s3_08_memories.sql', import.meta.url), 'utf8'));
+await fullDb.exec(await readFile(new URL('../../supabase/migrations/202612140001_payment_transactions.sql', import.meta.url), 'utf8'));
 const buckets = (await fullDb.query("select id, public from storage.buckets where id='memories'")).rows;
 assert.deepEqual(buckets, [{ id: 'memories', public: false }]);
-const tables = (await fullDb.query("select tablename from pg_tables where schemaname='public' and tablename in ('memorial_tasks','memorial_households','family_memories','family_memory_likes') order by tablename")).rows.map(r => r.tablename);
-assert.deepEqual(tables, ['family_memories', 'family_memory_likes', 'memorial_households', 'memorial_tasks']);
-console.log('PASS full migration chain including S3-07 and S3-08 (fresh + idempotent replay)');
+const tables = (await fullDb.query("select tablename from pg_tables where schemaname='public' and tablename in ('memorial_tasks','memorial_households','family_memories','family_memory_likes','payment_transactions') order by tablename")).rows.map(r => r.tablename);
+assert.deepEqual(tables, ['family_memories', 'family_memory_likes', 'memorial_households', 'memorial_tasks', 'payment_transactions']);
+
+// Check payment_transactions constraints reject invalid seat_count, amount_vnd, provider, status.
+const txInsertBase = "insert into public.payment_transactions(idempotency_key, provider, plan_id, seat_count, amount_vnd, buyer_email, buyer_full_name, family_name, status, expires_at)";
+await assert.rejects(fullDb.query(`${txInsertBase} values ('k-seat', 'mock', 'payg', 0, 3500, 'a@b.vn', 'Buyer', 'Họ A', 'pending', now() + interval '15 minutes')`), /check constraint/);
+await assert.rejects(fullDb.query(`${txInsertBase} values ('k-amt', 'mock', 'small', 1, 0, 'a@b.vn', 'Buyer', 'Họ A', 'pending', now() + interval '15 minutes')`), /check constraint/);
+await assert.rejects(fullDb.query(`${txInsertBase} values ('k-prov', 'unknown', 'small', 1, 99000, 'a@b.vn', 'Buyer', 'Họ A', 'pending', now() + interval '15 minutes')`), /check constraint/);
+await assert.rejects(fullDb.query(`${txInsertBase} values ('k-stat', 'mock', 'small', 1, 99000, 'a@b.vn', 'Buyer', 'Họ A', 'bogus', now() + interval '15 minutes')`), /check constraint/);
+console.log('PASS full migration chain including S3-07, S3-08 and S3-01 (fresh + idempotent replay)');
 await fullDb.close();

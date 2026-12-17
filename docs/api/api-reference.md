@@ -46,7 +46,7 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
 | `POST /api/plans/checkout` | `3 / 60s` | IP client |
 | `POST /api/accounts` | `10 / 60s` | `family:<x-family-id>` (fallback IP nếu thiếu header hợp lệ) |
 
-> Webhook cổng thanh toán (bổ sung ở `S3-02`) sẽ gắn `@SkipThrottle()` và xác thực bằng chữ ký HMAC.
+> Webhook cổng thanh toán (`POST /api/payments/webhook/payos`) được gắn `@SkipThrottle()` và xác thực bằng chữ ký HMAC-SHA256 (`crypto.timingSafeEqual`).
 
 ---
 
@@ -130,11 +130,11 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
 
 ---
 
-## 8. Gói dịch vụ & Tạo gia đình (`PlansController` — `/api/plans`)
+## 8. Gói dịch vụ, Thanh toán PayOS & Webhook (`PlansController` — `/api/plans`, `PaymentsWebhookController` — `/api/payments/webhook`)
 
 | Method & Path | Auth | Mô tả |
 | --- | --- | --- |
 | `GET /api/plans` | Công khai | Trả về danh sách 3 gói tĩnh `PLANS`: `small` (`99,000` VND/năm, 31 seats), `big` (`249,000` VND/năm, 100 seats), `payg` (`3,500` VND/tài khoản/năm, `member_limit: null`). |
-| `POST /api/plans/checkout` | Công khai | **[MOCK PAYMENT]** Hiện tạo/tìm user Supabase Auth (gắn `hh_must_change_password: true` nếu tạo mới) và gọi `provision_family` RPC ngay không qua cổng thanh toán. Body: `{ plan_id, family_name, email, full_name }`. Trả về `{ family_id, family_name, plan, amount, email, temp_password }`. |
-
-> **[PROPOSED / Sprint 4]:** Thay thế mock `POST /api/plans/checkout` bằng luồng giao dịch idempotent (`payment_transactions` + webhook HMAC) theo [docs/architecture/adr-payment-and-security.md](../architecture/adr-payment-and-security.md).
+| `POST /api/plans/checkout` | Công khai | Khởi tạo giao dịch `payment_transactions` theo `PAYMENT_PROVIDER=mock\|payos` (mặc định `mock`). Body: `{ plan_id, family_name, email, full_name, idempotency_key?, seat_count? }`. Server tự tính `amount` (`payg` nhân theo `seat_count`, `1..10000`). Chế độ `mock` cấp gia đình ngay (`sandbox: true`); chế độ `payos` trả `status: "pending"`, `order_code`, `checkout_url`, `qr_code` (không cấp gia đình trước khi thanh toán). |
+| `GET /api/plans/orders/:orderCode` | Công khai | Tra cứu trạng thái đơn hàng (`pending \| paid \| failed \| expired \| refunded`), trả về `{ order_code, provider, status, plan, seat_count, amount, family_name, family_id, sandbox, expires_at, paid_at }`. Tuyệt đối không trả mật khẩu tạm hoặc payload webhook thô. |
+| `POST /api/payments/webhook/payos` | Công khai (HMAC-SHA256) | Nhận webhook từ PayOS: xác thực chữ ký HMAC-SHA256 (`crypto.timingSafeEqual` với `PAYOS_CHECKSUM_KEY`), đối soát `order_code` & `amount`, gọi `complete_payment_transaction` khóa dòng `FOR UPDATE` đảm bảo retry webhook nhiều lần vẫn chỉ cấp đúng **1 gia đình** (`idempotent: true`). |
