@@ -4,7 +4,7 @@ Tài liệu SSOT mô tả cấu trúc cơ sở dữ liệu PostgreSQL trên Supa
 
 ---
 
-## 1. Danh sách 11 Migrations hiện có trên `main`
+## 1. Danh sách 12 Migrations hiện có trên `main` / Sprint 3
 
 | STT | Tệp migration | Mục đích chính |
 |---:|---|---|
@@ -19,10 +19,11 @@ Tài liệu SSOT mô tả cấu trúc cơ sở dữ liệu PostgreSQL trên Supa
 | 9 | `202612120001_plan_multi_family.sql` | Tạo `public.families` (`plan`, `member_limit`), hỗ trợ đa gia đình qua `x-family-id`, `list_my_families()`, `provision_family()`, kiểm tra giới hạn ghế theo gói và policy `portraits` theo `family_owner_id`. |
 | 10 | `202612130001_s3_07_preparations.sql` | Tạo `public.memorial_tasks` & `public.memorial_households`, helpers `private.hh_can_read_family` / `hh_is_family_admin`, trigger `hh_guard_memorial_task_write` và RLS. |
 | 11 | `202612130002_s3_08_memories.sql` | Tạo `public.family_memories` & `public.family_memory_likes`, private Storage bucket `memories` + policy `private.hh_memories_family`. |
+| 12 | `202612140001_payment_transactions.sql` | (`S3-01`) Tạo `public.payment_transactions`, sequence `public.payment_order_code_seq`, RLS `service_role`-only và RPC `public.complete_payment_transaction(...)`. |
 
 ---
 
-## 2. Mười bảng thực tế trên Supabase
+## 2. Mười một bảng thực tế trên Supabase
 
 ### 2.1. `public.families`
 Quản lý không gian gia phả và gói dịch vụ:
@@ -91,6 +92,7 @@ Lượt thích bài viết ký ức:
 - `get_family_access()`, `list_my_families()`, `list_family_accounts()`, `add_family_account(...)`, `change_family_account(...)`, `revoke_family_session()`
 - `save_family_member(...)` (23 tham số), `set_deceased_hidden(...)`
 - `provision_family(p_user_id, p_name, p_plan, p_member_limit)` (`service_role` only)
+- `complete_payment_transaction(p_order_code, p_user_id, p_member_limit, p_provider_tx_id, p_raw_webhook, p_webhook_verified)` (`service_role` only — khóa `FOR UPDATE` để cấp gia đình idempotent khi webhook retry)
 
 ---
 
@@ -101,6 +103,12 @@ Lượt thích bài viết ký ức:
 
 ---
 
-## 5. Bảng mở rộng dự kiến ở Sprint 4 `[PROPOSED]`
+## 5. Bảng giao dịch thanh toán (`202612140001_payment_transactions.sql`)
 
-- **`[PROPOSED / S3-12 / Sprint 4]`** `public.payment_transactions`: lưu giao dịch thanh toán idempotent và webhook logs (xem [adr-payment-and-security.md](../architecture/adr-payment-and-security.md)).
+### `public.payment_transactions` (`S3-01`)
+Lưu giao dịch thanh toán idempotent và webhook audit logs (theo [adr-payment-and-security.md](../architecture/adr-payment-and-security.md)):
+- `id uuid primary key`, `order_code bigint unique` (mặc định từ `public.payment_order_code_seq`), `idempotency_key text unique`.
+- `provider` (`'payos' | 'vnpay' | 'sepay' | 'mock'`), `provider_tx_id`, `plan_id` (`'small' | 'big' | 'payg'`), `seat_count >= 1`, `amount_vnd > 0`.
+- `buyer_email`, `buyer_full_name`, `family_name`, `status` (`'pending' | 'paid' | 'failed' | 'expired' | 'refunded'`), `checkout_url`, `qr_code`, `webhook_verified`, `raw_webhook`.
+- `provisioned_family_id`, `provisioned_user_id`, `expires_at`, `paid_at`, `created_at`, `updated_at`.
+- RLS bật, thu hồi toàn bộ quyền từ `public`, `anon`, `authenticated`; chỉ `service_role` được đọc/ghi trực tiếp và gọi `complete_payment_transaction(...)`.
