@@ -31,7 +31,22 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
    - `403 Forbidden` với `code: "ACCESS_REVOKED"`: Tài khoản bị khóa (`is_locked`), chưa có quyền trong gia đình, hoặc phiên đã bị thu hồi (`private.hh_revoked_sessions`).
    - `400 Bad Request`: Dữ liệu đầu vào sai định dạng (bao gồm `x-family-id` không phải UUID hợp lệ) hoặc vi phạm ràng buộc nghiệp vụ/SQL.
    - `409 Conflict`: Trùng lặp hoặc vi phạm ràng buộc duy nhất / hết chỗ gói (`P0001`, `23505`).
+   - `429 Too Many Requests`: Vượt ngưỡng giới hạn tần suất (`AppThrottlerGuard`).
    - `503 Service Unavailable`: Thiếu cấu hình Supabase hoặc database chưa chạy đủ migration (`PGRST202`).
+
+### Rate Limiting (`@nestjs/throttler` + `trust proxy = 1`)
+
+`server/src/main.ts` bật `app.set('trust proxy', 1)` để đọc đúng IP client từ `X-Forwarded-For` sau Nginx (`client/nginx.conf`). Các ngưỡng mặc định trên cửa sổ `60s` (`THROTTLE_TTL_MS=60000`):
+
+| Nhóm Endpoint | Giới hạn | Khóa định danh (`AppThrottlerGuard`) |
+| --- | --- | --- |
+| Mặc định toàn cục | `60 / 60s` (`THROTTLE_LIMIT`) | IP client |
+| `POST /api/auth/login` | `5 / 60s` | `IP + email` |
+| `POST /api/auth/refresh`, `POST /api/auth/password` | `10 / 60s` | IP client |
+| `POST /api/plans/checkout` | `3 / 60s` | IP client |
+| `POST /api/accounts` | `10 / 60s` | `family:<x-family-id>` (fallback IP nếu thiếu header hợp lệ) |
+
+> Webhook cổng thanh toán (`POST /api/payments/webhook/payos`) được gắn `@SkipThrottle()` và xác thực bằng chữ ký HMAC-SHA256 (`crypto.timingSafeEqual`).
 
 ---
 
@@ -62,7 +77,7 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
 | Method & Path | Mô tả | Request / Query | Response |
 | --- | --- | --- | --- |
 | `GET /api/accounts` | Danh sách tài khoản thuộc gia đình hiện tại (`list_family_accounts` RPC). | Header `x-family-id` | Mảng tài khoản (`user_id`, `email`, `full_name`, `role`, `is_locked`, ...) |
-| `POST /api/accounts` | Mời người thân: tạo user với mật khẩu tạm (`xxxx-xxxx-xxxx`, `hh_must_change_password: true`) hoặc gắn user đã có vào gia đình (`add_family_account` RPC). Kiểm tra giới hạn `member_limit` của gói. | `{ "email": "...", "full_name": "...", "role": "Admin" \| "Member" }` | `{ "ok": true, "created": boolean, "temp_password": string \| null }` |
+| `POST /api/accounts` | Mời người thân: theo `AUTH_INVITE_MODE` hoặc `invite_mode` (`email` gửi link kích hoạt qua `inviteUserByEmail`, hoặc `temp_password` cấp mật khẩu tạm `xxxx-xxxx-xxxx` với `hh_must_change_password: true`), hoặc gắn user đã có vào gia đình (`add_family_account` RPC). Kiểm tra giới hạn `member_limit` của gói. | `{ "email": "...", "full_name": "...", "role": "Admin" \| "Member", "invite_mode"?: "email" \| "temp_password" }` | `{ "ok": true, "created": boolean, "temp_password": string \| null, "invite_sent"?: true }` |
 | `PATCH /api/accounts/:id` | Đổi vai trò hoặc khóa/mở khóa tài khoản (`change_family_account` RPC). Chặn hạ quyền/khóa Admin hoạt động cuối cùng. | `{ "role"?: "Admin" \| "Member", "is_locked"?: boolean }` | `{ "ok": true }` |
 
 ---
@@ -115,11 +130,11 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
 
 ---
 
-## 8. Gói dịch vụ & Tạo gia đình (`PlansController` — `/api/plans`)
+## 8. Gói dịch vụ, Thanh toán PayOS & Webhook (`PlansController` — `/api/plans`, `PaymentsWebhookController` — `/api/payments/webhook`)
 
 | Method & Path | Auth | Mô tả |
 | --- | --- | --- |
 | `GET /api/plans` | Công khai | Trả về danh sách 3 gói tĩnh `PLANS`: `small` (`99,000` VND/năm, 31 seats), `big` (`249,000` VND/năm, 100 seats), `payg` (`3,500` VND/tài khoản/năm, `member_limit: null`). |
-| `POST /api/plans/checkout` | Công khai | **[MOCK PAYMENT]** Hiện tạo/tìm user Supabase Auth (gắn `hh_must_change_password: true` nếu tạo mới) và gọi `provision_family` RPC ngay không qua cổng thanh toán. Body: `{ plan_id, family_name, email, full_name }`. Trả về `{ family_id, family_name, plan, amount, email, temp_password }`. |
-
-> **[PROPOSED / Sprint 4]:** Thay thế mock `POST /api/plans/checkout` bằng luồng giao dịch idempotent (`payment_transactions` + webhook HMAC) theo [docs/architecture/adr-payment-and-security.md](../architecture/adr-payment-and-security.md).
+| `POST /api/plans/checkout` | Công khai | Khởi tạo giao dịch `payment_transactions` theo `PAYMENT_PROVIDER=mock\|payos` (mặc định `mock`). Body: `{ plan_id, family_name, email, full_name, idempotency_key?, seat_count? }`. Server tự tính `amount` (`payg` nhân theo `seat_count`, `1..10000`). Chế độ `mock` cấp gia đình ngay (`sandbox: true`); chế độ `payos` trả `status: "pending"`, `order_code`, `checkout_url`, `qr_code` (không cấp gia đình trước khi thanh toán). |
+| `GET /api/plans/orders/:orderCode` | Công khai | Tra cứu trạng thái đơn hàng (`pending \| paid \| failed \| expired \| refunded`), trả về `{ order_code, provider, status, plan, seat_count, amount, family_name, family_id, sandbox, expires_at, paid_at }`. Tuyệt đối không trả mật khẩu tạm hoặc payload webhook thô. |
+| `POST /api/payments/webhook/payos` | Công khai (HMAC-SHA256) | Nhận webhook từ PayOS: xác thực chữ ký HMAC-SHA256 (`crypto.timingSafeEqual` với `PAYOS_CHECKSUM_KEY`), đối soát `order_code` & `amount`, gọi `complete_payment_transaction` khóa dòng `FOR UPDATE` đảm bảo retry webhook nhiều lần vẫn chỉ cấp đúng **1 gia đình** (`idempotent: true`). |
