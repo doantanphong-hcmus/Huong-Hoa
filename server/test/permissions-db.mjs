@@ -264,4 +264,48 @@ await pick(B, F, S2);
 await db.exec(`delete from storage.objects where bucket_id='memories' and name='${memObjC}'`);
 assert.equal((await query('select * from storage.objects where bucket_id=$1 and name=$2', ['memories', memObjC])).length, 0);
 console.log('PASS S3-08 memories & private storage bucket: cross-family isolation, author/Admin checks, and likes enforced');
+
+// S3-01 payment_transactions RLS (service_role only) and idempotent completion RPC.
+await db.exec('reset role');
+await db.exec(await readFile(new URL('../../supabase/migrations/202612140001_payment_transactions.sql', import.meta.url), 'utf8'));
+
+await db.exec('reset role; set role anon');
+await denied('select * from public.payment_transactions');
+await denied(`insert into public.payment_transactions(idempotency_key, provider, plan_id, amount_vnd, buyer_email, buyer_full_name, family_name, expires_at) values ('anon-1','mock','small',99000,'x@y.vn','X','Họ X',now() + interval '15 minutes')`);
+await denied(`select * from public.complete_payment_transaction(100001, '${A}', 31)`);
+
+await pick(C, F, S2);
+await denied('select * from public.payment_transactions');
+await denied(`insert into public.payment_transactions(idempotency_key, provider, plan_id, amount_vnd, buyer_email, buyer_full_name, family_name, expires_at) values ('member-1','mock','small',99000,'x@y.vn','X','Họ X',now() + interval '15 minutes')`);
+await denied(`select * from public.complete_payment_transaction(100001, '${C}', 31)`);
+
+await pick(B, F, S2);
+await denied('select * from public.payment_transactions');
+await denied(`insert into public.payment_transactions(idempotency_key, provider, plan_id, amount_vnd, buyer_email, buyer_full_name, family_name, expires_at) values ('admin-1','mock','small',99000,'x@y.vn','X','Họ X',now() + interval '15 minutes')`);
+await denied(`select * from public.complete_payment_transaction(100001, '${B}', 31)`);
+
+await db.exec('reset role');
+const familyCountBefore = Number((await query('select count(*) as cnt from public.families'))[0].cnt);
+await db.exec('set role service_role');
+const insertedTx = (await query(`
+  insert into public.payment_transactions(idempotency_key, provider, plan_id, seat_count, amount_vnd, buyer_email, buyer_full_name, family_name, expires_at)
+  values ('s3-01-idem-1', 'payos', 'small', 1, 99000, 'buyer@example.com', 'Nguyễn Văn Mua', 'Họ Nguyễn Mua', now() + interval '15 minutes')
+  returning order_code, status
+`))[0];
+assert.equal(insertedTx.status, 'pending');
+
+const firstComplete = (await query(`select * from public.complete_payment_transaction($1, $2, $3, 'payos-tx-1', '{"code":"00"}'::jsonb, true)`, [insertedTx.order_code, C, 31]))[0];
+assert.equal(firstComplete.already_provisioned, false);
+assert.equal(firstComplete.status, 'paid');
+assert.ok(firstComplete.family_id);
+
+const secondComplete = (await query(`select * from public.complete_payment_transaction($1, $2, $3, 'payos-tx-1', '{"code":"00"}'::jsonb, true)`, [insertedTx.order_code, C, 31]))[0];
+assert.equal(secondComplete.already_provisioned, true);
+assert.equal(secondComplete.family_id, firstComplete.family_id);
+assert.equal(secondComplete.status, 'paid');
+
+await db.exec('reset role');
+const familyCountAfter = Number((await query('select count(*) as cnt from public.families'))[0].cnt);
+assert.equal(familyCountAfter, familyCountBefore + 1, 'idempotent webhook completion must provision exactly one family');
+console.log('PASS S3-01 payment_transactions RLS (service_role only) and idempotent complete_payment_transaction RPC');
 await db.close();
