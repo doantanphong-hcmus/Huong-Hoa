@@ -3,8 +3,8 @@ import type { Dispatch, SetStateAction } from 'react'
 import AppHeader from '../../components/AppHeader'
 import { preparationsApi } from '../../lib/api'
 import type { AuthUser } from '../../lib/api'
-import { canToggleMemorialTask, splitByStatus, validateHouseholdInput } from '../../data/preparation'
-import type { Household, MemorialEvent, MemorialTask, Navigate, UpdateOccasion } from '../../types/app'
+import { canToggleMemorialTask, formatTaskAssignee, splitByStatus, validateHouseholdInput } from '../../data/preparation'
+import type { Household, MemorialEvent, MemorialTask, Navigate, PreparationAssignee, UpdateOccasion } from '../../types/app'
 
 type ModalType = 'task' | 'edit-task' | 'household' | 'edit-household' | 'invite' | 'feedback'
 
@@ -17,6 +17,7 @@ interface PreparationModalState {
 interface PreparationDraft {
   title?: string
   due?: string
+  assigned_to?: string
   name?: string
   response?: string
   people?: string | number
@@ -25,6 +26,7 @@ interface PreparationDraft {
 interface PreparationModalProps {
   modal: PreparationModalState
   draft: PreparationDraft
+  assignees: PreparationAssignee[]
   error: string
   saving: boolean
   setDraft: Dispatch<SetStateAction<PreparationDraft>>
@@ -33,7 +35,7 @@ interface PreparationModalProps {
   onSave: () => void
 }
 
-function PreparationModal({ modal, draft, error, saving, setDraft, setError, onClose, onSave }: PreparationModalProps) {
+function PreparationModal({ modal, draft, assignees, error, saving, setDraft, setError, onClose, onSave }: PreparationModalProps) {
   const isTask = modal.type === 'task' || modal.type === 'edit-task'
   const isHousehold = modal.type === 'household' || modal.type === 'edit-household'
   const isInvite = modal.type === 'invite'
@@ -82,6 +84,21 @@ function PreparationModal({ modal, draft, error, saving, setDraft, setError, onC
                 placeholder="12/12/2026"
                 maxLength={30}
               />
+            </label>
+            <label>
+              Người phụ trách (không bắt buộc)
+              <select
+                disabled={saving}
+                value={draft.assigned_to ?? ''}
+                onChange={(event) => { setError(''); setDraft({ ...draft, assigned_to: event.target.value }) }}
+              >
+                <option value="">Chưa phân công</option>
+                {assignees.map((member) => (
+                  <option key={member.user_id} value={member.user_id}>
+                    {member.full_name} ({member.role})
+                  </option>
+                ))}
+              </select>
             </label>
           </>
         )}
@@ -168,6 +185,7 @@ export default function PreparationPage({ user, initialId, occasions, onUpdateOc
   const [actionError, setActionError] = useState('')
   const [busyItemId, setBusyItemId] = useState<string | null>(null)
   const [toast, setToast] = useState<MemorialTask | null>(null)
+  const [assignees, setAssignees] = useState<PreparationAssignee[]>([])
 
   const sortedOccasions = useMemo(() => {
     const today = new Date()
@@ -211,6 +229,16 @@ export default function PreparationPage({ user, initialId, occasions, onUpdateOc
   const occasionKey = occasion ? (occasion.id ?? occasion.date) : ''
 
   useEffect(() => {
+    let active = true
+    void preparationsApi.listAssignees().then((rows) => {
+      if (active) setAssignees(rows)
+    }).catch(() => {
+      // Giữ danh sách rỗng nếu chưa tải được thành viên phụ trách.
+    })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
     if (!occasionKey) return
     let active = true
     setLoadingList(true)
@@ -240,8 +268,8 @@ export default function PreparationPage({ user, initialId, occasions, onUpdateOc
     if (!isAdmin) return
     setModalError('')
     setModal({ type, task: target?.task, household: target?.household })
-    if (type === 'task') setDraft({ title: '', due: '' })
-    else if (type === 'edit-task') setDraft({ title: target?.task?.title ?? '', due: target?.task?.due ?? '' })
+    if (type === 'task') setDraft({ title: '', due: '', assigned_to: '' })
+    else if (type === 'edit-task') setDraft({ title: target?.task?.title ?? '', due: target?.task?.due ?? '', assigned_to: target?.task?.assigned_to ?? '' })
     else if (type === 'household') setDraft({ name: '' })
     else if (type === 'edit-household') setDraft({ name: target?.household?.name ?? '' })
     else setDraft({ response: target?.household?.response || 'Chưa trả lời', people: target?.household?.people || 1 })
@@ -267,10 +295,19 @@ export default function PreparationPage({ user, initialId, occasions, onUpdateOc
       setModalSaving(true)
       try {
         if (modal.type === 'task') {
-          const created = await preparationsApi.createTask({ occasion_key: occasionKey, title, due })
+          const created = await preparationsApi.createTask({
+            occasion_key: occasionKey,
+            title,
+            due,
+            assigned_to: draft.assigned_to || null,
+          })
           updateItems('tasks', (items) => [...items, created])
         } else if (modal.task) {
-          const updated = await preparationsApi.updateTask(String(modal.task.id), { title, due })
+          const updated = await preparationsApi.updateTask(String(modal.task.id), {
+            title,
+            due,
+            assigned_to: draft.assigned_to || null,
+          })
           updateItems('tasks', (items) => items.map((item) => item.id === modal.task!.id ? updated : item))
         }
         setModal(null)
@@ -470,20 +507,28 @@ export default function PreparationPage({ user, initialId, occasions, onUpdateOc
                     {pendingTasks.map((task) => {
                       const canToggle = canToggleMemorialTask(task, user)
                       const busy = busyItemId === String(task.id)
+                      const assigneeLabel = formatTaskAssignee(task, assignees, user.id)
+                      const isMine = Boolean(task.assigned_to && task.assigned_to === user.id)
                       return (
                         <div className="prep-task-row" key={task.id}>
                           <button
                             type="button"
                             className="prep-task-check"
                             disabled={!canToggle || busy}
-                            title={!canToggle ? 'Công việc này được phân công cho thành viên khác' : undefined}
+                            title={!canToggle ? `Công việc này được giao cho ${assigneeLabel}` : undefined}
                             onClick={() => void toggleTask(task)}
                             aria-label={`Đánh dấu hoàn thành ${task.title}`}
                           >
                             <i aria-hidden="true" />
                             <span>
                               <strong>{task.title}</strong>
-                              {task.due && <small>Hạn {task.due}</small>}
+                              <small>
+                                {task.due ? `Hạn ${task.due} · ` : ''}
+                                <span className={`prep-assignee-tag${isMine ? ' is-mine' : !canToggle ? ' is-other' : ''}`}>
+                                  {assigneeLabel}
+                                </span>
+                                {!canToggle && ' (chỉ xem)'}
+                              </small>
                             </span>
                           </button>
                           {isAdmin && (
@@ -509,18 +554,22 @@ export default function PreparationPage({ user, initialId, occasions, onUpdateOc
                       doneTasks.map((task) => {
                         const canToggle = canToggleMemorialTask(task, user)
                         const busy = busyItemId === String(task.id)
+                        const assigneeLabel = formatTaskAssignee(task, assignees, user.id)
                         return (
                           <div className="prep-done-row" key={task.id}>
                             <button
                               type="button"
                               className="prep-done-check"
                               disabled={!canToggle || busy}
-                              title={!canToggle ? 'Công việc này được phân công cho thành viên khác' : undefined}
+                              title={!canToggle ? `Công việc này được giao cho ${assigneeLabel}` : undefined}
                               onClick={() => void toggleTask(task)}
                               aria-label={`Bỏ đánh dấu hoàn thành ${task.title}`}
                             >
                               <i aria-hidden="true">✓</i>
-                              <span>{task.title}</span>
+                              <span>
+                                {task.title}
+                                {task.assigned_to && <small className="prep-done-assignee"> · {assigneeLabel}</small>}
+                              </span>
                             </button>
                             {isAdmin && (
                               <div className="prep-row-actions">
@@ -614,6 +663,7 @@ export default function PreparationPage({ user, initialId, occasions, onUpdateOc
             <PreparationModal
               modal={modal}
               draft={draft}
+              assignees={assignees}
               error={modalError}
               saving={modalSaving}
               setDraft={setDraft}

@@ -104,7 +104,8 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
 
 | Method & Path | Quyền | Mô tả & Payload | Response |
 | --- | --- | --- | --- |
-| `GET /api/preparations?occasion_key=<key>` | Admin / Member | Lấy danh sách công việc và hộ khách mời (lọc theo `occasion_key` nếu truyền). | `200 { tasks: MemorialTaskItem[], households: MemorialHouseholdItem[] }` |
+| `GET /api/preparations?occasion_key=<key>` | Admin / Member | Lấy danh sách công việc (kèm `assigned_to_name`) và hộ khách mời (lọc theo `occasion_key` nếu truyền). | `200 { tasks: MemorialTaskItem[], households: MemorialHouseholdItem[] }` |
+| `GET /api/preparations/assignees` | Admin / Member | (`S3-06`) Danh sách thành viên đang hoạt động (`is_locked = false`) trong gia đình để hiển thị dropdown & nhãn phân công (không lộ email thô cho Member). | `200 PreparationAssignee[]` (`{ user_id, full_name, role }`) |
 | `POST /api/preparations/tasks` | Admin | Tạo công việc chuẩn bị mới. Body: `{ occasion_key, title, due?, done?, assigned_to? }`. | `201 MemorialTaskItem` |
 | `PATCH /api/preparations/tasks/:id` | Admin | Cập nhật nội dung công việc. Body: `{ title?, due?, done?, assigned_to? }`. | `200 MemorialTaskItem` |
 | `PATCH /api/preparations/tasks/:id/status` | Admin / Member (`@MemberAllowed()`) | Đánh dấu hoàn thành/chưa xong (Member chỉ cập nhật được task chưa gán hoặc gán cho chính mình; trigger DB chặn sửa trường khác). Body: `{ done: boolean }`. | `200 MemorialTaskItem` |

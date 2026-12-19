@@ -3,7 +3,7 @@ import AppHeader from '../../components/AppHeader'
 import { calendarApi, preparationsApi, triggerBlobDownload } from '../../lib/api'
 import type { AuthUser } from '../../lib/api'
 import { countdownLabel, formatFullDate, formatShortDate, getUpcomingOccasions } from '../../data/calendar'
-import { canToggleMemorialTask } from '../../data/preparation'
+import { canToggleMemorialTask, formatTaskAssignee, selectMyHomeTasks } from '../../data/preparation'
 import backgroundImage from '../../assets/images/home/background.png'
 import arrowRightIcon from '../../assets/images/home/icons/arrow-right.svg'
 import chevronDownIcon from '../../assets/images/home/icons/chevron-down.svg'
@@ -37,7 +37,7 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
   const upcomingDate = new Date(`${upcoming?.date ?? '2000-01-01'}T00:00:00`)
   const weekday = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][upcomingDate.getDay()]
   const currentWeekday = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][today.getDay()]
-  const visibleTasks = (upcoming?.tasks ?? []).filter((task) => !task.done).slice(0, 3)
+  const visibleTasks = selectMyHomeTasks(upcoming?.tasks ?? [], user, 3)
   const familyLabel = user.family_name?.trim() || 'Gia đình'
 
   const toggleTask = async (task: MemorialTask) => {
@@ -92,6 +92,8 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
                   {visibleTasks.map((task) => {
                     const allowed = canToggleMemorialTask(task, user)
                     const busy = togglingTaskId === String(task.id)
+                    const assigneeLabel = formatTaskAssignee(task, [], user.id)
+                    const meta = [task.due ? `Hạn ${task.due}` : '', assigneeLabel].filter(Boolean).join(' · ')
                     return (
                       <button
                         className="home-task"
@@ -99,12 +101,12 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
                         role="checkbox"
                         aria-checked={false}
                         disabled={!allowed || busy}
-                        title={!allowed ? 'Công việc này được phân công cho thành viên khác' : undefined}
+                        title={!allowed ? `Công việc này được giao cho ${assigneeLabel}` : undefined}
                         key={task.id}
                         onClick={() => void toggleTask(task)}
                       >
                         <span className="home-task__box" aria-hidden="true" />
-                        <span className="home-task__copy"><strong>{task.title}</strong><small>{task.due && `Hạn ${task.due}`}</small></span>
+                        <span className="home-task__copy"><strong>{task.title}</strong><small>{meta}</small></span>
                       </button>
                     )
                   })}

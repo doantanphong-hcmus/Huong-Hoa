@@ -3,6 +3,12 @@ export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 
 
 export type HouseholdResponse = '' | 'Chưa trả lời' | 'Có về' | 'Không về'
 
+export interface PreparationAssignee {
+  user_id: string
+  full_name: string
+  role: 'Admin' | 'Member'
+}
+
 export interface MemorialTask {
   id: string | number
   occasion_key?: string
@@ -10,6 +16,7 @@ export interface MemorialTask {
   due: string
   done: boolean
   assigned_to?: string | null
+  assigned_to_name?: string | null
   created_by?: string | null
   created_at?: string
   updated_at?: string

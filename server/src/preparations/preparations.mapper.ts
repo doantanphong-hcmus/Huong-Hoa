@@ -13,7 +13,10 @@ const VALID_RESPONSES = new Set<HouseholdResponse>([
   'Không về',
 ]);
 
-export function mapMemorialTask(row: MemorialTaskRow): MemorialTaskItem {
+export function mapMemorialTask(
+  row: MemorialTaskRow,
+  assigneeNames?: ReadonlyMap<string, string>,
+): MemorialTaskItem {
   return {
     id: row.id,
     occasion_key: row.occasion_key,
@@ -21,6 +24,9 @@ export function mapMemorialTask(row: MemorialTaskRow): MemorialTaskItem {
     due: row.due ?? '',
     done: Boolean(row.done),
     assigned_to: row.assigned_to ?? null,
+    assigned_to_name: row.assigned_to
+      ? (assigneeNames?.get(row.assigned_to) ?? null)
+      : null,
     created_by: row.created_by ?? null,
     created_at: row.created_at,
     updated_at: row.updated_at,

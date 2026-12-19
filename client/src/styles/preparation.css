@@ -81,3 +81,7 @@
 .prep-status { margin: 0 0 14px; color: #5b5446; font-size: 14px; }
 .prep-task-check:disabled, .prep-done-check:disabled { opacity: 0.55; cursor: not-allowed; }
 .prep-row-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
+.prep-assignee-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #ece3cc; color: #4b4738; font-weight: 600; }
+.prep-assignee-tag.is-mine { background: #e3edd9; color: #2b4a1e; }
+.prep-assignee-tag.is-other { background: #f2e8df; color: #7a4b32; }
+.prep-done-assignee { text-decoration: none; color: #6c6758; font-size: 13px; }

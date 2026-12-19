@@ -42,6 +42,17 @@ export class PreparationsController {
     );
   }
 
+  @Get('assignees')
+  listAssignees(
+    @Headers('authorization') authorization: string | undefined,
+    @Headers('x-family-id') familyId: string | undefined,
+  ) {
+    return this.preparationsService.listAssignees(
+      extractBearerToken(authorization),
+      familyIdFrom(familyId),
+    );
+  }
+
   @Post('tasks')
   createTask(
     @Headers('authorization') authorization: string | undefined,

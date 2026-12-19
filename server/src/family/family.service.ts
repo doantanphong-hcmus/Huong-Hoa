@@ -333,8 +333,41 @@ export class FamilyService {
           this.fail(tasksRes.error);
         }
       } else {
-        for (const row of (tasksRes.data ?? []) as MemorialTaskRow[]) {
-          const item = mapMemorialTask(row);
+        const taskRows = (tasksRes.data ?? []) as MemorialTaskRow[];
+        const assigneeNames = new Map<string, string>();
+        const assigneeIds = Array.from(
+          new Set(
+            taskRows
+              .map((row) => row.assigned_to)
+              .filter((value): value is string => Boolean(value)),
+          ),
+        );
+        if (
+          assigneeIds.length > 0 &&
+          typeof this.supabaseService?.createAdminClient === 'function'
+        ) {
+          try {
+            const admin = this.supabaseService.createAdminClient();
+            if (typeof admin?.auth?.admin?.getUserById === 'function') {
+              const resolved = await Promise.all(
+                assigneeIds.map(async (uid) => {
+                  const { data } = await admin.auth.admin.getUserById(uid);
+                  const rawName = data?.user?.user_metadata?.full_name;
+                  const name =
+                    typeof rawName === 'string' && rawName.trim()
+                      ? rawName.trim()
+                      : data?.user?.email?.split('@')[0]?.trim() || 'Thành viên';
+                  return [uid, name] as const;
+                }),
+              );
+              for (const [uid, name] of resolved) assigneeNames.set(uid, name);
+            }
+          } catch {
+            // Bỏ qua nếu không tra cứu được tên hiển thị từ Auth admin.
+          }
+        }
+        for (const row of taskRows) {
+          const item = mapMemorialTask(row, assigneeNames);
           const list = tasksByOccasion.get(item.occasion_key);
           if (list) list.push(item);
           else tasksByOccasion.set(item.occasion_key, [item]);

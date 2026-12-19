@@ -53,6 +53,10 @@ try {
   assert.equal(capturedRequest.url, '/api/preparations?occasion_key=mem-1%3A2026%3Aregular')
   assert.equal(capturedRequest.headers.get('x-family-id'), 'fam-1')
 
+  await preparationsApi.listAssignees()
+  assert.equal(capturedRequest.url, '/api/preparations/assignees')
+  assert.equal(capturedRequest.headers.get('x-family-id'), 'fam-1')
+
   await preparationsApi.updateTaskStatus('task-1', true)
   assert.equal(capturedRequest.url, '/api/preparations/tasks/task-1/status')
   assert.equal(capturedRequest.method, 'PATCH')
