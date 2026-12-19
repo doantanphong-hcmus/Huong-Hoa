@@ -7,8 +7,8 @@
 | Tầng | Công nghệ hiện tại | Ghi chú |
 | --- | --- | --- |
 | **Frontend (`client/`)** | React 19, TypeScript 5.9, Vite 8, CSS thuần (`client/src/styles/`), `fetch` (`client/src/lib/api.ts`) | Không dùng Axios, React Router hay Tailwind CSS; routing qua `history.pushState`/`popstate`. |
-| **Backend (`server/`)** | NestJS 12 (`@nestjs/common` `^12.0.1`), TypeScript 6, `@supabase/supabase-js` `^2.120.0` | Xác thực và phân quyền theo request qua `FamilyAccessGuard` (`@AdminOnly` / `@MemberAllowed`) + header `x-family-id`; không dùng TypeORM. |
-| **Database & Storage (`supabase/`)** | PostgreSQL trên Supabase, RLS, RPC (`SECURITY DEFINER`), Supabase Auth, Private Storage buckets (`portraits`, `memories`) | Gồm 11 file SQL migration tuần tự trong `supabase/migrations/` (`202611280001` → `202612130002`). |
+| **Backend (`server/`)** | NestJS 12 (`@nestjs/common` `^12.0.1`), TypeScript 6, `@supabase/supabase-js` `^2.120.0`, `@nestjs/throttler` | Xác thực và phân quyền theo request qua `FamilyAccessGuard` (`@AdminOnly` / `@MemberAllowed`) + header `x-family-id`; rate limiting đa tầng (`AppThrottlerGuard`, `trust proxy = 1`); cổng thanh toán `PaymentProvider` (`Mock`/`PayOS`) với webhook HMAC-SHA256; không dùng TypeORM. |
+| **Database & Storage (`supabase/`)** | PostgreSQL trên Supabase, RLS, RPC (`SECURITY DEFINER`), Supabase Auth, Private Storage buckets (`portraits`, `memories`) | Gồm 12 file SQL migration tuần tự trong `supabase/migrations/` (`202611280001` → `202612140001`). |
 | **CI / Container** | Node.js 22 LTS (`.nvmrc`), GitHub Actions (`.github/workflows/ci.yml`), Docker Compose (`node:22-alpine`, Nginx SPA + `/api/` proxy) | Không cần container PostgreSQL cục bộ khi phát triển/test nhờ Supabase + PGlite. |
 | **Kiểm thử** | Vitest (`^4.1.2`), Supertest, PGlite (`@electric-sql/pglite` `^0.6.2`), `oxlint`, ESLint | Test DB/migration chạy độc lập trên PGlite, không làm bẩn Supabase thật. |
 
@@ -16,7 +16,7 @@
 
 ```text
 Huong-Hoa/
-├── .github/                 # CI workflow (ci.yml) & pull_request_template.md (PR Doc-Sync Checklist)
+├── .github/                 # CI workflow (ci.yml), CODEOWNERS & pull_request_template.md (PR Doc-Sync Checklist)
 ├── .nvmrc                   # Node 22 LTS
 ├── client/                  # Frontend React + Vite + plain CSS + Nginx config
 │   ├── src/
@@ -31,16 +31,17 @@ Huong-Hoa/
 ├── server/                  # Backend NestJS 12
 │   ├── src/
 │   │   ├── auth/            # AuthController, AuthService, FamilyAccessGuard
-│   │   ├── accounts/        # AccountsController, AccountsService (mời/khóa/đổi role)
-│   │   ├── family/          # FamilyController, FamilyService, lunar.ts, memorial.ts
-│   │   ├── preparations/    # PreparationsController, PreparationsService (tasks & households)
+│   │   ├── accounts/        # AccountsController, AccountsService, provisioning.ts (mời email/temp_password, khóa/đổi role)
+│   │   ├── family/          # FamilyController, FamilyService, lunar.ts, memorial.ts, ics.ts (RFC 5545)
+│   │   ├── preparations/    # PreparationsController, PreparationsService (tasks, assignees & households)
 │   │   ├── memories/        # MemoriesController, MemoriesService (posts, likes, bucket memories)
-│   │   ├── plans/           # PlansController, PlansService (small/big/payg + checkout)
+│   │   ├── plans/           # PlansController, PlansService, PaymentProvider (Mock/PayOS), PaymentsWebhookController
+│   │   ├── security/        # AppThrottlerGuard, throttle.config.ts (rate limiting đa tầng)
 │   │   └── supabase/        # SupabaseService (anon / user JWT / admin client)
 │   ├── scripts/             # seed-5gen.mjs, seed-large-tree.mjs
 │   └── test/                # Unit/E2E specs, migration-check.mjs, permissions-db.mjs
 ├── supabase/
-│   ├── migrations/          # 11 migrations chuẩn (S2-01 → S3-08)
+│   ├── migrations/          # 12 migrations chuẩn (`202611280001` → `202612140001`)
 │   └── seeds/               # Dữ liệu mẫu kiểm thử (s2_02, s2_03, s2_08)
 ├── docs/                    # Trung tâm tài liệu SSOT (xem docs/README.md)
 └── docker-compose.yml       # Cấu hình chạy container server + client (Nginx)
@@ -48,7 +49,7 @@ Huong-Hoa/
 
 ## Thiết lập & Chạy tại máy (Quick Start)
 
-Yêu cầu **Node.js 22 LTS** (`.nvmrc` = `22`) và một project Supabase đã chạy đủ 11 migrations trong `supabase/migrations/`.
+Yêu cầu **Node.js 22 LTS** (`.nvmrc` = `22`) và một project Supabase đã chạy đủ 12 migrations trong `supabase/migrations/`.
 
 ### 1. Cấu hình biến môi trường
 
@@ -93,7 +94,7 @@ Frontend chạy tại `http://localhost:5173`.
 npm --prefix server run lint              # Kiểm tra oxlint (--type-aware)
 npm --prefix server test                  # Unit tests (Vitest, gồm thuật toán âm lịch Hồ Ngọc Đức)
 npm --prefix server run test:e2e          # HTTP E2E tests (Supertest)
-npm --prefix server run test:migrations   # Kiểm tra chuỗi 11 migrations trên PGlite
+npm --prefix server run test:migrations   # Kiểm tra chuỗi 12 migrations trên PGlite
 npm --prefix server run test:db           # Kiểm tra RLS/RPC đa gia đình trên PGlite
 npm --prefix server run build             # Build NestJS (tsc -p tsconfig.build.json)
 ```

@@ -13,10 +13,18 @@ SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY
 SUPABASE_SECRET_KEY=YOUR_BACKEND_SECRET_KEY
 CLIENT_ORIGIN=http://localhost:5173
 APP_URL=http://localhost:5173
+PAYMENT_PROVIDER=mock
+# AUTH_INVITE_MODE=temp_password  # email | temp_password
+# PAYOS_CLIENT_ID=
+# PAYOS_API_KEY=
+# PAYOS_CHECKSUM_KEY=
+# THROTTLE_TTL_MS=60000
+# THROTTLE_LIMIT=60
 ```
 
 - Backend cũng nhận tên cũ `SUPABASE_SERVICE_ROLE_KEY` thay cho `SUPABASE_SECRET_KEY`; URL và publishable key có thể dùng các tên `VITE_SUPABASE_*` hoặc `SUPABASE_ANON_KEY`.
-- `SUPABASE_SECRET_KEY` chỉ dùng ở backend để tạo tài khoản (`AccountsService`, `PlansService`) hoặc xử lý auth admin (`changePassword`, `logout`). **Tuyệt đối không** đặt prefix `VITE_` cho khóa này.
+- `SUPABASE_SECRET_KEY` chỉ dùng ở backend để tạo tài khoản (`AccountsService`, `PlansService`), xử lý auth admin (`changePassword`, `logout`) và ghi/đối soát bảng `public.payment_transactions` (RLS `service_role`-only). **Tuyệt đối không** đặt prefix `VITE_` cho khóa này.
+- Xem chi tiết đầy đủ toàn bộ biến môi trường Sprint 3 (PayOS, Rate Limiting, SMTP/Email Verification) tại [development.md](../guides/development.md).
 - FE dùng proxy `/api` tới `localhost:3000` khi chạy Vite (`npm run dev`). Nếu cần backend khác, đặt `VITE_API_URL` trong `client/.env` theo `client/.env.example`.
 
 ## 2. Thứ tự chạy Supabase Migrations (12 files)

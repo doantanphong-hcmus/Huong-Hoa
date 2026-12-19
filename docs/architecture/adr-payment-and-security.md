@@ -1,18 +1,20 @@
 # ADR-001: Tích hợp Cổng Thanh toán & Gia cố Bảo mật (Payment Gateway & Security Hardening)
 
 - **Mã quyết định:** ADR-001 (`S3-12`)
-- **Trạng thái:** Proposed — Chốt thiết kế kỹ thuật ở cuối Sprint 2 để triển khai ở Sprint 3
-- **Phạm vi mã nguồn hiện hữu liên quan:**
-  - `server/src/plans/plans.service.ts` (`PLANS`: `small`, `big`, `payg`; `checkout()`)
-  - `server/src/auth/auth.controller.ts` (`/api/auth/login`, `/api/auth/refresh`, `/api/auth/password`)
-  - `server/src/accounts/accounts.service.ts` (`invite()`)
+- **Trạng thái:** Accepted & Implemented — Đã triển khai đầy đủ trong Sprint 3 (`S3-01`, `S3-02`, `S3-03`, `S3-04` · `v0.3.0-sprint3`)
+- **Phạm vi mã nguồn liên quan (trên `main`):**
+  - `supabase/migrations/202612140001_payment_transactions.sql` (`public.payment_transactions`, `public.payment_order_code_seq`, `public.complete_payment_transaction`)
+  - `server/src/plans/payment-provider.ts`, `server/src/plans/payos.provider.ts`, `server/src/plans/payments-webhook.controller.ts`, `server/src/plans/plans.service.ts`, `server/src/plans/plans.controller.ts`
+  - `server/src/security/throttle.config.ts`, `server/src/security/app-throttler.guard.ts`, `server/src/main.ts`
+  - `server/src/accounts/provisioning.ts`, `server/src/accounts/accounts.service.ts`, `server/src/auth/auth.controller.ts`
+  - `client/src/features/plans/PurchasePage.tsx`, `client/src/features/plans/Receipt.tsx`, `client/src/features/plans/checkout.ts`
   - `supabase/migrations/202612120001_plan_multi_family.sql` (`public.families`, `public.provision_family()`)
 
 ---
 
-## 1. Bối cảnh & Vấn đề hiện tại
+## 1. Bối cảnh & Vấn đề (Baseline cuối Sprint 2)
 
-Trên baseline hiện tại (`server/src/plans/plans.service.ts:82`), endpoint `POST /api/plans/checkout` đang là **thanh toán mô phỏng (mock)**:
+Trên baseline cuối Sprint 2, endpoint `POST /api/plans/checkout` chỉ là **thanh toán mô phỏng (mock)** (đã được thay thế hoàn toàn bởi kiến trúc bên dưới trong Sprint 3):
 1. Bất kỳ người dùng ẩn danh nào gọi `POST /api/plans/checkout` đều có thể tạo ngay user trong Supabase Auth (`email_confirm: true`) và gọi `provision_family(...)` để tạo `public.families` mà **không qua thanh toán thật**.
 2. Chưa có bảng lưu giao dịch (`payment_transactions`), chưa có idempotency key chống xử lý trùng, và chưa có cơ chế đối soát webhook.
 3. Chưa có rate limiting (`@nestjs/throttler`) cho các endpoint nhạy cảm (`/api/auth/login`, `/api/plans/checkout`) và chưa có xác minh quyền sở hữu email trước khi cấp quyền `Admin` gia đình.
@@ -45,7 +47,9 @@ Ba gói dịch vụ cần hỗ trợ trong `PLANS`:
 
 ## 3. Thiết kế Schema `public.payment_transactions` & Luồng Webhook HMAC Idempotent
 
-### 3.1. Schema đề xuất (`supabase/migrations/<next>_payment_transactions.sql`) `[PROPOSED]`
+### 3.1. Schema đã triển khai (`supabase/migrations/202612140001_payment_transactions.sql`)
+
+> Bảng `public.payment_transactions`, sequence `public.payment_order_code_seq`, trigger `payment_transactions_touch_updated_at` và RPC `public.complete_payment_transaction(...)` đã được hợp nhất trên `main` qua `S3-01` và kiểm chứng bởi `test:migrations` / `test:db`.
 
 ```sql
 create table public.payment_transactions (
@@ -125,11 +129,11 @@ Client poll GET /api/plans/orders/:orderCode (hoặc nhận redirect returnUrl)
 
 ---
 
-## 4. Đặc tả Gia cố Bảo mật cho Sprint 3 (Security Hardening)
+## 4. Đặc tả Gia cố Bảo mật đã triển khai trong Sprint 3 (Security Hardening)
 
-### 4.1. Rate Limiting với `@nestjs/throttler` `[PROPOSED]`
+### 4.1. Rate Limiting với `@nestjs/throttler` (`S3-03`)
 
-Cài đặt `@nestjs/throttler` trong `server/package.json` và cấu hình đa tầng trong `AppModule`:
+Đã cài đặt `@nestjs/throttler` trong `server/package.json` và cấu hình đa tầng trong `AppModule`, `server/src/security/throttle.config.ts` và `server/src/security/app-throttler.guard.ts`:
 
 | Nhóm Endpoint | Giới hạn đề xuất | Mục tiêu bảo vệ |
 | --- | --- | --- |
@@ -142,20 +146,21 @@ Cài đặt `@nestjs/throttler` trong `server/package.json` và cấu hình đa 
 
 > **Lưu ý hạ tầng:** Khi triển khai sau Nginx reverse proxy (`client/nginx.conf` hoặc Load Balancer), NestJS cần bật `app.set('trust proxy', 1)` (hoặc đọc `X-Forwarded-For` tin cậy) để `ThrottlerGuard` lấy đúng IP thật của client thay vì IP container Nginx.
 
-### 4.2. Xác minh Email trước khi cấp quyền chính thức (`Email Verification Hardening`) `[PROPOSED]`
+### 4.2. Xác minh Email trước khi cấp quyền chính thức (`Email Verification Hardening` — `S3-03`)
 
-Hiện tại cả `PlansService.checkout()` và `AccountsService.invite()` đều gọi `admin.auth.admin.createUser({ ..., email_confirm: true })`, tức là chưa kiểm chứng người tạo gia đình có thực sự sở hữu email nhập vào hay không (có nguy cơ kẻ xấu đăng ký bằng email người khác hoặc sai chính tả email dẫn đến mất quyền khôi phục).
+Trước Sprint 3, cả `PlansService.checkout()` và `AccountsService.invite()` đều gọi `admin.auth.admin.createUser({ ..., email_confirm: true })`, chưa kiểm chứng người tạo gia đình có thực sự sở hữu email nhập vào hay không (nguy cơ đăng ký bằng email người khác hoặc sai chính tả dẫn đến mất quyền khôi phục).
 
-**Thiết kế khắc phục cho Sprint 3:**
+**Triển khai thực tế trong Sprint 3 (`server/src/accounts/provisioning.ts`):**
 
 1. **Với người mua mới qua `PlansService` (Self-service Checkout):**
-   - Không cấp `email_confirm: true` ngay khi tạo đơn `pending`.
-   - Chỉ sau khi webhook xác nhận `status = 'paid'`:
-     - Nếu `email` chưa tồn tại trong `auth.users`: tạo user với `email_confirm: false` và gọi Supabase `admin.auth.admin.generateLink({ type: 'invite' | 'signup', email, options: { redirectTo: '${APP_URL}/activate' } })` hoặc gửi OTP xác minh email; hoặc yêu cầu xác minh OTP email trước bước tạo đơn checkout.
-     - Nếu `email` đã tồn tại trong `auth.users` (người dùng đã xác minh email trước đó): vẫn cấp `provision_family`, đồng thời gửi email thông báo gia đình mới được gắn vào tài khoản hiện có (không ghi đè mật khẩu cũ).
+   - Ở chế độ `PAYMENT_PROVIDER=payos`, không tạo/cấp `email_confirm: true` khi đơn còn `pending`.
+   - Chỉ sau khi webhook `POST /api/payments/webhook/payos` xác thực HMAC và đơn chuyển sang `paid`:
+     - Nếu `email` chưa tồn tại trong `auth.users`: gọi `provisionAuthUser()` theo cờ `AUTH_INVITE_MODE=email|temp_password` (chế độ `email` gọi `inviteUserByEmail` với `redirectTo: '${APP_URL}/activate'`, không đặt `email_confirm: true`; chế độ `temp_password` làm fallback khi chưa cấu hình SMTP).
+     - Nếu `email` đã tồn tại trong `auth.users`: gọi `complete_payment_transaction` gắn gia đình mới vào tài khoản hiện có mà không ghi đè mật khẩu cũ.
 2. **Với Admin mời người thân qua `AccountsService.invite()`:**
-   - Giữ tùy chọn mật khẩu tạm dùng 1 lần cho người lớn tuổi ít dùng email cá nhân, nhưng bổ sung luồng **gửi link kích hoạt qua email** (`inviteUserByEmail`) làm mặc định khuyến nghị khi cấu hình SMTP/Resend trên Supabase Auth.
+   - Dùng chung `provisionAuthUser()`, hỗ trợ `AUTH_INVITE_MODE` toàn cục hoặc ghi đè `invite_mode` theo từng request (`email` gửi link kích hoạt qua `inviteUserByEmail`, hoặc `temp_password` cấp mật khẩu tạm dùng 1 lần cho người lớn tuổi).
    - Bắt buộc đổi mật khẩu (`hh_must_change_password: true`) ngay lần đăng nhập đầu tiên vẫn được giữ nguyên qua `FamilyAccessGuard`.
-3. **Biến môi trường bổ sung dự kiến cho Sprint 3:**
-   - `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` (hoặc `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`)
-   - `THROTTLE_TTL_MS`, `THROTTLE_LIMIT` (tùy chọn override qua env cho môi trường E2E test)
+3. **Biến môi trường đang hoạt động trên `main`:**
+   - `PAYMENT_PROVIDER` (`mock` | `payos`), `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY`, `PAYOS_API_BASE_URL`
+   - `THROTTLE_TTL_MS`, `THROTTLE_LIMIT`, `THROTTLE_DISABLED`
+   - `AUTH_INVITE_MODE` (`temp_password` | `email`), `APP_URL`

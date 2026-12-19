@@ -30,7 +30,7 @@ Tài liệu SSOT cho thiết lập môi trường lập trình, biến môi trư
 | `PAYMENT_PROVIDER` | Không | `mock` (mặc định dev/CI, hoàn tất ngay với badge Sandbox) hoặc `payos` (VietQR + Webhook). |
 | `PAYOS_CLIENT_ID` / `PAYOS_API_KEY` / `PAYOS_CHECKSUM_KEY` | Khi `PAYMENT_PROVIDER=payos` | Thông tin kênh thanh toán PayOS Sandbox/Live và khóa HMAC-SHA256 để ký/xác thực webhook (`/api/payments/webhook/payos`). |
 | `PAYOS_API_BASE_URL` | Không | URL API PayOS (mặc định `https://api-merchant.payos.vn`). |
-| `OBSERVE_APP_KEY` / `OBSERVE_APP_SECRET` | Không | Khóa cho `@nestjs/observe`. Từ `S3-05`, chỉ kích hoạt khi có cặp key thật. |
+| `OBSERVE_APP_KEY` / `OBSERVE_APP_SECRET` | Không | Khóa cho `@nestjs/observe`; chỉ kích hoạt khi có cặp key thật. |
 | `THROTTLE_TTL_MS` | Không | Cửa sổ thời gian rate limit tính bằng ms (mặc định `60000`). |
 | `THROTTLE_LIMIT` | Không | Ngưỡng request mặc định toàn cục mỗi cửa sổ (mặc định `60`; nếu đặt `> 60` sẽ nới tương ứng cho các route giới hạn chặt khi test/E2E). |
 | `THROTTLE_DISABLED` | Không | Đặt `true` để tắt `@nestjs/throttler` ở môi trường kiểm thử cục bộ (mặc định `false`). |
@@ -84,9 +84,12 @@ Dùng khi cần sinh nhanh gia phả mẫu lớn qua Supabase Admin API (yêu c�
 
 ## 5. Chạy bằng Docker Compose
 
-Hệ thống runtime dùng **Supabase** nên không cần container PostgreSQL cục bộ (dịch vụ `db` cũ được loại bỏ trong `S3-11`, đồng thời thống nhất `node:22-alpine` và bổ sung `client/nginx.conf` cho SPA fallback `try_files` + proxy `/api/` sang `server:3000`).
+Hệ thống runtime dùng **Supabase** nên không cần container PostgreSQL cục bộ (`node:22-alpine` thống nhất cho cả `server` và `client`, kèm `client/nginx.conf` cho SPA fallback `try_files` + proxy `/api/` sang `server:3000` với `X-Forwarded-For` khớp `trust proxy = 1`). Tệp `docker-compose.yml` truyền đầy đủ các biến môi trường Sprint 3 (`PAYMENT_PROVIDER`, `PAYOS_*`, `THROTTLE_*`, `AUTH_INVITE_MODE`).
 
 ```bash
+# Kiểm tra cú pháp cấu hình Compose
+docker compose config --quiet
+
 # Build và khởi động server + client
 docker compose up --build
 

@@ -10,11 +10,11 @@ Chạy trên **Node.js 22 LTS** (`.nvmrc` = `22`) từ thư mục gốc reposito
 
 ```bash
 npm --prefix server run lint              # oxlint --type-aware trên src/ và test/
-npm --prefix server test                  # Unit tests (Vitest, gồm thuật toán âm lịch Hồ Ngọc Đức)
-npm --prefix server run test:e2e          # HTTP E2E tests (Supertest, gồm x-family-id, preparations, memories)
-npm --prefix server run test:migrations   # Chạy mới toàn bộ chuỗi 11 migrations trên PGlite
+npm --prefix server test                  # Unit tests (Vitest: âm lịch Hồ Ngọc Đức, .ics RFC 5545, PaymentProvider, throttle, preparations, accounts, auth)
+npm --prefix server run test:e2e          # HTTP E2E tests (Supertest: x-family-id, plans/webhook, security 429, memorials.ics, preparations/assignees, memories)
+npm --prefix server run test:migrations   # Chạy mới toàn bộ chuỗi 12 migrations trên PGlite (gồm S3-01 payment_transactions)
 npm --prefix server run test:migrations:upgrade  # Kiểm tra nâng cấp từ bản cũ trên PGlite
-npm --prefix server run test:db           # Kiểm tra RLS, RPC đa gia đình, Admin/Member, S3-07/S3-08 trên PGlite
+npm --prefix server run test:db           # Kiểm tra RLS, RPC đa gia đình, Admin/Member, S3-07/S3-08 & S3-01 payment_transactions trên PGlite
 npm --prefix server run test:db:memorials # Kiểm tra DB kết hợp migration lịch giỗ
 npm --prefix server run test:db:upgrade   # Kiểm tra DB sau nâng cấp từ fixture S2-03
 npm --prefix server run build             # Biên dịch NestJS (tsc -p tsconfig.build.json)
@@ -69,3 +69,27 @@ npm --prefix client run check             # Chạy gộp toàn bộ 4 bước tr
 | Đăng nhập tài khoản `Member` | Không thấy nút thêm/sửa/ẩn hồ sơ, không thấy hồ sơ `is_hidden = true`, không truy cập được `/api/accounts`; gọi API ghi bị chặn `403` (trừ các endpoint gắn `@MemberAllowed()`). |
 | Admin tự khóa hoặc tự hạ quyền khi là Admin hoạt động cuối cùng | Bị từ chối ở RPC `change_family_account`: `"Gia đình phải còn ít nhất một Admin đang hoạt động."` |
 | Đăng xuất (`POST /api/auth/logout`) | Thu hồi session hiện tại trong `private.hh_revoked_sessions` + Supabase Auth (`scope=local`). |
+
+### Thanh toán PayOS / Sandbox, Rate Limiting & Email Verification (`S3-01`..`S3-04`)
+
+| Thao tác | Kết quả mong đợi |
+| --- | --- |
+| Mở `PurchasePage` với `PAYMENT_PROVIDER=mock`, chọn gói `small`/`big`/`payg` (nhập `seat_count` cho `payg`) và bấm xác nhận | Gửi `idempotency_key` ổn định (chống double-click), hiển thị rõ nhãn **`[SANDBOX / MOCK PAYMENT]`** trên màn hình thành công và trên biên nhận A4 (`Receipt.tsx`) kèm `order_code`. |
+| Mở `PurchasePage` với `PAYMENT_PROVIDER=payos` | Nhận `status: "pending"`, hiển thị mã VietQR / link thanh toán PayOS và tự động polling `GET /api/plans/orders/:orderCode` (3s/lần, không lộ mật khẩu tạm). |
+| Gửi `POST /api/payments/webhook/payos` sai chữ ký hoặc lệch số tiền | Từ chối `400`/`401`, không cấp gia đình; gửi lặp webhook hợp lệ 2 lần vẫn chỉ cấp đúng 1 gia đình (`idempotent: true`, không bị rate-limit nhờ `@SkipThrottle()`). |
+| Gọi vượt ngưỡng `POST /api/plans/checkout` (`> 3/60s`) hoặc `POST /api/auth/login` (`> 5/60s`) qua Nginx (`http://localhost:5173/api/...`) | Trả `429 Too Many Requests` theo đúng IP client (`trust proxy = 1` + `X-Forwarded-For`). |
+| Bật `AUTH_INVITE_MODE=email` khi mời thành viên (`POST /api/accounts`) hoặc sau khi PayOS webhook `paid` | Gửi link kích hoạt qua Supabase `inviteUserByEmail` (`redirectTo: ${APP_URL}/activate`), không đặt `email_confirm: true` khi đơn còn `pending`. |
+
+### Xuất lịch `.ics` RFC 5545 & Phân công Chuẩn bị lễ (`S3-05`, `S3-06`)
+
+| Thao tác | Kết quả mong đợi |
+| --- | --- |
+| Bấm **"Tải lịch (.ics)"** cả năm trên `CalendarPage` hoặc nút tải lẻ trên `CalendarPage`/`HomePage` | Gọi `GET /api/family/memorials.ics` kèm Bearer + `x-family-id`, tải tệp `.ics` có `VTIMEZONE` `Asia/Ho_Chi_Minh`, cả sự kiện Tiên thường & Chính giỗ, 2 `VALARM` (`-P3D`, `-P1D`), `UID` ổn định (import lại vào Google/Apple Calendar không nhân đôi). |
+| Admin thêm/sửa việc trên `PreparationPage` và chọn **"Người phụ trách"** trong dropdown (`GET /api/preparations/assignees`) | Lưu `assigned_to` và hiển thị `assigned_to_name` trên danh sách việc; Member thấy rõ badge phân công và trạng thái quyền tick (`canToggleMemorialTask`). |
+| Member mở `HomePage` xem widget **"Việc của tôi"** | Ưu tiên hiển thị các công việc được gán cho `user.id` trước, sau đó đến việc chưa phân công. |
+
+### Docker Compose & Nginx Reverse Proxy (`S3-07`)
+
+| Thao tác | Kết quả mong đợi |
+| --- | --- |
+| Chạy `docker compose config --quiet && docker compose up -d --build` | Hai container `genealogy-server` (`node:22-alpine`) và `genealogy-client` (`nginx:alpine`) build & chạy ổn định; `http://localhost:5173/` và SPA fallback (`/services`) trả `200`, proxy `/api/plans` trả `200` JSON, rate limit `/api/plans/checkout` trả `429` sau ngưỡng. |

@@ -4,7 +4,7 @@ Tài liệu SSOT mô tả cấu trúc cơ sở dữ liệu PostgreSQL trên Supa
 
 ---
 
-## 1. Danh sách 12 Migrations hiện có trên `main` / Sprint 3
+## 1. Danh sách 12 Migrations hiện có trên `main`
 
 | STT | Tệp migration | Mục đích chính |
 |---:|---|---|
@@ -78,6 +78,14 @@ Lượt thích bài viết ký ức:
 - `memory_id uuid references public.family_memories(id) on delete cascade`, `family_owner_id uuid references public.families(id) on delete cascade`, `user_id uuid`, `created_at`, `primary key (memory_id, user_id)`.
 - RLS: kiểm tra bài viết thuộc đúng `family_owner_id` và người thích là thành viên hoạt động (`user_id = auth.uid()`).
 
+### 2.11. `public.payment_transactions` (`202612140001` — `S3-01`)
+Lưu giao dịch thanh toán idempotent và webhook audit logs (theo [adr-payment-and-security.md](../architecture/adr-payment-and-security.md)):
+- `id uuid primary key`, `order_code bigint unique` (mặc định từ sequence `public.payment_order_code_seq`, bắt đầu từ `100001`), `idempotency_key text unique`.
+- `provider` (`'payos' | 'vnpay' | 'sepay' | 'mock'`), `provider_tx_id`, `plan_id` (`'small' | 'big' | 'payg'`), `seat_count >= 1`, `amount_vnd > 0`.
+- `buyer_email`, `buyer_full_name`, `family_name`, `status` (`'pending' | 'paid' | 'failed' | 'expired' | 'refunded'`), `checkout_url`, `qr_code`, `webhook_verified`, `raw_webhook`.
+- `provisioned_family_id`, `provisioned_user_id`, `expires_at`, `paid_at`, `created_at`, `updated_at`.
+- Trigger `payment_transactions_touch_updated_at`; RLS bật, thu hồi toàn bộ quyền từ `public`, `anon`, `authenticated`; chỉ `service_role` được đọc/ghi trực tiếp và gọi `complete_payment_transaction(...)`.
+
 ---
 
 ## 3. Hàm nội bộ (`private`) & Public RPCs (`SECURITY DEFINER`)
@@ -100,15 +108,3 @@ Lượt thích bài viết ký ức:
 
 1. **`portraits`:** private bucket cho ảnh thờ (`<family_owner_id>/<timestamp>-<rand>.<ext>`, signed URL 300s, chỉ Admin ghi/xóa).
 2. **`memories`:** private bucket cho ảnh/video kỷ niệm (`<family_owner_id>/<author_id>/<filename>`, ảnh `<= 5MB`, video `<= 25MB`, thành viên hoạt động trong gia đình được đọc; tác giả hoặc Admin cùng gia đình được ghi/xóa).
-
----
-
-## 5. Bảng giao dịch thanh toán (`202612140001_payment_transactions.sql`)
-
-### `public.payment_transactions` (`S3-01`)
-Lưu giao dịch thanh toán idempotent và webhook audit logs (theo [adr-payment-and-security.md](../architecture/adr-payment-and-security.md)):
-- `id uuid primary key`, `order_code bigint unique` (mặc định từ `public.payment_order_code_seq`), `idempotency_key text unique`.
-- `provider` (`'payos' | 'vnpay' | 'sepay' | 'mock'`), `provider_tx_id`, `plan_id` (`'small' | 'big' | 'payg'`), `seat_count >= 1`, `amount_vnd > 0`.
-- `buyer_email`, `buyer_full_name`, `family_name`, `status` (`'pending' | 'paid' | 'failed' | 'expired' | 'refunded'`), `checkout_url`, `qr_code`, `webhook_verified`, `raw_webhook`.
-- `provisioned_family_id`, `provisioned_user_id`, `expires_at`, `paid_at`, `created_at`, `updated_at`.
-- RLS bật, thu hồi toàn bộ quyền từ `public`, `anon`, `authenticated`; chỉ `service_role` được đọc/ghi trực tiếp và gọi `complete_payment_transaction(...)`.
