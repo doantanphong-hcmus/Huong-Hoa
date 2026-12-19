@@ -4,6 +4,17 @@ import type { Plan } from '../../lib/api'
 export const planCost = (plan: Plan, people: number) =>
   plan.member_limit === null ? people * plan.price : people <= plan.member_limit ? plan.price : null
 
+export function checkoutAmount(plan: Plan, seatCount: number): number {
+  if (plan.id !== 'payg') return plan.price
+  const normalized = Number.isFinite(seatCount) ? Math.max(1, Math.min(10000, Math.floor(seatCount))) : 1
+  return plan.price * normalized
+}
+
+export function formatOrderCode(orderCode?: number | null, familyId?: string | null): string {
+  if (orderCode != null && Number.isFinite(orderCode)) return `HH-${orderCode}`
+  return `HH-${(familyId ?? '').slice(0, 8).toUpperCase() || 'PENDING'}`
+}
+
 export function cheapestPlan(plans: Plan[], people: number) {
   let best: Plan | undefined
   for (const plan of plans) {

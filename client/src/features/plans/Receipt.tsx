@@ -1,5 +1,5 @@
 import { formatVnd, type CheckoutResult, type Plan } from '../../lib/api'
-import { formatDate, oneYearLater, seatPhrase, vndInWords } from './checkout'
+import { formatDate, formatOrderCode, oneYearLater, seatPhrase, vndInWords } from './checkout'
 
 function Brand({ className }: { className: string }) {
   return (
@@ -14,6 +14,13 @@ function Brand({ className }: { className: string }) {
 /** Biên nhận chỉ hiện khi in (nút "In biên nhận"); trên màn hình bị ẩn. */
 export default function Receipt({ result, plan, start, buyer }: { result: CheckoutResult; plan?: Plan; start: Date; buyer: string }) {
   const amount = formatVnd(result.amount)
+  const orderLabel = formatOrderCode(result.order_code, result.family_id)
+  const seatSummary = result.plan === 'payg' && result.seat_count
+    ? `${result.seat_count} tài khoản khởi tạo`
+    : plan
+      ? seatPhrase(plan)
+      : ''
+
   return (
     <article className="receipt" aria-hidden="true">
       <Brand className="receipt-brand receipt__watermark" />
@@ -22,7 +29,10 @@ export default function Receipt({ result, plan, start, buyer }: { result: Checko
           <Brand className="receipt-brand" />
           <p className="receipt__contact">TP. Hồ Chí Minh, Việt Nam · lienhe@huonghoa.vn · +84 90 123 4567</p>
         </div>
-        <p className="receipt__no">Số: <strong>HH-{result.family_id.slice(0, 8).toUpperCase()}</strong></p>
+        <div className="receipt__no-wrap">
+          <p className="receipt__no">Số: <strong>{orderLabel}</strong></p>
+          {result.sandbox && <p className="receipt__sandbox">[SANDBOX / MOCK PAYMENT]</p>}
+        </div>
       </header>
 
       <h1 className="receipt__title">Biên nhận thanh toán</h1>
@@ -39,7 +49,7 @@ export default function Receipt({ result, plan, start, buyer }: { result: Checko
         <tbody>
           <tr>
             <td>1</td>
-            <td>{plan?.name ?? result.plan}{plan && <><br /><small>{seatPhrase(plan)}</small></>}</td>
+            <td>{plan?.name ?? result.plan}{seatSummary && <><br /><small>{seatSummary}</small></>}</td>
             <td>{amount}</td>
             <td>Sử dụng 1 năm<br /><small>{formatDate(start)} → {formatDate(oneYearLater(start))}</small></td>
           </tr>
@@ -48,7 +58,7 @@ export default function Receipt({ result, plan, start, buyer }: { result: Checko
       </table>
 
       <p>Tổng số tiền (viết bằng chữ): <em>{vndInWords(result.amount)}.</em></p>
-      <p>Hình thức thanh toán: Trực tuyến</p>
+      <p>Hình thức thanh toán: {result.sandbox ? 'Mô phỏng [SANDBOX / MOCK PAYMENT]' : 'Trực tuyến (VietQR / PayOS)'}</p>
 
       <div className="receipt__signs">
         <div><strong>Người nộp tiền</strong><small>(Ký, ghi rõ họ tên)</small><span>{buyer}</span></div>

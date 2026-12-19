@@ -10,7 +10,7 @@ const server = await createServer({
 const originalFetch = globalThis.fetch
 const originalWindow = globalThis.window
 try {
-  const { apiRequest, authApi, preparationsApi, memoriesApi } = await server.ssrLoadModule('/src/lib/api.ts')
+  const { apiRequest, authApi, plansApi, preparationsApi, memoriesApi } = await server.ssrLoadModule('/src/lib/api.ts')
   const request = () => apiRequest('/api/auth/login', {}, false)
   globalThis.fetch = async () => new Response('<!doctype html><html></html>', { headers: { 'Content-Type': 'text/html' } })
   await assert.rejects(request(), /Không kết nối đúng máy chủ dữ liệu/)
@@ -74,6 +74,23 @@ try {
   await memoriesApi.toggleLike('mem-uuid')
   assert.equal(capturedRequest.url, '/api/memories/mem-uuid/like')
   assert.equal(capturedRequest.method, 'POST')
+
+  await plansApi.checkout({
+    plan_id: 'payg',
+    family_name: 'Họ Nguyễn',
+    email: 'a@b.vn',
+    full_name: 'Nguyễn A',
+    idempotency_key: 'idem-client-1',
+    seat_count: 5,
+  })
+  assert.equal(capturedRequest.url, '/api/plans/checkout')
+  assert.equal(capturedRequest.method, 'POST')
+  assert.equal(JSON.parse(capturedRequest.body).idempotency_key, 'idem-client-1')
+  assert.equal(JSON.parse(capturedRequest.body).seat_count, 5)
+
+  await plansApi.getOrder(100001)
+  assert.equal(capturedRequest.url, '/api/plans/orders/100001')
+  assert.equal(capturedRequest.method, 'GET')
 
   console.log('API response check passed: HTML, JSON, malformed JSON, login errors, family selection, preparations and memories contracts')
 } finally {

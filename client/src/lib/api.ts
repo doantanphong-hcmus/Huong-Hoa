@@ -21,7 +21,37 @@ export interface AuthUser {
 }
 export interface FamilyChoice { family_id: string; name: string; role: 'Admin' | 'Member'; is_locked: boolean; plan: PlanId; member_count: number }
 export interface Plan { id: PlanId; name: string; tagline: string; price: number; price_unit: string; member_limit: number | null; highlight?: boolean; features: string[] }
-export interface CheckoutResult { family_id: string; family_name: string; plan: PlanId; amount: number; email: string; temp_password: string | null }
+export interface CheckoutResult {
+  order_code?: number
+  provider?: 'mock' | 'payos'
+  status?: 'pending' | 'paid' | 'failed' | 'expired'
+  family_id: string | null
+  family_name: string
+  plan: PlanId
+  amount: number
+  seat_count?: number
+  email: string
+  temp_password: string | null
+  checkout_url?: string | null
+  qr_code?: string | null
+  expires_at?: string | null
+  sandbox?: boolean
+  invite_sent?: boolean
+}
+
+export interface OrderStatusResult {
+  order_code: number
+  provider: 'mock' | 'payos' | 'vnpay' | 'sepay'
+  status: 'pending' | 'paid' | 'failed' | 'expired' | 'refunded'
+  plan: PlanId
+  seat_count: number
+  amount: number
+  family_name: string
+  family_id: string | null
+  sandbox: boolean
+  expires_at: string
+  paid_at: string | null
+}
 
 export interface AuthSession {
   access_token: string
@@ -214,8 +244,10 @@ export const authApi = {
 
 export const plansApi = {
   list: () => apiRequest<Plan[]>('/api/plans', {}, false),
-  checkout: (body: { plan_id: PlanId; family_name: string; email: string; full_name: string }) =>
+  checkout: (body: { plan_id: PlanId; family_name: string; email: string; full_name: string; idempotency_key: string; seat_count?: number }) =>
     apiRequest<CheckoutResult>('/api/plans/checkout', { method: 'POST', body: JSON.stringify(body) }, false),
+  getOrder: (orderCode: number | string) =>
+    apiRequest<OrderStatusResult>(`/api/plans/orders/${encodeURIComponent(String(orderCode))}`, {}, false),
 }
 
 export interface PreparationsListResponse {

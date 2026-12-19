@@ -238,6 +238,14 @@ html:has(.onb) { scroll-snap-type: none; }
 .purchase-done__next { max-width: 440px; margin: 20px auto 0; padding: 16px 22px; border-radius: 12px; background: #f1ead6; text-align: left; }
 .purchase-done__next h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; color: #5b6650; }
 .purchase-done__next ol { margin: 0; padding-left: 20px; line-height: 1.8; }
+.sandbox-badge { display: inline-block; margin: 0 auto 12px; padding: 4px 12px; border-radius: 999px; border: 1px solid #d49b2a; background: #fff4d6; color: #7a5209; font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+.purchase-pending__qr { margin: 22px auto; max-width: 340px; padding: 18px; border-radius: 14px; border: 1px solid #d9caa8; background: #fffdf7; }
+.purchase-pending__qr img { display: block; width: 220px; height: 220px; margin: 0 auto; object-fit: contain; }
+.purchase-pending__payload { display: grid; gap: 10px; justify-items: center; }
+.purchase-pending__payload p { margin: 0; font-size: 14px; color: #5b6650; }
+.purchase-pending__payload code { max-width: 100%; overflow-wrap: anywhere; font-size: 12px; padding: 8px 10px; border-radius: 8px; border: 1px dashed var(--gold); background: #fffaf0; }
+.receipt__no-wrap { text-align: right; }
+.receipt__sandbox { margin: 4px 0 0; font-size: 11px; font-weight: 700; letter-spacing: 1px; color: #7a5209; }
 @media (max-width: 600px) {
   .purchase-done { padding: 32px 18px; }
   .purchase-done__creds { grid-template-columns: 1fr; gap: 2px; padding: 14px 16px; }
