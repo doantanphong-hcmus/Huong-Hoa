@@ -131,7 +131,7 @@ Ngày 5 (Hội tụ): ───────────────────�
 - **Acceptance Criteria:**
   - [x] Toàn bộ CI + chạy tay trên Docker Compose (`docker compose up --build`) qua Nginx đều xanh cho các luồng: Purchase (Mock + PayOS sandbox), Throttle `429`, `.ics` download, phân công `assigned_to`.
   - [x] Cập nhật đầy đủ 12 migrations, endpoints mới (`/api/payments/webhook/payos`, `/api/plans/orders/:orderCode`, `/api/family/memorials.ics`, `/api/preparations/assignees`) và biến env mới (`PAYMENT_PROVIDER`, `PAYOS_*`, `THROTTLE_*`, `AUTH_INVITE_MODE`) trong bộ SSOT `docs/`.
-  - [ ] Gắn annotated tag `v0.3.0-sprint3` trên `main` ngay sau khi PR `S3-07` được merge (Sprint Review / Retrospective đã ghi nhận trong [sprint-3-tracking.md](./sprint-3-tracking.md)).
+  - [x] Gắn annotated tag `v0.3.0-sprint3` trên `main` và ghi nhận Sprint Review / Retrospective trong [sprint-3-tracking.md](./sprint-3-tracking.md).
 - **Verification:** Toàn bộ bộ lệnh check của `client` & `server` trả về 0; `docker compose config` hợp lệ và smoke test qua Nginx `:5173` xanh.
 
 #### `S3-08` *(Stretch P2)* — Playwright E2E Smoke Suite (P2 · 2 SP · Vinh)
