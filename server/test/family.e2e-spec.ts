@@ -109,4 +109,41 @@ describe('Memorial API (HTTP, family data mocked)', () => {
       .expect(400);
     expect(load).not.toHaveBeenCalled();
   });
+
+  it('exports RFC 5545 .ics calendar for a full year and single occasion_key', async () => {
+    load.mockClear();
+    const validFamilyId = '00000000-0000-4000-8000-000000000099';
+    const yearRes = await request(app.getHttpServer())
+      .get('/api/family/memorials.ics?year=2025')
+      .set('Authorization', 'Bearer test-token')
+      .set('x-family-id', validFamilyId)
+      .expect(200);
+    expect(yearRes.headers['content-type']).toContain('text/calendar');
+    expect(yearRes.headers['content-disposition']).toContain('.ics');
+    expect(yearRes.text).toContain('BEGIN:VCALENDAR');
+    expect(yearRes.text).toContain('UID:a-2025-regular-main@huonghoa.vn');
+    expect(yearRes.text).toContain('UID:a-2025-leap-eve@huonghoa.vn');
+    expect(load).toHaveBeenCalledWith('test-token', validFamilyId);
+
+    const singleRes = await request(app.getHttpServer())
+      .get('/api/family/memorials.ics?year=2025&occasion_key=a:2025:regular')
+      .set('Authorization', 'Bearer test-token')
+      .expect(200);
+    expect(singleRes.text).toContain('UID:a-2025-regular-main@huonghoa.vn');
+    expect(singleRes.text).not.toContain('UID:a-2025-leap-main@huonghoa.vn');
+
+    await request(app.getHttpServer())
+      .get('/api/family/memorials.ics?year=2025&occasion_key=missing')
+      .set('Authorization', 'Bearer test-token')
+      .expect(404);
+
+    await request(app.getHttpServer())
+      .get('/api/family/memorials.ics?year=2025')
+      .expect(401);
+
+    await request(app.getHttpServer())
+      .get('/api/family/memorials.ics?year=2025.5')
+      .set('Authorization', 'Bearer test-token')
+      .expect(400);
+  });
 });

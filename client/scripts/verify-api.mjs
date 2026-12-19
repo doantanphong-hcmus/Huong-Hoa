@@ -10,7 +10,7 @@ const server = await createServer({
 const originalFetch = globalThis.fetch
 const originalWindow = globalThis.window
 try {
-  const { apiRequest, authApi, plansApi, preparationsApi, memoriesApi } = await server.ssrLoadModule('/src/lib/api.ts')
+  const { apiRequest, authApi, plansApi, calendarApi, preparationsApi, memoriesApi } = await server.ssrLoadModule('/src/lib/api.ts')
   const request = () => apiRequest('/api/auth/login', {}, false)
   globalThis.fetch = async () => new Response('<!doctype html><html></html>', { headers: { 'Content-Type': 'text/html' } })
   await assert.rejects(request(), /Không kết nối đúng máy chủ dữ liệu/)
@@ -91,6 +91,29 @@ try {
   await plansApi.getOrder(100001)
   assert.equal(capturedRequest.url, '/api/plans/orders/100001')
   assert.equal(capturedRequest.method, 'GET')
+
+  globalThis.fetch = async (url, init) => {
+    capturedRequest = {
+      url: String(url),
+      method: init?.method ?? 'GET',
+      headers: new Headers(init?.headers),
+      body: init?.body,
+    }
+    return new Response('BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n', {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/calendar; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="huong-hoa-lich-gio-2026.ics"',
+      },
+    })
+  }
+  const icsYear = await calendarApi.downloadIcs(2026)
+  assert.equal(capturedRequest.url, '/api/family/memorials.ics?year=2026')
+  assert.equal(capturedRequest.headers.get('x-family-id'), 'fam-1')
+  assert.equal(icsYear.filename, 'huong-hoa-lich-gio-2026.ics')
+
+  await calendarApi.downloadIcs(2026, 'm1:2026:regular')
+  assert.equal(capturedRequest.url, '/api/family/memorials.ics?year=2026&occasion_key=m1%3A2026%3Aregular')
 
   console.log('API response check passed: HTML, JSON, malformed JSON, login errors, family selection, preparations and memories contracts')
 } finally {
