@@ -6,7 +6,7 @@ html:has(.onb) { scroll-snap-type: none; }
 .onb__name { font-family: "Lora", Georgia, serif; font-size: 28px; font-weight: 500; color: var(--green); }
 .onb__tagline { font-size: 11px; letter-spacing: 2px; color: var(--gold); }
 .onb__actions { display: flex; align-items: center; gap: 16px; }
-.onb__main { max-width: 640px; margin: 0 auto; padding: 48px 20px 72px; }
+.onb__main { max-width: 640px; margin: 0 auto; padding: 120px 20px 72px; }
 .onb__main--wide { max-width: 1180px; }
 .onb h1 { font-family: "Lora", Georgia, serif; font-weight: 500; font-size: clamp(28px, 4vw, 40px); line-height: 1.2; margin: 6px 0 12px; }
 .onb-eyebrow { margin: 0; font-size: 13px; letter-spacing: 2.4px; color: var(--gold); font-weight: 600; }

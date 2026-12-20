@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react'
 import OnboardingShell from '../../components/OnboardingShell'
+import type { PublicHeaderProps } from '../../components/PublicHeader'
 import { formatV2Vnd, v2BillingApi, type V2PlanCatalogItem } from '../../lib/v2Api'
 
 export default function V2ServicesPage({
-  isLoggedIn,
-  onHome,
-  onLogin,
+  header,
   onStartFree,
 }: {
-  isLoggedIn: boolean
-  onHome: () => void
-  onLogin: () => void
+  header: PublicHeaderProps
   onStartFree: () => void
 }) {
   const [plans, setPlans] = useState<V2PlanCatalogItem[]>([])
@@ -32,34 +29,24 @@ export default function V2ServicesPage({
       `Dung lượng ký ức ${p.storage_mb_limit >= 1024 ? `${Math.round(p.storage_mb_limit / 1024)} GB` : `${p.storage_mb_limit} MB`}`,
     ]
     if (p.features?.joint_memorials) list.push('Giỗ ghép (Hiệp kỵ) & Lễ chung họ')
-    if (p.features?.rsvp_links) list.push('Link mời RSVP Zalo (không cần tài khoản)')
+    if (p.features?.rsvp_links) list.push('Thiệp mời RSVP qua Zalo')
     if (p.features?.finance) list.push('Sổ Thu–Chi quỹ giỗ minh bạch')
     if (p.features?.prayer_book) list.push('Kho văn khấn động theo vùng miền')
-    if (p.features?.audit_logs) list.push('Nhật ký kiểm toán & Phân quyền Thủ quỹ')
+    if (p.features?.audit_logs) list.push('Nhật ký hoạt động & Phân quyền Thủ quỹ')
     return list
   }
 
   return (
-    <OnboardingShell
-      wide
-      actions={
-        <>
-          <button type="button" className="onb-link" onClick={onHome}>← Trang chủ</button>
-          <button type="button" className="onb-btn onb-btn--ghost" onClick={onLogin}>
-            {isLoggedIn ? 'Vào gia phả' : 'Đăng nhập'}
-          </button>
-        </>
-      }
-    >
+    <OnboardingShell wide header={header}>
       <section className="services">
-        <p className="onb-eyebrow">MÔ HÌNH FREEMIUM & NÂNG CẤP TỰ NHIÊN</p>
+        <p className="onb-eyebrow">BẢNG GIÁ DỊCH VỤ</p>
         <h1>Bắt đầu miễn phí, nâng cấp khi dòng họ đông vui</h1>
         <p className="services__lead">
-          Trải nghiệm miễn phí trước khi trả tiền. Dữ liệu gia phả tổ tiên luôn được bảo toàn ngay cả khi gói trả phí hết hạn.
+          Trải nghiệm miễn phí trước khi trả phí. Dữ liệu gia phả tổ tiên luôn được bảo toàn an toàn theo thời gian.
         </p>
 
         {error && <p className="onb-error" role="alert">{error}</p>}
-        {loading && <p role="status">Đang tải bảng giá từ Local DB…</p>}
+        {loading && <p role="status">Đang tải bảng giá…</p>}
 
         <div className="services__grid">
           {plans.map((plan) => (
@@ -93,7 +80,7 @@ export default function V2ServicesPage({
               </ul>
               <div className="plan-card__action">
                 <button type="button" className="onb-btn" onClick={onStartFree}>
-                  {plan.code === 'FREE' ? 'Bắt đầu miễn phí →' : 'Dùng thử miễn phí rồi nâng cấp'}
+                  {plan.code === 'FREE' ? 'Bắt đầu miễn phí →' : 'Chọn gói này →'}
                 </button>
               </div>
             </article>

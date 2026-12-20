@@ -250,7 +250,20 @@ export class V2WorkspaceController {
   @Post('memories')
   createMemory(
     @CurrentV2Auth() auth: V2AuthContext,
-    @Body() body: { title: string; content: string },
+    @Body()
+    body: {
+      title: string;
+      content: string;
+      occasion_key?: string;
+      occasion_title?: string;
+      media?: Array<{
+        kind?: string;
+        name?: string;
+        url?: string;
+        mime_type?: string;
+        size?: number;
+      }>;
+    },
     @Headers('x-family-id') familyId?: string,
   ) {
     return this.ws.createMemory(auth, body, familyIdFrom(familyId));

@@ -1,5 +1,5 @@
-export type AppView = 'landing' | 'login' | 'signup' | 'forgotPassword' | 'services' | 'purchase' | 'onboarding' | 'changePassword' | 'pickFamily' | 'payForMe' | 'home' | 'calendar' | 'preparation' | 'family' | 'memories' | 'accounts' | 'billing'
-export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family' | 'memories' | 'accounts' | 'billing'>
+export type AppView = 'landing' | 'login' | 'signup' | 'forgotPassword' | 'services' | 'purchase' | 'onboarding' | 'changePassword' | 'pickFamily' | 'invite' | 'payForMe' | 'home' | 'calendar' | 'preparation' | 'family' | 'memories' | 'accounts' | 'billing' | 'checkout'
+export type AppSection = Extract<AppView, 'home' | 'calendar' | 'preparation' | 'family' | 'memories' | 'accounts' | 'billing' | 'checkout'>
 
 export type HouseholdResponse = '' | 'Chưa trả lời' | 'Có về' | 'Không về'
 

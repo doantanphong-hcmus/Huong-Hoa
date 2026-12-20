@@ -152,6 +152,12 @@ export class LocalDbService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    // Đồng bộ bổ sung cột mới trên local DB đã khởi tạo trước đó (giữ nguyên dữ liệu cũ)
+    await db.exec(`
+      ALTER TABLE public.families ADD COLUMN IF NOT EXISTS avatar_url text;
+      ALTER TABLE public.families DROP COLUMN IF EXISTS ancestral_house_address;
+    `);
+
     // 2. Local-only auth tables (never deployed to Supabase cloud)
     await db.exec(`
       CREATE TABLE IF NOT EXISTS private.local_auth_credentials (

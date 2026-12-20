@@ -11,39 +11,62 @@ import {
 } from '../../lib/v2Api'
 import type { MemorialEvent, Navigate } from '../../types/app'
 import '../../styles/accounts.css'
+import type { CheckoutIntent } from './V2CheckoutPage'
+
+type BillingTab = 'plans' | 'addons' | 'orders'
+
+const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
+  free: { label: 'Miễn phí', cls: 'v2-badge' },
+  active: { label: 'Đang hoạt động', cls: 'v2-badge v2-badge--pro' },
+  grace_period: { label: 'Ân hạn 14 ngày', cls: 'v2-badge v2-badge--gold' },
+  downgraded: { label: 'Hết hạn · Chỉ đọc phần vượt', cls: 'v2-badge v2-badge--danger' },
+  lifetime: { label: 'Sử dụng trọn đời', cls: 'v2-badge v2-badge--gold' },
+}
+
+const ORDER_STATUS_LABELS: Record<string, { label: string; cls: string }> = {
+  paid: { label: 'Đã thanh toán', cls: 'v2-badge v2-badge--pro' },
+  pending: { label: 'Chờ thanh toán', cls: 'v2-badge v2-badge--gold' },
+  expired: { label: 'Đã hết hạn', cls: 'v2-badge' },
+  failed: { label: 'Thất bại', cls: 'v2-badge v2-badge--danger' },
+  late_paid_review: { label: 'Đang đối soát', cls: 'v2-badge v2-badge--gold' },
+  refunded: { label: 'Đã hoàn tiền', cls: 'v2-badge' },
+}
+
+function planFeatures(p: V2PlanCatalogItem): string[] {
+  const list = [
+    p.seat_limit ? `Tối đa ${p.seat_limit} tài khoản con cháu` : 'Không giới hạn tài khoản',
+    p.profile_limit ? `Tối đa ${p.profile_limit} hồ sơ gia phả & bài vị` : 'Không giới hạn hồ sơ gia phả',
+    `Lưu trữ Ký ức: ${p.storage_mb_limit >= 1024 ? `${Math.round(p.storage_mb_limit / 1024)} GB` : `${p.storage_mb_limit} MB`}`,
+  ]
+  if (p.features?.ics_export) list.push('Xuất lịch giỗ .ics & Nhắc hẹn Tiên thường')
+  if (p.features?.joint_memorials) list.push('Giỗ ghép (Hiệp kỵ) & Lễ chung họ')
+  if (p.features?.rsvp_links) list.push('Thiệp mời xác nhận tham dự qua Zalo')
+  if (p.features?.finance) list.push('Sổ Thu–Chi quỹ giỗ minh bạch')
+  if (p.features?.prayer_book) list.push('Kho văn khấn động theo vùng miền')
+  if (p.features?.audit_logs) list.push('Nhật ký hoạt động & Phân quyền Thủ quỹ')
+  return list
+}
 
 export default function V2BillingPage({
   user,
   occasions,
   onNavigate,
   onLogout,
-  onPermissionsChanged,
+  onStartCheckout,
 }: {
   user: AuthUser
   occasions?: MemorialEvent[]
   onNavigate: Navigate
   onLogout: () => void
-  onPermissionsChanged: () => Promise<void>
+  onStartCheckout: (intent: CheckoutIntent) => void
 }) {
   const familyId = user.family_owner_id ?? ''
+  const [tab, setTab] = useState<BillingTab>('plans')
   const [entitlements, setEntitlements] = useState<V2Entitlements | null>(null)
   const [plans, setPlans] = useState<V2PlanCatalogItem[]>([])
   const [addons, setAddons] = useState<V2AddonCatalogItem[]>([])
   const [orders, setOrders] = useState<V2BillingOrder[]>([])
-  const [previewOrder, setPreviewOrder] = useState<{
-    order_type: 'upgrade' | 'renewal' | 'addon_seat' | 'addon_storage' | 'lifetime'
-    target_plan_code?: string
-    addon_code?: string
-    target_name: string
-    subtotal_vnd: number
-    proration_credit_vnd: number
-    total_vnd: number
-    note: string
-  } | null>(null)
-  const [activeOrder, setActiveOrder] = useState<V2BillingOrder | null>(null)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -74,71 +97,8 @@ export default function V2BillingPage({
     void loadBilling()
   }, [loadBilling])
 
-  useEffect(() => {
-    if (!activeOrder || activeOrder.status !== 'pending') return undefined
-    const timer = window.setInterval(() => {
-      void v2BillingApi
-        .getOrderByToken(activeOrder.public_token)
-        .then((updated) => {
-          setActiveOrder(updated)
-          if (updated.status === 'paid') {
-            setNotice(`Đã kích hoạt ${updated.target_name} thành công!`)
-            void loadBilling()
-            void onPermissionsChanged()
-          }
-        })
-        .catch(() => {})
-    }, 3000)
-    return () => window.clearInterval(timer)
-  }, [activeOrder, loadBilling, onPermissionsChanged])
-
-  const requestPreview = async (
-    orderType: 'upgrade' | 'renewal' | 'addon_seat' | 'addon_storage' | 'lifetime',
-    targetCode: string,
-  ) => {
-    setBusy(true)
-    setError('')
-    try {
-      const preview = await v2BillingApi.previewUpgrade(familyId, {
-        order_type: orderType,
-        ...(orderType === 'addon_seat' || orderType === 'addon_storage'
-          ? { addon_code: targetCode, quantity: 1 }
-          : { target_plan_code: targetCode }),
-      })
-      setPreviewOrder({
-        ...preview,
-        ...(orderType === 'addon_seat' || orderType === 'addon_storage'
-          ? { addon_code: targetCode }
-          : { target_plan_code: targetCode }),
-      })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tính được báo giá.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const confirmCreateOrder = async () => {
-    if (!previewOrder || busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const order = await v2BillingApi.createOrder(familyId, {
-        order_type: previewOrder.order_type,
-        target_plan_code: previewOrder.target_plan_code,
-        addon_code: previewOrder.addon_code,
-        quantity: 1,
-        idempotency_key: `hh-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      })
-      setPreviewOrder(null)
-      setActiveOrder(order)
-      await loadBilling()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không tạo được đơn thanh toán.')
-    } finally {
-      setBusy(false)
-    }
-  }
+  const badge = entitlements ? (STATUS_BADGE[entitlements.status] ?? STATUS_BADGE.free) : null
+  const currentSort = plans.find((p) => p.code === entitlements?.plan_code)?.sort_order ?? 1
 
   return (
     <div className="accounts-page">
@@ -148,102 +108,69 @@ export default function V2BillingPage({
           <main className="accounts-content">
             <div className="accounts-heading">
               <div>
-                <p>GÓI DỊCH VỤ & THANH TOÁN</p>
+                <p>GÓI DỊCH VỤ GIA PHẢ</p>
                 <h1>Gói cước & Nâng cấp</h1>
                 <p>
-                  Quản lý hạn mức, nâng cấp gói hoặc nhờ con cháu thanh toán hộ cho{' '}
-                  <strong>{user.family_name || 'gia phả'}</strong>.
+                  Áp dụng chung cho toàn bộ thành viên thuộc <strong>{user.family_name || 'gia phả hiện tại'}</strong>.
                 </p>
               </div>
-              {entitlements && <span className="v2-badge v2-badge--gold">{entitlements.plan_name}</span>}
+              {entitlements && badge && (
+                <div className="v2-actions-row">
+                  <span className="v2-badge v2-badge--pro" style={{ fontSize: 13 }}>{entitlements.plan_name}</span>
+                  <span className={badge.cls}>{badge.label}</span>
+                </div>
+              )}
             </div>
 
             {error && <p className="accounts-error" role="alert">{error}</p>}
-            {notice && <p className="accounts-notice notice" role="status">{notice}</p>}
             {loading && <p role="status">Đang tải thông tin gói cước…</p>}
-
-            {activeOrder && (
-              <div className="purchase-done" style={{ marginBottom: 24 }}>
-                {activeOrder.sandbox && <p className="sandbox-badge">[SANDBOX / LOCAL DB PREVIEW]</p>}
-                <p className="purchase-done__eyebrow">
-                  {activeOrder.status === 'paid' ? 'THANH TOÁN THÀNH CÔNG' : 'CHỜ THANH TOÁN VIETQR'}
-                </p>
-                <h2>Đơn #{activeOrder.order_code} · {activeOrder.target_name}</h2>
-                <p className="purchase-done__lead">
-                  Tổng tiền: <strong>{formatV2Vnd(activeOrder.total_vnd)}</strong>
-                  {activeOrder.proration_credit_vnd > 0 && ` (Đã khấu trừ ${formatV2Vnd(activeOrder.proration_credit_vnd)})`}
-                </p>
-                {activeOrder.status === 'pending' && (
-                  <>
-                    {activeOrder.qr_code && (
-                      <div className="purchase-pending__qr">
-                        <img src={activeOrder.qr_code} alt={`VietQR đơn #${activeOrder.order_code}`} />
-                      </div>
-                    )}
-                    <div className="purchase-done__tools">
-                      <button
-                        type="button"
-                        className="onb-btn"
-                        disabled={busy}
-                        onClick={() => {
-                          setBusy(true)
-                          void v2BillingApi
-                            .sandboxConfirm(activeOrder.public_token)
-                            .then((paid) => {
-                              setActiveOrder(paid)
-                              setNotice(`Đã kích hoạt ${paid.target_name} thành công!`)
-                              void loadBilling()
-                              void onPermissionsChanged()
-                            })
-                            .finally(() => setBusy(false))
-                        }}
-                      >
-                        Xác nhận thanh toán thử (Sandbox)
-                      </button>
-                      <button
-                        type="button"
-                        className="onb-btn onb-btn--ghost"
-                        onClick={() => {
-                          const url = `${window.location.origin}/pay/${activeOrder.public_token}`
-                          void navigator.clipboard.writeText(url)
-                          setNotice(`Đã sao chép link thanh toán hộ gửi Zalo: ${url}`)
-                        }}
-                      >
-                        Copy link nhờ con cháu trả hộ (/pay/…)
-                      </button>
-                      <a className="onb-link" href={`/pay/${activeOrder.public_token}`} target="_blank" rel="noopener noreferrer">
-                        Mở trang thanh toán hộ ↗
-                      </a>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
 
             {entitlements && (
               <div className="v2-quota-grid">
                 <div className="v2-quota-card">
                   <span>Tài khoản đăng nhập</span>
-                  <strong>{entitlements.used_active_seats} {entitlements.effective_seat_limit ? `/ ${entitlements.effective_seat_limit}` : ''} tài khoản</strong>
+                  <strong>
+                    {entitlements.used_active_seats}
+                    {entitlements.effective_seat_limit ? ` / ${entitlements.effective_seat_limit}` : ''} tài khoản
+                  </strong>
                   <div className="v2-quota-bar">
                     <div
-                      className="v2-quota-bar__fill"
-                      style={{ width: `${entitlements.effective_seat_limit ? Math.min(100, (entitlements.used_active_seats / entitlements.effective_seat_limit) * 100) : 20}%` }}
+                      className={`v2-quota-bar__fill${entitlements.effective_seat_limit && entitlements.used_active_seats >= entitlements.effective_seat_limit ? ' is-full' : ''}`}
+                      style={{
+                        width: `${entitlements.effective_seat_limit ? Math.min(100, (entitlements.used_active_seats / entitlements.effective_seat_limit) * 100) : 20}%`,
+                      }}
                     />
                   </div>
+                  <small style={{ color: '#5b6650' }}>
+                    {entitlements.effective_seat_limit
+                      ? `Còn trống ${Math.max(0, entitlements.effective_seat_limit - entitlements.used_active_seats)} suất`
+                      : 'Không giới hạn tài khoản'}
+                  </small>
                 </div>
+
                 <div className="v2-quota-card">
                   <span>Hồ sơ phả hệ & bài vị</span>
-                  <strong>{entitlements.used_profiles} {entitlements.effective_profile_limit ? `/ ${entitlements.effective_profile_limit}` : ''} hồ sơ</strong>
+                  <strong>
+                    {entitlements.used_profiles}
+                    {entitlements.effective_profile_limit ? ` / ${entitlements.effective_profile_limit}` : ''} hồ sơ
+                  </strong>
                   <div className="v2-quota-bar">
                     <div
-                      className="v2-quota-bar__fill"
-                      style={{ width: `${entitlements.effective_profile_limit ? Math.min(100, (entitlements.used_profiles / entitlements.effective_profile_limit) * 100) : 20}%` }}
+                      className={`v2-quota-bar__fill${entitlements.effective_profile_limit && entitlements.used_profiles >= entitlements.effective_profile_limit ? ' is-full' : ''}`}
+                      style={{
+                        width: `${entitlements.effective_profile_limit ? Math.min(100, (entitlements.used_profiles / entitlements.effective_profile_limit) * 100) : 20}%`,
+                      }}
                     />
                   </div>
+                  <small style={{ color: '#5b6650' }}>
+                    {entitlements.effective_profile_limit
+                      ? `Còn trống ${Math.max(0, entitlements.effective_profile_limit - entitlements.used_profiles)} hồ sơ`
+                      : 'Không giới hạn hồ sơ'}
+                  </small>
                 </div>
+
                 <div className="v2-quota-card">
-                  <span>Dung lượng Ký ức</span>
+                  <span>Dung lượng Ký ức & Thời hạn</span>
                   <strong>{entitlements.used_storage_mb} / {entitlements.effective_storage_mb} MB</strong>
                   <div className="v2-quota-bar">
                     <div
@@ -251,109 +178,178 @@ export default function V2BillingPage({
                       style={{ width: `${Math.min(100, (entitlements.used_storage_mb / entitlements.effective_storage_mb) * 100)}%` }}
                     />
                   </div>
+                  <small style={{ color: '#5b6650' }}>
+                    {entitlements.status === 'lifetime'
+                      ? 'Sử dụng trọn đời'
+                      : entitlements.current_period_end
+                        ? `Hết hạn: ${new Date(entitlements.current_period_end).toLocaleDateString('vi-VN')}`
+                        : 'Miễn phí không thời hạn'}
+                  </small>
                 </div>
               </div>
             )}
 
-            <div className="services__grid" style={{ marginBottom: 24 }}>
-              {plans.filter((p) => p.code !== 'FREE').map((p) => {
-                const isCurrent = entitlements?.plan_code === p.code
-                return (
-                  <article key={p.code} className={isCurrent ? 'plan-card plan-card--highlight' : 'plan-card'}>
-                    {isCurrent && <span className="plan-card__badge">Đang sử dụng</span>}
-                    <h2>{p.name}</h2>
-                    <p className="plan-card__price">
-                      <strong>{formatV2Vnd(p.price_vnd)}</strong>
-                      <span>/ {p.billing_cycle === 'lifetime' ? 'trọn đời' : 'năm'}</span>
+            <div className="v2-tabs" role="tablist" aria-label="Danh mục quản lý gói cước">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'plans'}
+                className={`v2-tab${tab === 'plans' ? ' is-active' : ''}`}
+                onClick={() => setTab('plans')}
+              >
+                Gói dịch vụ
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'addons'}
+                className={`v2-tab${tab === 'addons' ? ' is-active' : ''}`}
+                onClick={() => setTab('addons')}
+              >
+                Mua thêm hạn mức
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'orders'}
+                className={`v2-tab${tab === 'orders' ? ' is-active' : ''}`}
+                onClick={() => setTab('orders')}
+              >
+                Lịch sử đơn hàng
+                {orders.length > 0 && <span className="v2-tab__count">{orders.length}</span>}
+              </button>
+            </div>
+
+            {tab === 'plans' && (
+              <div className="services__grid">
+                {plans.map((p) => {
+                  const isCurrent = entitlements?.plan_code === p.code
+                  const canUpgrade = p.sort_order > currentSort
+                  return (
+                    <article key={p.code} className={isCurrent || p.code === 'FAMILY_PRO' ? 'plan-card plan-card--highlight' : 'plan-card'}>
+                      {isCurrent && <span className="plan-card__badge">Gói hiện tại</span>}
+                      {!isCurrent && p.code === 'FAMILY_PRO' && <span className="plan-card__badge">Phổ biến nhất</span>}
+                      <h2>{p.name}</h2>
+                      <p className="plan-card__price">
+                        <strong>{p.price_vnd === 0 ? '0đ' : formatV2Vnd(p.price_vnd)}</strong>
+                        <span>
+                          / {p.billing_cycle === 'free' ? 'mãi mãi' : p.billing_cycle === 'lifetime' ? 'trọn đời' : 'năm'}
+                        </span>
+                      </p>
+                      <ul>
+                        {planFeatures(p).map((f) => <li key={f}>{f}</li>)}
+                      </ul>
+                      <div className="plan-card__action">
+                        {isCurrent && p.billing_cycle === 'yearly' ? (
+                          <button
+                            type="button"
+                            className="onb-btn onb-btn--ghost"
+                            onClick={() => onStartCheckout({ order_type: 'renewal', target_plan_code: p.code })}
+                          >
+                            Gia hạn thêm 1 năm →
+                          </button>
+                        ) : isCurrent ? (
+                          <button type="button" className="onb-btn onb-btn--ghost" disabled>Đang sử dụng</button>
+                        ) : canUpgrade ? (
+                          <button
+                            type="button"
+                            className="onb-btn"
+                            onClick={() =>
+                              onStartCheckout({
+                                order_type: p.billing_cycle === 'lifetime' ? 'lifetime' : 'upgrade',
+                                target_plan_code: p.code,
+                              })
+                            }
+                          >
+                            {entitlements?.status === 'active' ? 'Nâng cấp (khấu trừ ngày dư) →' : 'Chọn gói này →'}
+                          </button>
+                        ) : (
+                          <button type="button" className="onb-btn onb-btn--ghost" disabled>Đã vượt gói này</button>
+                        )}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+
+            {tab === 'addons' && (
+              <div className="services__grid">
+                {addons.map((a) => (
+                  <article key={a.code} className="plan-card">
+                    <h2 style={{ fontSize: 20 }}>{a.name}</h2>
+                    <p className="plan-card__tagline">
+                      {a.addon_type === 'seat'
+                        ? 'Cộng thêm số tài khoản con cháu được phép tham gia gia phả.'
+                        : 'Tăng dung lượng lưu trữ ảnh, video, ghi âm kỷ niệm gia đình.'}
                     </p>
-                    <p className="plan-card__seats">
-                      {p.seat_limit ? `${p.seat_limit} tài khoản` : 'Không giới hạn TK'} ·{' '}
-                      {p.profile_limit ? `${p.profile_limit} hồ sơ` : 'Không giới hạn hồ sơ'}
+                    <p className="plan-card__price">
+                      <strong>{formatV2Vnd(a.yearly_price_vnd)}</strong>
+                      <span>/ năm (tính tỷ lệ ngày còn lại)</span>
                     </p>
                     <div className="plan-card__action">
-                      {isCurrent && p.billing_cycle !== 'lifetime' ? (
-                        <button type="button" className="onb-btn onb-btn--ghost" disabled={busy} onClick={() => void requestPreview('renewal', p.code)}>
-                          Gia hạn thêm 1 năm
-                        </button>
-                      ) : isCurrent ? (
-                        <button type="button" className="onb-btn onb-btn--ghost" disabled>Đang dùng gói Vĩnh viễn</button>
-                      ) : (
-                        <button type="button" className="onb-btn" disabled={busy} onClick={() => void requestPreview(p.billing_cycle === 'lifetime' ? 'lifetime' : 'upgrade', p.code)}>
-                          Nâng cấp gói này →
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        className="onb-btn onb-btn--ghost"
+                        disabled={entitlements?.plan_code === 'FREE'}
+                        onClick={() =>
+                          onStartCheckout({
+                            order_type: a.addon_type === 'seat' ? 'addon_seat' : 'addon_storage',
+                            addon_code: a.code,
+                          })
+                        }
+                      >
+                        {entitlements?.plan_code === 'FREE' ? 'Cần nâng cấp gói trả phí trước' : 'Mua bổ sung →'}
+                      </button>
                     </div>
                   </article>
-                )
-              })}
-            </div>
-
-            <h2 style={{ fontFamily: 'var(--font-serif)', fontWeight: 500, marginBottom: 12 }}>Mua thêm Ghế & Dung lượng</h2>
-            <div className="services__grid" style={{ marginBottom: 24 }}>
-              {addons.map((a) => (
-                <article key={a.code} className="plan-card">
-                  <h2 style={{ fontSize: 20 }}>{a.name}</h2>
-                  <p className="plan-card__price">
-                    <strong>{formatV2Vnd(a.yearly_price_vnd)}</strong>
-                    <span>/ năm</span>
-                  </p>
-                  <div className="plan-card__action">
-                    <button
-                      type="button"
-                      className="onb-btn onb-btn--ghost"
-                      disabled={busy || entitlements?.plan_code === 'FREE'}
-                      onClick={() => void requestPreview(a.addon_type === 'seat' ? 'addon_seat' : 'addon_storage', a.code)}
-                    >
-                      {entitlements?.plan_code === 'FREE' ? 'Cần nâng cấp gói Pro trước' : 'Mua bổ sung →'}
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            {orders.length > 0 && (
-              <div className="onb-card">
-                <h2 style={{ margin: '0 0 12px', fontFamily: 'var(--font-serif)', fontWeight: 500 }}>Lịch sử đơn hàng</h2>
-                <ul className="v2-list">
-                  {orders.map((o) => (
-                    <li key={o.order_code} className="v2-row-card">
-                      <div>
-                        <strong>Đơn #{o.order_code}</strong> · {o.target_plan_code ?? o.addon_code} · {formatV2Vnd(o.total_vnd)}
-                      </div>
-                      <span className={o.status === 'paid' ? 'v2-badge v2-badge--pro' : 'v2-badge v2-badge--gold'}>
-                        {o.status === 'paid' ? 'Đã thanh toán' : o.status}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                ))}
               </div>
+            )}
+
+            {tab === 'orders' && (
+              orders.length === 0 ? (
+                <div className="v2-empty-box">
+                  <h2>Chưa có đơn hàng nào</h2>
+                  <p>Khi bạn nâng cấp gói hoặc mua thêm hạn mức cho gia phả này, hóa đơn và biên nhận A4 sẽ hiển thị tại đây.</p>
+                </div>
+              ) : (
+                <ul className="v2-list">
+                  {orders.map((o) => {
+                    const st = ORDER_STATUS_LABELS[o.status] ?? { label: o.status, cls: 'v2-badge' }
+                    const planName = plans.find((p) => p.code === o.target_plan_code)?.name
+                      ?? addons.find((a) => a.code === o.addon_code)?.name
+                      ?? o.target_plan_code
+                      ?? o.addon_code
+                      ?? 'Gói dịch vụ'
+                    return (
+                      <li key={o.order_code} className="v2-row-card">
+                        <div>
+                          <strong>Đơn #HH-{o.order_code}</strong> · {planName} ·{' '}
+                          <strong>{formatV2Vnd(o.total_vnd)}</strong>
+                          <div style={{ fontSize: 13, color: '#5b6650', marginTop: 2 }}>
+                            Ngày tạo: {o.created_at ? new Date(o.created_at).toLocaleString('vi-VN') : '—'}
+                          </div>
+                        </div>
+                        <div className="v2-actions-row">
+                          <span className={st.cls}>{st.label}</span>
+                          <button
+                            type="button"
+                            className="onb-link"
+                            onClick={() => onStartCheckout({ order_type: o.order_type, existingOrderToken: o.public_token })}
+                          >
+                            {o.status === 'paid' ? 'Xem biên nhận / In A4' : 'Thanh toán tiếp →'}
+                          </button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )
             )}
           </main>
         </div>
       </div>
-
-      {previewOrder && (
-        <div className="v2-modal-backdrop" role="dialog" aria-modal="true">
-          <div className="v2-modal">
-            <p className="onb-eyebrow">XÁC NHẬN BÁO GIÁ</p>
-            <h2 style={{ margin: '6px 0 12px', fontFamily: 'var(--font-serif)' }}>{previewOrder.target_name}</h2>
-            <dl className="order-rows">
-              <div><dt>Giá gốc</dt><dd>{formatV2Vnd(previewOrder.subtotal_vnd)}</dd></div>
-              {previewOrder.proration_credit_vnd > 0 && (
-                <div><dt>Khấu trừ ngày dư gói cũ</dt><dd>-{formatV2Vnd(previewOrder.proration_credit_vnd)}</dd></div>
-              )}
-              <div><dt>Thanh toán</dt><dd style={{ fontSize: 20, color: 'var(--green)', fontWeight: 700 }}>{formatV2Vnd(previewOrder.total_vnd)}</dd></div>
-            </dl>
-            <p className="order-note">{previewOrder.note}</p>
-            <div className="v2-actions-row" style={{ justifyContent: 'flex-end', marginTop: 20 }}>
-              <button type="button" className="onb-btn onb-btn--ghost" disabled={busy} onClick={() => setPreviewOrder(null)}>Hủy</button>
-              <button type="button" className="onb-btn" disabled={busy} onClick={() => void confirmCreateOrder()}>
-                {busy ? 'Đang tạo mã…' : `Tạo đơn ${formatV2Vnd(previewOrder.total_vnd)}`}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

@@ -12,11 +12,16 @@ export interface AuthUser {
   id: string
   email: string | null
   full_name: string | null
+  phone?: string | null
+  avatar_path?: string | null
   must_change_password: boolean
   /** Chỉ có sau khi chọn gia phả. */
   role?: 'Admin' | 'Member'
   family_owner_id?: string
   family_name?: string
+  family_lineage_name?: string | null
+  family_hometown?: string | null
+  family_avatar_url?: string | null
   plan?: PlanId
   plan_code?: string
   member_limit?: number | null
@@ -95,18 +100,19 @@ const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/
 
 function readStoredSession(): AuthSession | null {
   try {
-    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw) as Partial<AuthSession>
-      if (parsed.access_token && parsed.refresh_token && parsed.user?.id) {
-        return parsed as AuthSession
+    // Ưu tiên phiên v2 nếu đang đăng nhập v2 để không bao giờ đọc nhầm token v1 cũ.
+    const rawV2 = window.localStorage.getItem(V2_SESSION_STORAGE_KEY)
+    if (rawV2) {
+      const parsedV2 = JSON.parse(rawV2) as Partial<AuthSession>
+      if (parsedV2.access_token && parsedV2.refresh_token && parsedV2.user?.id) {
+        return parsedV2 as AuthSession
       }
     }
-    const rawV2 = window.localStorage.getItem(V2_SESSION_STORAGE_KEY)
-    if (!rawV2) return null
-    const parsedV2 = JSON.parse(rawV2) as Partial<AuthSession>
-    if (!parsedV2.access_token || !parsedV2.refresh_token || !parsedV2.user?.id) return null
-    return parsedV2 as AuthSession
+    const raw = window.localStorage.getItem(SESSION_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<AuthSession>
+    if (!parsed.access_token || !parsed.refresh_token || !parsed.user?.id) return null
+    return parsed as AuthSession
   } catch {
     return null
   }
@@ -210,7 +216,12 @@ async function sendWithAuthRetry(
   if (!response.ok) {
     const payload = await response.clone().json().catch(() => ({})) as { code?: string }
     const message = await parseErrorMessage(response)
-    if (authRequired && (response.status === 401 || payload.code === 'ACCESS_REVOKED')) expireSession(message)
+    if (authRequired && response.status === 401) {
+      expireSession(message)
+    } else if (authRequired && payload.code === 'ACCESS_REVOKED') {
+      writeStorage(FAMILY_STORAGE_KEY, null)
+      if (!isV2SessionActive()) expireSession(message)
+    }
     throw new ApiError(message, response.status, payload.code)
   }
 
@@ -272,10 +283,14 @@ export const authApi = {
       const current = readStoredSession()
       if (!current || current.user.id !== stored.user.id) return current
       const updated = { ...current, user }
-      writeStoredSession(updated)
+      // Không ghi đè huong_hoa_session khi đang ở phiên v2 (tránh lưu sót token khi đổi tài khoản).
+      if (!isV2SessionActive()) writeStoredSession(updated)
       return updated
     } catch (error) {
-      if (error instanceof ApiError && (error.status === 401 || error.code === 'ACCESS_REVOKED')) writeStoredSession(null)
+      if (error instanceof ApiError && error.status === 401) {
+        writeStoredSession(null)
+        writeStorage(V2_SESSION_STORAGE_KEY, null)
+      }
       throw error
     }
   },

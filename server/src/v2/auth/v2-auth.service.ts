@@ -12,6 +12,7 @@ import {
   verifyPasswordLocal,
 } from '../../local-db/local-db.service.js';
 import { throwV2Error } from '../common/v2-errors.js';
+import { V2MailService } from '../mail/v2-mail.service.js';
 import type {
   V2AuthContext,
   V2ChangePasswordDto,
@@ -21,6 +22,7 @@ import type {
   V2ResetPasswordDto,
   V2SessionDto,
   V2SignupDto,
+  V2UpdateProfileDto,
   V2UserDto,
   V2VerifyOtpDto,
 } from './v2-auth.dto.js';
@@ -52,7 +54,10 @@ interface LoginAttemptState {
 export class V2AuthService {
   private readonly loginAttempts = new Map<string, LoginAttemptState>();
 
-  constructor(private readonly db: LocalDbService) {}
+  constructor(
+    private readonly db: LocalDbService,
+    private readonly mail: V2MailService,
+  ) {}
 
   private jwtSecret(): string {
     return (
@@ -149,11 +154,12 @@ export class V2AuthService {
       email: string;
       full_name: string;
       phone: string | null;
+      avatar_path: string | null;
       email_verified_at: string | null;
       ui_preferences: { elderlyMode?: boolean; highContrast?: boolean } | null;
       must_change_password: boolean | null;
     }>(
-      `SELECT up.id, up.email, up.full_name, up.phone, up.email_verified_at::text, up.ui_preferences,
+      `SELECT up.id, up.email, up.full_name, up.phone, up.avatar_path, up.email_verified_at::text, up.ui_preferences,
               COALESCE(lac.must_change_password, false) AS must_change_password
        FROM public.user_profiles up
        LEFT JOIN private.local_auth_credentials lac ON lac.user_id = up.id
@@ -167,6 +173,7 @@ export class V2AuthService {
       email: row.email,
       full_name: row.full_name,
       phone: row.phone,
+      avatar_path: row.avatar_path,
       must_change_password: Boolean(row.must_change_password),
       email_verified_at: row.email_verified_at,
       ui_preferences: row.ui_preferences ?? { elderlyMode: false, highContrast: false },
@@ -304,12 +311,19 @@ export class V2AuthService {
         [hashPasswordLocal(password), existing.rows[0].id],
       );
       const otp = await this.createOtpCode(email, 'signup');
+      const mailRes = await this.mail.sendOtpEmail({
+        to: email,
+        fullName,
+        otp,
+        purpose: 'signup',
+      });
       return {
         ok: true,
         requires_verification: true,
         email,
+        email_sent: mailRes.sent,
         expires_in_seconds: 600,
-        ...(this.isLocalPreviewMode() ? { dev_otp_preview: otp } : {}),
+        ...(!mailRes.sent && this.isLocalPreviewMode() ? { dev_otp_preview: otp } : {}),
       };
     }
 
@@ -324,12 +338,19 @@ export class V2AuthService {
     );
 
     const otp = await this.createOtpCode(email, 'signup');
+    const mailRes = await this.mail.sendOtpEmail({
+      to: email,
+      fullName,
+      otp,
+      purpose: 'signup',
+    });
     return {
       ok: true,
       requires_verification: true,
       email,
+      email_sent: mailRes.sent,
       expires_in_seconds: 600,
-      ...(this.isLocalPreviewMode() ? { dev_otp_preview: otp } : {}),
+      ...(!mailRes.sent && this.isLocalPreviewMode() ? { dev_otp_preview: otp } : {}),
     };
   }
 
@@ -398,11 +419,13 @@ export class V2AuthService {
       });
     }
     const otp = await this.createOtpCode(email, purpose);
+    const mailRes = await this.mail.sendOtpEmail({ to: email, otp, purpose });
     return {
       ok: true,
       email,
+      email_sent: mailRes.sent,
       expires_in_seconds: 600,
-      ...(this.isLocalPreviewMode() ? { dev_otp_preview: otp } : {}),
+      ...(!mailRes.sent && this.isLocalPreviewMode() ? { dev_otp_preview: otp } : {}),
     };
   }
 
@@ -533,8 +556,8 @@ export class V2AuthService {
       );
     }
     const existing = (
-      await this.db.query<{ id: string }>(
-        'SELECT id FROM public.user_profiles WHERE lower(email) = $1',
+      await this.db.query<{ id: string; full_name: string }>(
+        'SELECT id, full_name FROM public.user_profiles WHERE lower(email) = $1',
         [email],
       )
     ).rows[0];
@@ -548,11 +571,18 @@ export class V2AuthService {
     }
 
     const otp = await this.createOtpCode(email, 'reset_password');
+    const mailRes = await this.mail.sendOtpEmail({
+      to: email,
+      fullName: existing.full_name,
+      otp,
+      purpose: 'reset_password',
+    });
     return {
       ok: true,
       email,
+      email_sent: mailRes.sent,
       expires_in_seconds: 600,
-      ...(this.isLocalPreviewMode() ? { dev_otp_preview: otp } : {}),
+      ...(!mailRes.sent && this.isLocalPreviewMode() ? { dev_otp_preview: otp } : {}),
     };
   }
 
@@ -769,6 +799,37 @@ export class V2AuthService {
       user: ctx.user,
       families: await this.listUserFamilies(ctx.user.id),
     };
+  }
+
+  async updateProfile(ctx: V2AuthContext, dto: V2UpdateProfileDto) {
+    const fullName = dto.full_name?.trim();
+    if (fullName !== undefined && (fullName.length < 2 || fullName.length > 120)) {
+      throwV2Error(
+        HttpStatus.BAD_REQUEST,
+        'Họ và tên cần từ 2 đến 120 ký tự.',
+        { code: 'INVALID_FULL_NAME', field: 'full_name' },
+      );
+    }
+
+    await this.db.query(
+      `UPDATE public.user_profiles
+       SET full_name = COALESCE($2, full_name),
+           phone = CASE WHEN $3::boolean THEN $4 ELSE phone END,
+           avatar_path = CASE WHEN $5::boolean THEN $6 ELSE avatar_path END,
+           updated_at = now()
+       WHERE id = $1`,
+      [
+        ctx.user.id,
+        fullName ?? null,
+        dto.phone !== undefined,
+        dto.phone?.trim() || null,
+        dto.avatar_path !== undefined,
+        dto.avatar_path || null,
+      ],
+    );
+
+    const updated = await this.loadUserById(ctx.user.id);
+    return { user: updated };
   }
 
   async logout(ctx: V2AuthContext) {

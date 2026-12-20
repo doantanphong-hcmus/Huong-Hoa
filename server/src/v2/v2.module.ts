@@ -6,6 +6,7 @@ import { V2BillingController } from './billing/v2-billing.controller.js';
 import { V2BillingService } from './billing/v2-billing.service.js';
 import { V2FamiliesController } from './families/v2-families.controller.js';
 import { V2FamiliesService } from './families/v2-families.service.js';
+import { V2MailService } from './mail/v2-mail.service.js';
 import { V2WorkspaceController } from './workspace/v2-workspace.controller.js';
 import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
 
@@ -17,6 +18,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
     V2WorkspaceController,
   ],
   providers: [
+    V2MailService,
     V2AuthService,
     V2AuthGuard,
     V2FamiliesService,
@@ -24,6 +26,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
     V2WorkspaceService,
   ],
   exports: [
+    V2MailService,
     V2AuthService,
     V2AuthGuard,
     V2FamiliesService,

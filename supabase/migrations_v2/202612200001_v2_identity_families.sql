@@ -21,7 +21,6 @@ CREATE TABLE IF NOT EXISTS public.families (
   hometown                text,
   region_dialect          text NOT NULL DEFAULT 'south' CHECK (region_dialect IN ('north', 'central', 'south')),
   ancestral_house_name    text,
-  ancestral_house_address text,
   ancestral_house_lat     double precision,
   ancestral_house_lng     double precision,
   default_guests_per_tray smallint NOT NULL DEFAULT 10 CHECK (default_guests_per_tray BETWEEN 4 AND 12),
@@ -30,6 +29,9 @@ CREATE TABLE IF NOT EXISTS public.families (
   created_at              timestamptz NOT NULL DEFAULT now(),
   updated_at              timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.families ADD COLUMN IF NOT EXISTS avatar_url text;
+ALTER TABLE public.families DROP COLUMN IF EXISTS ancestral_house_address;
 
 CREATE TABLE IF NOT EXISTS public.family_members (
   id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),

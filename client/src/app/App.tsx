@@ -9,17 +9,20 @@ import MemoriesPage from '../features/memories/MemoriesPage'
 import PreparationPage from '../features/preparation/PreparationPage'
 import V2BillingPage from '../features/v2/V2BillingPage'
 import V2ChangePasswordPage from '../features/v2/V2ChangePasswordPage'
+import V2CheckoutPage, { type CheckoutIntent } from '../features/v2/V2CheckoutPage'
 import V2FamiliesPage from '../features/v2/V2FamiliesPage'
 import V2ForgotPasswordPage from '../features/v2/V2ForgotPasswordPage'
+import V2InvitePage from '../features/v2/V2InvitePage'
 import V2LoginPage from '../features/v2/V2LoginPage'
 import V2OnboardingPage from '../features/v2/V2OnboardingPage'
 import V2PayForMePage from '../features/v2/V2PayForMePage'
 import V2ServicesPage from '../features/v2/V2ServicesPage'
 import V2SignupPage from '../features/v2/V2SignupPage'
+import type { PublicHeaderProps } from '../components/PublicHeader'
 import { saveFamilyMember, setMemberHidden } from '../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../data/familyStore'
 import { apiRequest, authApi, type AuthSession } from '../lib/api'
-import { v2AuthApi, writeV2Session, type V2FamilySummary, type V2Session } from '../lib/v2Api'
+import { v2AuthApi, v2FamiliesApi, writeV2Session, type V2FamilySummary, type V2Session } from '../lib/v2Api'
 import type { AppView, MemorialEvent, UpdateOccasion } from '../types/app'
 
 interface CalendarResult { year: number; events: MemorialEvent[]; warnings: string[] }
@@ -61,6 +64,7 @@ const FAMILY_SUB_PATHS: Partial<Record<AppView, string>> = {
   memories: 'memories',
   accounts: 'accounts',
   billing: 'billing',
+  checkout: 'checkout',
 }
 
 const PROTECTED_VIEWS = new Set<AppView>([
@@ -74,6 +78,7 @@ const PROTECTED_VIEWS = new Set<AppView>([
   'memories',
   'accounts',
   'billing',
+  'checkout',
 ])
 
 function extractFamilySlug(pathname: string, session: AuthSession | null): string {
@@ -85,8 +90,15 @@ function extractFamilySlug(pathname: string, session: AuthSession | null): strin
   return match?.[1] || DEFAULT_FAMILY_SLUG
 }
 
-function pathForView(view: AppView, currentPathname: string, session: AuthSession | null, payToken?: string): string {
+function pathForView(
+  view: AppView,
+  currentPathname: string,
+  session: AuthSession | null,
+  payToken?: string,
+  inviteCode?: string,
+): string {
   if (view === 'payForMe' && payToken) return `/pay/${encodeURIComponent(payToken)}`
+  if (view === 'invite') return inviteCode ? `/invite?code=${encodeURIComponent(inviteCode)}` : '/invite'
   const staticPath = STATIC_VIEW_PATHS[view]
   if (staticPath) return staticPath
   const subPath = FAMILY_SUB_PATHS[view]
@@ -94,7 +106,7 @@ function pathForView(view: AppView, currentPathname: string, session: AuthSessio
   return '/'
 }
 
-function viewFromPath(pathname: string): { view: AppView; payToken?: string } {
+function viewFromPath(pathname: string, search = ''): { view: AppView; payToken?: string; inviteCode?: string } {
   const normalized = pathname.replace(/\/+$/, '') || '/'
   if (normalized === '/') return { view: 'landing' }
   if (normalized === '/login') return { view: 'login' }
@@ -105,9 +117,13 @@ function viewFromPath(pathname: string): { view: AppView; payToken?: string } {
   if (normalized === '/change-password') return { view: 'changePassword' }
   if (normalized === '/families') return { view: 'pickFamily' }
   if (normalized === '/dashboard') return { view: 'home' }
+  if (normalized === '/invite') {
+    const code = new URLSearchParams(search).get('code')?.trim().toUpperCase() ?? ''
+    return { view: 'invite', inviteCode: code }
+  }
   const payMatch = normalized.match(/^\/pay\/([^/]+)$/)
   if (payMatch) return { view: 'payForMe', payToken: decodeURIComponent(payMatch[1]) }
-  const match = normalized.match(/^\/dashboard\/[^/]+\/(family|calendar|preparation|memories|accounts|billing)$/)
+  const match = normalized.match(/^\/dashboard\/[^/]+\/(family|calendar|preparation|memories|accounts|billing|checkout)$/)
   if (match) return { view: match[1] as AppView }
   return { view: 'landing' }
 }
@@ -122,15 +138,20 @@ function toAppSession(v2: V2Session, existing?: AuthSession | null): AuthSession
       id: v2.user.id,
       email: v2.user.email,
       full_name: v2.user.full_name,
+      phone: v2.user.phone,
+      avatar_path: v2.user.avatar_path ?? null,
       must_change_password: v2.user.must_change_password,
     },
   }
 }
 
 export default function App() {
-  const initialRoute = viewFromPath(window.location.pathname)
+  const initialRoute = viewFromPath(window.location.pathname, window.location.search)
   const [view, setView] = useState<AppView>(initialRoute.view)
   const [payToken, setPayToken] = useState(initialRoute.payToken ?? '')
+  const [inviteCode, setInviteCode] = useState(initialRoute.inviteCode ?? '')
+  const [pendingInviteCode, setPendingInviteCode] = useState('')
+  const [checkoutIntent, setCheckoutIntent] = useState<CheckoutIntent | null>(null)
   const [verifyEmail, setVerifyEmail] = useState('')
   const [loginNotice, setLoginNotice] = useState('')
   const [session, setSession] = useState<AuthSession | null>(null)
@@ -155,9 +176,10 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      const next = viewFromPath(window.location.pathname)
+      const next = viewFromPath(window.location.pathname, window.location.search)
       setView(next.view)
       if (next.payToken) setPayToken(next.payToken)
+      if (next.inviteCode !== undefined) setInviteCode(next.inviteCode)
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
@@ -170,11 +192,12 @@ export default function App() {
       setView('login')
       return
     }
-    const targetPath = pathForView(view, window.location.pathname, session, payToken)
-    if (window.location.pathname !== targetPath) {
+    const targetPath = pathForView(view, window.location.pathname, session, payToken, inviteCode)
+    const currentFull = `${window.location.pathname}${window.location.search}`
+    if (currentFull !== targetPath) {
       window.history.pushState(null, '', targetPath)
     }
-  }, [view, session, checkingSession, payToken])
+  }, [view, session, checkingSession, payToken, inviteCode])
 
   const updateOccasion: UpdateOccasion = useCallback((id, updater) => {
     setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
@@ -207,7 +230,6 @@ export default function App() {
     }
     if (!authApi.activeFamily()) {
       setSession(toAppSession(storedV2))
-      setView((curr) => (curr === 'onboarding' ? 'onboarding' : 'pickFamily'))
       setCheckingSession(false)
       return
     }
@@ -215,11 +237,6 @@ export default function App() {
     void authApi.restoreSession().then((restored) => {
       if (!active) return
       setSession(restored)
-      if (restored) {
-        const nextView = intendedView.current ?? 'home'
-        intendedView.current = null
-        setView((current) => (current === 'landing' || current === 'login' ? nextView : current))
-      }
       setCheckingSession(false)
     }).catch((error: unknown) => {
       if (!active) return
@@ -292,16 +309,32 @@ export default function App() {
     return () => window.removeEventListener('huong-hoa-session-ended', ended)
   }, [])
 
-  const pickFamilyById = async (familyId: string) => {
-    const opened = await authApi.selectFamily(familyId)
-    currentSession.current = opened
-    setSession(opened)
-    const nextView = intendedView.current ?? 'home'
-    intendedView.current = null
-    setView(opened ? nextView : 'login')
+  const pickFamilyById = async (familyId: string, targetView?: AppView) => {
+    try {
+      const opened = await authApi.selectFamily(familyId)
+      if (!opened) {
+        setView('pickFamily')
+        return
+      }
+      currentSession.current = opened
+      setSession(opened)
+      const nextView = targetView ?? intendedView.current ?? 'home'
+      intendedView.current = null
+      setView(nextView)
+    } catch (error) {
+      // Nếu chỉ lỗi quyền gia phả (không phải 401 hết phiên) thì giữ người dùng ở danh sách gia phả
+      if (v2AuthApi.storedSession()) {
+        setView('pickFamily')
+      } else {
+        setLoginNotice(error instanceof Error ? error.message : 'Phiên đăng nhập đã hết hạn.')
+        setView('login')
+      }
+    }
   }
 
-  const handleV2AuthSuccess = async (v2Session: V2Session, nextFamilies: V2FamilySummary[]) => {
+  /** Sau khi đăng nhập: nếu có lời mời đang chờ thì tự động tham gia gia phả đó, không thì về LandingPage. */
+  const handleV2AuthSuccess = async (v2Session: V2Session, nextFamilies: V2FamilySummary[], fromSignup = false) => {
+    window.localStorage.removeItem('huong_hoa_family')
     const appSess = toAppSession(v2Session)
     currentSession.current = appSess
     setSession(appSess)
@@ -310,13 +343,39 @@ export default function App() {
       setView('changePassword')
       return
     }
-    if (nextFamilies.length === 1) {
-      await pickFamilyById(nextFamilies[0].id)
-    } else if (nextFamilies.length === 0) {
-      setView('onboarding')
-    } else {
-      setView('pickFamily')
+    if (pendingInviteCode) {
+      const code = pendingInviteCode
+      setPendingInviteCode('')
+      try {
+        const joined = await v2FamiliesApi.joinByCode(code)
+        await pickFamilyById(joined.family.id, 'home')
+        return
+      } catch {
+        setView('pickFamily')
+        return
+      }
     }
+    if (fromSignup && nextFamilies.length === 0) {
+      setView('onboarding')
+      return
+    }
+    if (intendedView.current && intendedView.current !== 'landing') {
+      if (nextFamilies.length === 1) {
+        await pickFamilyById(nextFamilies[0].id)
+      } else {
+        setView('pickFamily')
+      }
+      return
+    }
+    setView('landing')
+  }
+
+  const openFamilyFromLanding = () => {
+    if (!session) {
+      setView('login')
+      return
+    }
+    setView('pickFamily')
   }
 
   const refreshPermissions = async () => {
@@ -324,7 +383,7 @@ export default function App() {
     const roleChanged = restored?.user.role !== currentSession.current?.user.role
     setSession(restored)
     if (restored?.user.role !== 'Admin') {
-      setView((current) => (current === 'accounts' || current === 'billing' ? 'home' : current))
+      setView((current) => (current === 'accounts' || current === 'billing' || current === 'checkout' ? 'home' : current))
     }
     if (roleChanged) {
       setFamily([]); setOccasions([]); setCalendarWarnings([])
@@ -336,6 +395,8 @@ export default function App() {
     try {
       await v2AuthApi.logout()
       window.localStorage.removeItem('huong_hoa_family')
+      window.localStorage.removeItem('huong_hoa_last_family')
+      window.localStorage.removeItem('huong_hoa_session')
       setView('landing')
     } finally {
       setFamily([]); setOccasions([])
@@ -358,18 +419,59 @@ export default function App() {
     setFamilyRevision((revision) => revision + 1)
   }
 
+  const handleProfileUpdated = (updated: { full_name: string; phone: string | null; avatar_path?: string | null }) => {
+    setSession((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        user: {
+          ...prev.user,
+          full_name: updated.full_name,
+          phone: updated.phone,
+          avatar_path: updated.avatar_path ?? null,
+        },
+      }
+    })
+  }
+
+  const buildPublicHeader = (active: 'landing' | 'services' | 'families'): PublicHeaderProps => ({
+    active,
+    user: session ? session.user : null,
+    onTop: () => setView('landing'),
+    onSelectSlide: () => setView('landing'),
+    onServices: () => setView('services'),
+    onFamilies: () => { openFamilyFromLanding() },
+    onLogin: () => { setLoginNotice(''); setView('login') },
+    onSignup: () => { setVerifyEmail(''); setView(session ? 'onboarding' : 'signup') },
+    onLogout: session ? () => { void logout() } : undefined,
+    onChangePassword: session ? () => setView('changePassword') : undefined,
+    onProfileUpdated: handleProfileUpdated,
+  })
+
   if (view === 'payForMe') {
     return <V2PayForMePage publicToken={payToken} onHome={() => setView('landing')} />
   }
 
-  if (checkingSession) return <main style={{ padding: 32 }}>Đang kiểm tra phiên đăng nhập…</main>
+  if (checkingSession) return <main className="p-8">Đang kiểm tra phiên đăng nhập…</main>
+
+  if (view === 'invite') {
+    return (
+      <V2InvitePage
+        code={inviteCode}
+        isLoggedIn={Boolean(session)}
+        header={buildPublicHeader('families')}
+        onLoginToAccept={() => { setPendingInviteCode(inviteCode); setView('login') }}
+        onSignupToAccept={() => { setPendingInviteCode(inviteCode); setVerifyEmail(''); setView('signup') }}
+        onJoined={(familyId) => { setPendingInviteCode(''); void pickFamilyById(familyId, 'home') }}
+        onHome={() => setView('landing')}
+      />
+    )
+  }
 
   if (view === 'services') {
     return (
       <V2ServicesPage
-        isLoggedIn={Boolean(session)}
-        onHome={() => setView(session ? 'pickFamily' : 'landing')}
-        onLogin={() => setView(session ? 'pickFamily' : 'login')}
+        header={buildPublicHeader('services')}
         onStartFree={() => setView(session ? 'onboarding' : 'signup')}
       />
     )
@@ -379,9 +481,9 @@ export default function App() {
     return (
       <V2SignupPage
         initialVerifyEmail={verifyEmail}
-        onHome={() => setView('landing')}
+        header={buildPublicHeader('landing')}
         onLogin={() => setView('login')}
-        onVerified={(s, f) => { setVerifyEmail(''); return handleV2AuthSuccess(s, f) }}
+        onVerified={(s, f) => { setVerifyEmail(''); return handleV2AuthSuccess(s, f, true) }}
       />
     )
   }
@@ -389,8 +491,9 @@ export default function App() {
   if (view === 'forgotPassword') {
     return (
       <V2ForgotPasswordPage
+        header={buildPublicHeader('landing')}
         onBackToLogin={() => setView('login')}
-        onSuccess={(s, f) => handleV2AuthSuccess(s, f)}
+        onSuccess={(s, f) => handleV2AuthSuccess(s, f, false)}
       />
     )
   }
@@ -399,22 +502,26 @@ export default function App() {
     return (
       <V2LoginPage
         initialNotice={loginNotice}
-        onHome={() => setView('landing')}
+        header={buildPublicHeader('landing')}
         onSignup={() => { setVerifyEmail(''); setView('signup') }}
         onForgotPassword={() => setView('forgotPassword')}
-        onServices={() => setView('services')}
         onNeedVerifyEmail={(email) => { setVerifyEmail(email); setView('signup') }}
-        onSuccess={(s, f) => handleV2AuthSuccess(s, f)}
+        onSuccess={(s, f) => handleV2AuthSuccess(s, f, false)}
       />
     )
   }
 
-  if (!session) {
+  if (!session || view === 'landing') {
     return (
       <LandingPage
+        user={session ? session.user : null}
         onLogin={() => { setLoginNotice(''); setView('login') }}
         onServices={() => setView('services')}
-        onBuy={() => { setVerifyEmail(''); setView('signup') }}
+        onBuy={() => { setVerifyEmail(''); setView(session ? 'onboarding' : 'signup') }}
+        onFamilies={() => { void openFamilyFromLanding() }}
+        onLogout={session ? () => { void logout() } : undefined}
+        onChangePassword={session ? () => setView('changePassword') : undefined}
+        onProfileUpdated={handleProfileUpdated}
       />
     )
   }
@@ -425,8 +532,8 @@ export default function App() {
       return (
         <V2ChangePasswordPage
           user={v2.user}
-          onDone={(s, f) => { void handleV2AuthSuccess(s, f) }}
-          onLogout={() => { void logout() }}
+          header={buildPublicHeader('families')}
+          onDone={(s, f) => handleV2AuthSuccess(s, f, false)}
         />
       )
     }
@@ -435,9 +542,12 @@ export default function App() {
   if (view === 'onboarding') {
     return (
       <V2OnboardingPage
+        user={session.user}
+        header={buildPublicHeader('families')}
         onBack={() => setView('pickFamily')}
-        onLogout={() => { void logout() }}
-        onCreated={(fam) => { void pickFamilyById(fam.id) }}
+        onCreated={(familyId) => {
+          void pickFamilyById(familyId, 'home')
+        }}
       />
     )
   }
@@ -448,9 +558,9 @@ export default function App() {
       return (
         <V2FamiliesPage
           user={v2.user}
+          header={buildPublicHeader('families')}
           onSelectFamily={(fam) => { void pickFamilyById(fam.id) }}
-          onCreateFreeFamily={() => setView('onboarding')}
-          onLogout={() => { void logout() }}
+          onCreateFamily={() => setView('onboarding')}
         />
       )
     }
@@ -464,8 +574,40 @@ export default function App() {
 
   if (view === 'billing') {
     return session.user.role === 'Admin'
-      ? <V2BillingPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} />
-      : <main style={{ padding: 32 }}>Chỉ Quản trị viên (Admin/Owner) mới được quản lý gói cước. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
+      ? (
+        <V2BillingPage
+          user={session.user}
+          occasions={occasions}
+          onNavigate={setView}
+          onLogout={() => { void logout() }}
+          onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
+        />
+      )
+      : <main style={{ padding: 32 }}>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản lý gói cước. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
+  }
+
+  if (view === 'checkout') {
+    if (session.user.role !== 'Admin' || !checkoutIntent) {
+      return (
+        <V2BillingPage
+          user={session.user}
+          occasions={occasions}
+          onNavigate={setView}
+          onLogout={() => { void logout() }}
+          onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
+        />
+      )
+    }
+    return (
+      <V2CheckoutPage
+        user={session.user}
+        header={buildPublicHeader('families')}
+        intent={checkoutIntent}
+        onBackToBilling={() => { setCheckoutIntent(null); setView('billing') }}
+        onBackToApp={() => { setCheckoutIntent(null); setView('home') }}
+        onOrderPaid={refreshPermissions}
+      />
+    )
   }
 
   const calendarStatus = (calendarLoading || calendarError || calendarWarnings.length > 0) && (
@@ -488,9 +630,12 @@ export default function App() {
 
   return (
     <LandingPage
-      onLogin={() => { setLoginNotice(''); setView(session ? 'pickFamily' : 'login') }}
+      user={session.user}
+      onLogin={() => { setLoginNotice(''); setView('login') }}
       onServices={() => setView('services')}
-      onBuy={() => { setVerifyEmail(''); setView(session ? 'onboarding' : 'signup') }}
+      onBuy={() => { setVerifyEmail(''); setView('onboarding') }}
+      onFamilies={() => { void openFamilyFromLanding() }}
+      onLogout={() => { void logout() }}
     />
   )
 }

@@ -49,18 +49,39 @@ export default function AccountsPage({
   const [busy, setBusy] = useState(false)
   const [adding, setAdding] = useState(false)
   const [pendingChange, setPendingChange] = useState<PendingAccountChange | null>(null)
-  const [draft, setDraft] = useState({ full_name: '', email: '', role: 'Member' })
-  const [issued, setIssued] = useState<{ email: string; password: string } | null>(null)
+  const [draft, setDraft] = useState({ email: '', role: 'Member' as 'Admin' | 'Member' })
+  const [issuedInvite, setIssuedInvite] = useState<{ email: string; code: string } | null>(null)
   const [joinCode, setJoinCode] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [copiedMode, setCopiedMode] = useState<'code' | 'invite' | null>(null)
+  const [invitations, setInvitations] = useState<Array<{
+    id: string
+    invite_type: string
+    email: string | null
+    target_role: string
+    max_uses: number
+    used_count: number
+    expires_at: string
+  }>>([])
   const currentId = user.id
-  const reload = async () => setAccounts(await apiRequest<Account[]>('/api/accounts'))
+  const reload = async () => {
+    const list = await apiRequest<Account[]>('/api/accounts')
+    setAccounts(list)
+    if (user.family_owner_id) {
+      const m = await v2FamiliesApi.memberships(user.family_owner_id).catch(() => null)
+      if (m) setInvitations(m.invitations)
+    }
+  }
 
   useEffect(() => {
     let active = true
-    void apiRequest<Account[]>('/api/accounts')
-      .then((data) => {
-        if (active) setAccounts(data)
+    void Promise.all([
+      apiRequest<Account[]>('/api/accounts'),
+      user.family_owner_id ? v2FamiliesApi.memberships(user.family_owner_id).catch(() => null) : Promise.resolve(null),
+    ])
+      .then(([data, m]) => {
+        if (!active) return
+        setAccounts(data)
+        if (m) setInvitations(m.invitations)
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Không tải được danh sách tài khoản.')
@@ -69,10 +90,12 @@ export default function AccountsPage({
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [])
+  }, [user.family_owner_id])
 
   const activeAdmins = accounts.filter((a) => a.role === 'Admin' && !a.is_locked).length
   const protectedAdmin = (a: Account) => a.role === 'Admin' && !a.is_locked && activeAdmins <= 1
+
+  const roleLabel = (role: 'Admin' | 'Member') => (role === 'Admin' ? 'Quản trị' : 'Thành viên')
 
   const requestChange = (account: Account, body: { role?: 'Admin' | 'Member'; is_locked?: boolean }) => {
     if (body.role) {
@@ -80,8 +103,8 @@ export default function AccountsPage({
         account,
         body,
         title: 'Xác nhận đổi vai trò',
-        message: `Đổi quyền của ${account.email} thành ${body.role}?`,
-        confirmLabel: `Đổi sang ${body.role}`,
+        message: `Đổi quyền của ${account.email} thành ${roleLabel(body.role)}?`,
+        confirmLabel: `Đổi sang ${roleLabel(body.role)}`,
         danger: false,
       })
       return
@@ -172,42 +195,64 @@ export default function AccountsPage({
 
             {joinCode && (
               <section className="accounts-issued" aria-label="Mã mời Zalo">
-                <h2>Mã mời tham gia gia phả qua Zalo</h2>
-                <p>Gửi mã này cho người thân để tự đăng ký và nhập tại màn Chọn gia phả (có hiệu lực 7 ngày).</p>
+                <h2>Mã mời tham gia gia phả</h2>
+                <p>Gửi mã này cho người thân để nhập tại màn Không gian gia phả (có hiệu lực 7 ngày).</p>
                 <code>{joinCode}</code>
                 <div>
                   <button
                     type="button"
                     onClick={() => {
-                      void navigator.clipboard.writeText(`Mời bạn tham gia gia phả ${user.family_name ?? ''} trên Hương Hỏa (${window.location.origin}). Mã mời: ${joinCode}`)
-                      setCopied(true)
+                      void navigator.clipboard.writeText(joinCode).then(() => setCopiedMode('code'))
                     }}
                   >
-                    {copied ? 'Đã sao chép ✓' : 'Sao chép lời mời'}
+                    {copiedMode === 'code' ? 'Đã sao chép mã ✓' : 'Sao chép mã'}
                   </button>
-                  <button type="button" className="accounts-secondary" onClick={() => setJoinCode('')}>Đóng</button>
+                  <button
+                    type="button"
+                    className="accounts-secondary"
+                    onClick={() => {
+                      void navigator.clipboard
+                        .writeText(`Mời bạn tham gia gia phả ${user.family_name ?? ''} trên Hương Hỏa (${window.location.origin}). Mã mời: ${joinCode}`)
+                        .then(() => setCopiedMode('invite'))
+                    }}
+                  >
+                    {copiedMode === 'invite' ? 'Đã sao chép lời mời ✓' : 'Sao chép lời mời Zalo'}
+                  </button>
+                  <button type="button" className="accounts-secondary" onClick={() => { setJoinCode(''); setCopiedMode(null) }}>Đóng</button>
                 </div>
               </section>
             )}
 
-            {issued && (
+            {issuedInvite && (
               <section className="accounts-issued" aria-labelledby="issued-title">
-                <h2 id="issued-title">Đã tạo tài khoản cho {issued.email}</h2>
-                <p>Gửi thông tin dưới đây cho người thân (Zalo, tin nhắn…). Mật khẩu tạm <strong>chỉ hiện một lần</strong>.</p>
-                <code>{issued.password}</code>
+                <h2 id="issued-title">Đã tạo liên kết mời cho {issuedInvite.email}</h2>
+                <p>
+                  Dịch vụ gửi email chưa bật khóa API, bạn hãy gửi liên kết mời dưới đây để người thân nhấn{' '}
+                  <strong>Đồng ý tham gia gia phả</strong> (hiệu lực 7 ngày).
+                </p>
+                <code>{`${window.location.origin}/invite?code=${issuedInvite.code}`}</code>
                 <div>
                   <button
                     type="button"
                     onClick={() => {
-                      void navigator.clipboard.writeText(
-                        `Hương Hỏa — đăng nhập tại ${window.location.origin}\nEmail: ${issued.email}\nMật khẩu tạm: ${issued.password}\nLần đầu đăng nhập bạn sẽ đặt mật khẩu mới.`,
-                      ).then(() => setCopied(true))
+                      void navigator.clipboard
+                        .writeText(`${window.location.origin}/invite?code=${issuedInvite.code}`)
+                        .then(() => setCopiedMode('invite'))
                     }}
                   >
-                    {copied ? 'Đã sao chép ✓' : 'Sao chép lời nhắn'}
+                    {copiedMode === 'invite' ? 'Đã sao chép liên kết ✓' : 'Sao chép liên kết mời'}
                   </button>
-                  <button type="button" className="accounts-secondary" onClick={() => setIssued(null)}>
-                    Tôi đã gửi xong
+                  <button
+                    type="button"
+                    className="accounts-secondary"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(issuedInvite.code).then(() => setCopiedMode('code'))
+                    }}
+                  >
+                    {copiedMode === 'code' ? 'Đã sao chép mã ✓' : 'Sao chép mã'}
+                  </button>
+                  <button type="button" className="accounts-secondary" onClick={() => { setIssuedInvite(null); setCopiedMode(null) }}>
+                    Đóng
                   </button>
                 </div>
               </section>
@@ -227,47 +272,50 @@ export default function AccountsPage({
                   noValidate
                   onSubmit={async (event) => {
                     event.preventDefault()
-                    const fullName = draft.full_name.trim()
                     const email = draft.email.trim()
-                    if (!fullName) { setError('Vui lòng nhập họ và tên.'); return }
                     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError('Vui lòng nhập email hợp lệ.'); return }
                     setBusy(true); setError(''); setNotice('')
                     try {
-                      const result = await apiRequest<{ created: boolean; temp_password: string | null }>('/api/accounts', {
+                      const result = await apiRequest<{
+                        ok: boolean
+                        email_sent?: boolean
+                        invite_code?: string | null
+                      }>('/api/accounts', {
                         method: 'POST',
-                        body: JSON.stringify({ ...draft, full_name: fullName, email }),
+                        body: JSON.stringify({ email, role: draft.role }),
                       })
-                      await reload(); setDraft({ full_name: '', email: '', role: 'Member' }); setAdding(false); setCopied(false)
-                      if (result.temp_password) setIssued({ email, password: result.temp_password })
-                      else setNotice(`${email} đã có tài khoản Hương Hỏa nên chỉ cần đăng nhập như thường lệ và chọn gia phả này.`)
+                      await reload(); setDraft({ email: '', role: 'Member' }); setAdding(false); setCopiedMode(null)
+                      if (result.email_sent) {
+                        setNotice(`Đã gửi email lời mời tới ${email}. Khi người thân bấm đồng ý trong email và đăng nhập, họ sẽ vào gia phả.`)
+                      } else if (result.invite_code) {
+                        setIssuedInvite({ email, code: result.invite_code })
+                      } else {
+                        setNotice(`${email} đã được thêm vào gia phả.`)
+                      }
                     } catch (cause) {
-                      setError(cause instanceof Error ? cause.message : 'Không thêm được tài khoản.')
+                      setError(cause instanceof Error ? cause.message : 'Không mời được tài khoản.')
                     } finally {
                       setBusy(false)
                     }
                   }}
                 >
-                  <h2 id="accounts-invite-title">Mời người thân</h2>
+                  <h2 id="accounts-invite-title">Mời người thân qua Email</h2>
                   <label>
-                    Họ và tên
-                    <input autoFocus required maxLength={120} value={draft.full_name} onChange={(e) => { setError(''); setDraft({ ...draft, full_name: e.target.value }) }} />
-                  </label>
-                  <label>
-                    Email
-                    <input type="email" required value={draft.email} onChange={(e) => { setError(''); setDraft({ ...draft, email: e.target.value }) }} />
+                    Email người thân
+                    <input type="email" autoFocus required placeholder="example@gmail.com" value={draft.email} onChange={(e) => { setError(''); setDraft({ ...draft, email: e.target.value }) }} />
                   </label>
                   <label>
                     Vai trò
-                    <select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value })}>
-                      <option value="Member">Member — chỉ xem</option>
-                      <option value="Admin">Admin — quản lý</option>
+                    <select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as 'Admin' | 'Member' })}>
+                      <option value="Member">Thành viên gia đình</option>
+                      <option value="Admin">Quản trị gia phả</option>
                     </select>
                   </label>
-                  <p className="accounts-hint">Hệ thống tạo mật khẩu tạm để bạn gửi cho người thân. Lần đầu đăng nhập, họ sẽ tự đặt mật khẩu mới.</p>
+                  <p className="accounts-hint">Hệ thống sẽ gửi email kèm nút đồng ý tham gia gia phả tới người thân của bạn.</p>
                   {error && <p className="accounts-error" role="alert">{error}</p>}
                   <div className="accounts-invite__actions">
                     <button type="button" className="is-secondary" disabled={busy} onClick={() => setAdding(false)}>Hủy</button>
-                    <button type="submit" disabled={busy}>{busy ? 'Đang tạo…' : 'Tạo tài khoản'}</button>
+                    <button type="submit" disabled={busy}>{busy ? 'Đang gửi…' : 'Gửi lời mời'}</button>
                   </div>
                 </form>
               </div>
@@ -336,44 +384,52 @@ export default function AccountsPage({
                               if (nextRole !== a.role) requestChange(a, { role: nextRole })
                             }}
                           >
-                            <option value="Admin">Admin</option>
-                            <option value="Member">Member</option>
+                            <option value="Admin">Quản trị</option>
+                            <option value="Member">Thành viên</option>
                           </select>
                         </td>
                         <td>{a.is_locked ? 'Đã khóa' : 'Đang hoạt động'}</td>
                         <td>
-                          <div className="v2-actions-row">
-                            <button
-                              type="button"
-                              disabled={busy || protectedAdmin(a)}
-                              onClick={() => requestChange(a, { is_locked: !a.is_locked })}
-                            >
-                              {a.is_locked ? 'Mở khóa' : 'Khóa'}
-                            </button>
-                            {user.family_owner_id && a.user_id !== currentId && (
-                              <button
-                                type="button"
-                                disabled={busy || protectedAdmin(a)}
-                                onClick={() => {
-                                  setBusy(true); setError('')
-                                  void v2FamiliesApi
-                                    .resetTempPassword(user.family_owner_id!, a.user_id)
-                                    .then((res) => { setIssued({ email: res.email, password: res.temp_password }); setCopied(false) })
-                                    .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Không cấp lại được mật khẩu.'))
-                                    .finally(() => setBusy(false))
-                                }}
-                              >
-                                Cấp lại MK tạm
-                              </button>
-                            )}
-                          </div>
-                          {protectedAdmin(a) && <small>Admin đang hoạt động duy nhất</small>}
+                          <button
+                            type="button"
+                            disabled={busy || protectedAdmin(a)}
+                            onClick={() => requestChange(a, { is_locked: !a.is_locked })}
+                          >
+                            {a.is_locked ? 'Mở khóa' : 'Khóa'}
+                          </button>
+                          {protectedAdmin(a) && <small>Quản trị viên duy nhất</small>}
                         </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
                 {!accounts.length && <p className="accounts-empty">Chưa có tài khoản trong gia đình.</p>}
+              </div>
+            )}
+
+            {invitations.length > 0 && (
+              <div className="accounts-table-wrap mt-6">
+                <table>
+                  <caption>Mã mời đang còn hiệu lực ({invitations.length})</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Hình thức</th>
+                      <th scope="col">Vai trò</th>
+                      <th scope="col">Lượt dùng</th>
+                      <th scope="col">Hết hạn</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invitations.map((inv) => (
+                      <tr key={inv.id}>
+                        <td>{inv.email ? `Email: ${inv.email}` : 'Mã mời Zalo'}</td>
+                        <td>{inv.target_role === 'admin' ? 'Quản trị' : 'Thành viên'}</td>
+                        <td>{inv.used_count} / {inv.max_uses}</td>
+                        <td>{new Date(inv.expires_at).toLocaleDateString('vi-VN')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </main>

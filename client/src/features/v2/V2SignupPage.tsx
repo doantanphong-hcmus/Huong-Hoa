@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import authArtwork from '../../assets/images/auth/generations-artwork.png'
+import PublicHeader, { type PublicHeaderProps } from '../../components/PublicHeader'
 import { V2ApiError, v2AuthApi, type V2FamilySummary, type V2Session } from '../../lib/v2Api'
 import {
   EMAIL_REGEX,
@@ -8,16 +9,35 @@ import {
   useCapsLockWarning,
 } from './formUx'
 
+function EyeIcon({ visible }: { visible: boolean }) {
+  if (visible) {
+    return (
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 3l18 18" />
+        <path d="M10.6 10.6a2.5 2.5 0 0 0 3.5 3.5" />
+        <path d="M9.4 5.5A10.4 10.4 0 0 1 12 5c6.1 0 9.6 7 9.6 7a16.8 16.8 0 0 1-3.3 4.3" />
+        <path d="M6.2 6.8A16.5 16.5 0 0 0 2.4 12s3.5 7 9.6 7a10 10 0 0 0 4.5-1.1" />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M2.4 12s3.5-6 9.6-6 9.6 6 9.6 6-3.5 6-9.6 6-9.6-6-9.6-6Z" />
+      <circle cx="12" cy="12" r="2.7" />
+    </svg>
+  )
+}
+
 interface V2SignupPageProps {
   initialVerifyEmail?: string
-  onHome: () => void
+  header: PublicHeaderProps
   onLogin: () => void
   onVerified: (session: V2Session, families: V2FamilySummary[]) => Promise<void> | void
 }
 
 export default function V2SignupPage({
   initialVerifyEmail = '',
-  onHome,
+  header,
   onLogin,
   onVerified,
 }: V2SignupPageProps) {
@@ -27,9 +47,10 @@ export default function V2SignupPage({
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [showPwd, setShowPwd] = useState(false)
+  const [showConfirm, setShowConfirm] = useState(false)
   const [otp, setOtp] = useState('')
-  const [devOtp, setDevOtp] = useState('')
   const [cooldown, setCooldown] = useState(0)
+  const [resendNotice, setResendNotice] = useState('')
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({})
   const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -79,6 +100,7 @@ export default function V2SignupPage({
     setBusy(true)
     setFieldErrors({})
     setFormError('')
+    setResendNotice('')
     try {
       const res = await v2AuthApi.signup({
         full_name: fullName.trim(),
@@ -87,7 +109,6 @@ export default function V2SignupPage({
         confirm_password: confirm,
       })
       setEmail(res.email)
-      setDevOtp(res.dev_otp_preview ?? '')
       setCooldown(60)
       setStep('otp')
       window.setTimeout(() => otpRef.current?.focus(), 60)
@@ -110,7 +131,7 @@ export default function V2SignupPage({
     event.preventDefault()
     if (busy) return
     if (!/^\d{6}$/.test(otp.trim())) {
-      setFieldErrors({ otp: 'Mã OTP gồm đúng 6 chữ số.' })
+      setFieldErrors({ otp: 'Mã xác thực gồm đúng 6 chữ số.' })
       otpRef.current?.focus()
       return
     }
@@ -136,10 +157,11 @@ export default function V2SignupPage({
     if (cooldown > 0 || busy) return
     setBusy(true)
     setFormError('')
+    setResendNotice('')
     try {
-      const res = await v2AuthApi.resendOtp(email.trim(), 'signup')
-      if (res.dev_otp_preview) setDevOtp(res.dev_otp_preview)
+      await v2AuthApi.resendOtp(email.trim(), 'signup')
       setCooldown(60)
+      setResendNotice('Đã gửi lại mã xác thực mới tới email của bạn.')
     } catch (err) {
       if (err instanceof V2ApiError && err.retryAfterSeconds) {
         setCooldown(err.retryAfterSeconds)
@@ -152,23 +174,9 @@ export default function V2SignupPage({
 
   return (
     <div className="auth-page auth-page--register">
+      <PublicHeader {...header} />
       <div className="auth-stage">
         <div className="auth-canvas">
-          <header className="auth-header">
-            <button
-              type="button"
-              onClick={onHome}
-              aria-label="Về trang chủ"
-              style={{ border: 0, background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit' }}
-            >
-              <div className="auth-brand">
-                <span className="auth-brand__name">Hương Hỏa</span>
-                <span className="auth-brand__rule" />
-                <span className="auth-brand__tagline">GÌN GIỮ<br />NẾP NHÀ VIỆT</span>
-              </div>
-            </button>
-            <button className="auth-home" type="button" onClick={onHome}><span>←</span> Về trang chủ</button>
-          </header>
 
           <main className="auth-main">
             <div className="auth-artwork">
@@ -179,7 +187,7 @@ export default function V2SignupPage({
                 <>
                   <h1 id="v2-signup-title">Tạo tài khoản</h1>
                   <p className="auth-panel__intro">
-                    Bắt đầu miễn phí cho gia đình (tối đa 20 hồ sơ & 3 tài khoản).
+                    Khởi tạo tài khoản riêng để kết nối cùng gia đình.
                   </p>
                   <form noValidate onSubmit={submitForm}>
                     <label className="auth-field">
@@ -207,6 +215,7 @@ export default function V2SignupPage({
                         <input
                           ref={emailRef}
                           type="email"
+                          autoComplete="email"
                           className={fieldErrors.email ? 'is-invalid' : ''}
                           aria-invalid={Boolean(fieldErrors.email)}
                           placeholder="example@gmail.com"
@@ -226,6 +235,7 @@ export default function V2SignupPage({
                         <input
                           ref={pwdRef}
                           type={showPwd ? 'text' : 'password'}
+                          autoComplete="new-password"
                           className={fieldErrors.password ? 'is-invalid' : ''}
                           aria-invalid={Boolean(fieldErrors.password)}
                           placeholder="Tối thiểu 8 ký tự (chữ & số)"
@@ -237,8 +247,12 @@ export default function V2SignupPage({
                             setFieldErrors((p) => ({ ...p, password: undefined }))
                           }}
                         />
-                        <button type="button" onClick={() => setShowPwd((v) => !v)} aria-label={showPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}>
-                          <span style={{ fontSize: 12, fontFamily: 'var(--font-sans)' }}>{showPwd ? 'Ẩn' : 'Hiện'}</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowPwd((v) => !v)}
+                          aria-label={showPwd ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                        >
+                          <EyeIcon visible={showPwd} />
                         </button>
                       </span>
                       {capsLockOn && <span className="capslock-badge" role="status">⚠ Phím Caps Lock đang bật</span>}
@@ -260,7 +274,8 @@ export default function V2SignupPage({
                       <span className="auth-field__control">
                         <input
                           ref={confirmRef}
-                          type={showPwd ? 'text' : 'password'}
+                          type={showConfirm ? 'text' : 'password'}
+                          autoComplete="new-password"
                           className={fieldErrors.confirm_password ? 'is-invalid' : ''}
                           aria-invalid={Boolean(fieldErrors.confirm_password)}
                           placeholder="Nhập lại mật khẩu"
@@ -270,6 +285,13 @@ export default function V2SignupPage({
                             setFieldErrors((p) => ({ ...p, confirm_password: undefined }))
                           }}
                         />
+                        <button
+                          type="button"
+                          onClick={() => setShowConfirm((v) => !v)}
+                          aria-label={showConfirm ? 'Ẩn mật khẩu nhập lại' : 'Hiện mật khẩu nhập lại'}
+                        >
+                          <EyeIcon visible={showConfirm} />
+                        </button>
                       </span>
                       {fieldErrors.confirm_password && <span className="field-error" role="alert">{fieldErrors.confirm_password}</span>}
                     </label>
@@ -279,7 +301,7 @@ export default function V2SignupPage({
                     )}
 
                     <button className="auth-submit" type="submit" disabled={busy}>
-                      {busy ? 'Đang tạo tài khoản…' : 'Đăng ký miễn phí'}
+                      {busy ? 'Đang xử lý…' : 'Đăng ký'}
                     </button>
                   </form>
                   <p className="auth-switch">
@@ -290,14 +312,11 @@ export default function V2SignupPage({
                 <>
                   <h1 id="v2-signup-title">Xác thực Email</h1>
                   <p className="auth-panel__intro">
-                    Nhập mã OTP 6 chữ số vừa được gửi tới <strong>{email}</strong>.
+                    Mã xác thực 6 chữ số đã được gửi tới <strong>{email}</strong>. Vui lòng kiểm tra hộp thư đến hoặc mục Spam.
                   </p>
-                  {devOtp && (
-                    <div className="dev-otp-box">
-                      <span>Mã OTP Preview (Local DB): <code>{devOtp}</code></span>
-                      <button type="button" className="onb-link" onClick={() => setOtp(devOtp)}>
-                        Điền mã này
-                      </button>
+                  {resendNotice && (
+                    <div className="auth-feedback" role="status">
+                      <p className="auth-feedback__notice">{resendNotice}</p>
                     </div>
                   )}
                   <form noValidate onSubmit={submitOtp}>
@@ -309,9 +328,9 @@ export default function V2SignupPage({
                           autoFocus
                           inputMode="numeric"
                           maxLength={6}
-                          className={fieldErrors.otp ? 'is-invalid' : ''}
+                          className={`text-center tracking-[0.35em] font-semibold ${fieldErrors.otp ? 'is-invalid' : ''}`}
                           aria-invalid={Boolean(fieldErrors.otp)}
-                          placeholder="123456"
+                          placeholder="000000"
                           value={otp}
                           onChange={(e) => {
                             setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))

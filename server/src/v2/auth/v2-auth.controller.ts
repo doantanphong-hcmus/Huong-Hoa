@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Patch,
   Post,
   Req,
   UseGuards,
@@ -17,6 +18,7 @@ import type {
   V2ResendOtpDto,
   V2ResetPasswordDto,
   V2SignupDto,
+  V2UpdateProfileDto,
   V2VerifyOtpDto,
 } from './v2-auth.dto.js';
 import { CurrentV2Auth, V2AuthGuard } from './v2-auth.guard.js';
@@ -78,6 +80,15 @@ export class V2AuthController {
   @UseGuards(V2AuthGuard)
   me(@CurrentV2Auth() auth: V2AuthContext) {
     return this.authService.me(auth);
+  }
+
+  @Patch('profile')
+  @UseGuards(V2AuthGuard)
+  updateProfile(
+    @CurrentV2Auth() auth: V2AuthContext,
+    @Body() body: V2UpdateProfileDto,
+  ) {
+    return this.authService.updateProfile(auth, body);
   }
 
   @Post('change-password')

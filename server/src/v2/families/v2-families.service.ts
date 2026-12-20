@@ -3,12 +3,12 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { FamilyMemberRecord } from '../../family/dto/save-family-member.dto.js';
 import { buildMemorials } from '../../family/memorial.js';
 import {
-  hashPasswordLocal,
   LocalDbService,
   verifyPasswordLocal,
 } from '../../local-db/local-db.service.js';
 import type { V2AuthContext } from '../auth/v2-auth.dto.js';
 import { mapPgErrorToV2, throwV2Error } from '../common/v2-errors.js';
+import { V2MailService } from '../mail/v2-mail.service.js';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,6 +23,7 @@ export interface CreateV2FamilyDto {
   hometown?: string;
   region_dialect?: RegionDialect;
   ancestral_house_address?: string;
+  initial_plan_code?: string;
   first_ancestor?: {
     full_name?: string;
     honorific?: string;
@@ -34,9 +35,8 @@ export interface CreateV2FamilyDto {
 }
 
 export interface CreateV2InvitationDto {
-  invite_type?: 'join_code' | 'email_link' | 'temp_password';
+  invite_type?: 'join_code' | 'email_link';
   email?: string;
-  full_name?: string;
   role?: 'admin' | 'treasurer' | 'editor' | 'member';
   max_uses?: number;
 }
@@ -90,7 +90,10 @@ function vietnamCurrentYear(): number {
 
 @Injectable()
 export class V2FamiliesService {
-  constructor(private readonly db: LocalDbService) {}
+  constructor(
+    private readonly db: LocalDbService,
+    private readonly mail: V2MailService,
+  ) {}
 
   private assertUuid(value: string, label = 'Mã gia đình') {
     if (!UUID_RE.test(value)) {
@@ -140,6 +143,7 @@ export class V2FamiliesService {
   async listMyFamilies(userId: string) {
     const res = await this.db.query(
       `SELECT f.id, f.slug, f.name, f.lineage_name, f.hometown, f.region_dialect,
+              f.avatar_url,
               fm.role, fm.status AS membership_status,
               fs.plan_code, pc.name AS plan_name, fs.status AS subscription_status,
               fs.current_period_end,
@@ -154,6 +158,65 @@ export class V2FamiliesService {
       [userId],
     );
     return res.rows;
+  }
+
+  async updateFamily(
+    familyId: string,
+    userId: string,
+    dto: {
+      name?: string;
+      lineage_name?: string | null;
+      hometown?: string | null;
+      region_dialect?: RegionDialect;
+      ancestral_house_address?: string | null;
+      avatar_url?: string | null;
+    },
+  ) {
+    await this.requireMembership(familyId, userId, ['owner', 'admin']);
+    const name = dto.name?.trim();
+    if (name !== undefined && (name.length < 2 || name.length > 120)) {
+      throwV2Error(
+        HttpStatus.BAD_REQUEST,
+        'Tên gia đình / chi họ cần từ 2 đến 120 ký tự.',
+        { code: 'INVALID_FAMILY_NAME', field: 'name' },
+      );
+    }
+    const dialect =
+      dto.region_dialect === 'north' ||
+      dto.region_dialect === 'central' ||
+      dto.region_dialect === 'south'
+        ? dto.region_dialect
+        : undefined;
+
+    await this.db.query(
+      `UPDATE public.families
+       SET name = COALESCE($2, name),
+           lineage_name = CASE WHEN $3::boolean THEN $4 ELSE lineage_name END,
+           hometown = CASE WHEN $5::boolean THEN $6 ELSE hometown END,
+           region_dialect = COALESCE($7, region_dialect),
+           avatar_url = CASE WHEN $8::boolean THEN $9 ELSE avatar_url END,
+           updated_at = now()
+       WHERE id = $1`,
+      [
+        familyId,
+        name ?? null,
+        dto.lineage_name !== undefined,
+        dto.lineage_name?.trim() || null,
+        dto.hometown !== undefined,
+        dto.hometown?.trim() || null,
+        dialect ?? null,
+        dto.avatar_url !== undefined,
+        dto.avatar_url || null,
+      ],
+    );
+    const updated = (
+      await this.db.query(
+        `SELECT id, slug, name, lineage_name, hometown, region_dialect, avatar_url
+         FROM public.families WHERE id = $1`,
+        [familyId],
+      )
+    ).rows[0];
+    return { family: updated };
   }
 
   async createFamily(auth: V2AuthContext, dto: CreateV2FamilyDto) {
@@ -172,6 +235,24 @@ export class V2FamiliesService {
         ? dto.region_dialect
         : 'south';
 
+    const requestedPlanCode = dto.initial_plan_code?.trim().toUpperCase() || 'FREE';
+    let isPaidTargetPlan = false;
+    if (requestedPlanCode !== 'FREE') {
+      const planRow = (
+        await this.db.query<{ code: string; price_vnd: number }>(
+          'SELECT code, price_vnd FROM public.plan_catalog WHERE code = $1 AND is_active = true',
+          [requestedPlanCode],
+        )
+      ).rows[0];
+      if (!planRow) {
+        throwV2Error(HttpStatus.BAD_REQUEST, 'Gói dịch vụ bạn chọn không hợp lệ.', {
+          code: 'INVALID_PLAN',
+          field: 'initial_plan_code',
+        });
+      }
+      isPaidTargetPlan = planRow.price_vnd > 0;
+    }
+
     const ownedFree = (
       await this.db.query<{ cnt: number }>(
         `SELECT count(*)::int AS cnt
@@ -182,11 +263,11 @@ export class V2FamiliesService {
       )
     ).rows[0]?.cnt ?? 0;
 
-    if (ownedFree >= 1) {
+    if (!isPaidTargetPlan && ownedFree >= 1) {
       throwV2Error(
         HttpStatus.FORBIDDEN,
-        'Mỗi tài khoản chỉ được tạo tối đa 1 gia đình miễn phí. Hãy nâng cấp gia đình hiện tại lên gói Gia Tộc để mở khóa thêm không gian.',
-        { code: 'FREE_FAMILY_LIMIT', field: 'name' },
+        'Mỗi tài khoản chỉ được tạo tối đa 1 gia đình miễn phí. Hãy chọn gói trả phí (Gia Tộc / Nhà Thờ Tổ) để mở thêm không gian mới.',
+        { code: 'FREE_FAMILY_LIMIT', field: 'initial_plan_code' },
       );
     }
 
@@ -240,8 +321,8 @@ export class V2FamiliesService {
 
     try {
       await this.db.query(
-        `INSERT INTO public.families (id, slug, name, lineage_name, hometown, region_dialect, ancestral_house_address, owner_user_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        `INSERT INTO public.families (id, slug, name, lineage_name, hometown, region_dialect, owner_user_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
         [
           familyId,
           slug,
@@ -249,7 +330,6 @@ export class V2FamiliesService {
           dto.lineage_name?.trim() || null,
           dto.hometown?.trim() || null,
           dialect,
-          dto.ancestral_house_address?.trim() || null,
           auth.user.id,
         ],
       );
@@ -452,7 +532,6 @@ export class V2FamiliesService {
 
     const placeLabel =
       (family.ancestral_house_name as string | null) ||
-      (family.ancestral_house_address as string | null) ||
       'Nhà riêng gia đình';
 
     const upcoming = [...currentCal.events, ...nextCal.events].map((ev) => ({
@@ -661,7 +740,6 @@ export class V2FamiliesService {
     }
 
     const email = dto.email?.trim().toLowerCase() ?? '';
-    const fullName = dto.full_name?.trim() ?? '';
     if (!email || !EMAIL_RE.test(email)) {
       throwV2Error(
         HttpStatus.BAD_REQUEST,
@@ -670,42 +748,18 @@ export class V2FamiliesService {
       );
     }
 
-    if (inviteType === 'temp_password') {
-      if (fullName.length < 2) {
-        throwV2Error(
-          HttpStatus.BAD_REQUEST,
-          'Vui lòng nhập họ tên người thân khi cấp tài khoản trực tiếp.',
-          { code: 'INVALID_FULL_NAME', field: 'full_name' },
-        );
-      }
-      const existing = (
-        await this.db.query<{ id: string }>(
-          'SELECT id FROM public.user_profiles WHERE lower(email) = $1',
-          [email],
-        )
-      ).rows[0];
+    const existing = (
+      await this.db.query<{ id: string; email_verified_at: string | null }>(
+        'SELECT id, email_verified_at::text FROM public.user_profiles WHERE lower(email) = $1',
+        [email],
+      )
+    ).rows[0];
 
-      let targetUserId = existing?.id;
-      let tempPassword: string | null = null;
-      if (!targetUserId) {
-        targetUserId = randomUUID();
-        tempPassword = `Hh${randomBytes(3).toString('hex')}!9`;
-        await this.db.query(
-          `INSERT INTO public.user_profiles (id, email, full_name, email_verified_at)
-           VALUES ($1, $2, $3, now())`,
-          [targetUserId, email, fullName],
-        );
-        await this.db.query(
-          `INSERT INTO private.local_auth_credentials (user_id, password_hash, must_change_password)
-           VALUES ($1, $2, true)`,
-          [targetUserId, hashPasswordLocal(tempPassword)],
-        );
-      }
-
+    if (existing?.email_verified_at) {
       const activeMember = (
         await this.db.query<{ status: string }>(
           'SELECT status FROM public.family_memberships WHERE family_id = $1 AND user_id = $2',
-          [familyId, targetUserId],
+          [familyId, existing.id],
         )
       ).rows[0];
       if (activeMember && activeMember.status !== 'removed') {
@@ -715,38 +769,108 @@ export class V2FamiliesService {
           { code: 'ALREADY_MEMBER', field: 'email' },
         );
       }
-
-      await this.db.query(
-        `INSERT INTO public.family_memberships (family_id, user_id, role, status, invited_by)
-         VALUES ($1, $2, $3, 'active', $4)
-         ON CONFLICT (family_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = 'active', updated_at = now()`,
-        [familyId, targetUserId, role, actorId],
-      );
-      await this.db.query(
-        `INSERT INTO public.audit_logs (family_id, actor_user_id, action, target_type, target_id, after_data)
-         VALUES ($1, $2, 'member_invited_temp', 'family_memberships', $3, $4)`,
-        [familyId, actorId, targetUserId, JSON.stringify({ email, role })],
-      );
-      return {
-        invite_type: 'temp_password',
-        email,
-        created_new_user: Boolean(tempPassword),
-        temp_password: tempPassword,
-      };
     }
 
-    // email_link fallback
-    const code = `INV-${randomBytes(4).toString('hex').toUpperCase()}`;
+    const famInfo = (
+      await this.db.query<{ name: string }>(
+        'SELECT name FROM public.families WHERE id = $1',
+        [familyId],
+      )
+    ).rows[0];
+    const actorInfo = (
+      await this.db.query<{ full_name: string }>(
+        'SELECT full_name FROM public.user_profiles WHERE id = $1',
+        [actorId],
+      )
+    ).rows[0];
+
+    const code = `HH-${randomBytes(3).toString('hex').toUpperCase()}`;
     await this.db.query(
       `INSERT INTO public.family_invitations (family_id, invite_type, email, target_role, token_hash, max_uses, expires_at, created_by)
        VALUES ($1, 'email_link', $2, $3, $4, 1, now() + interval '7 days', $5)`,
       [familyId, email, role, hashToken(code), actorId],
     );
-    return { invite_type: 'email_link', join_code: code, email, role };
+    const inviteUrl = `${this.mail.getPublicAppUrl()}/invite?code=${code}`;
+    const roleLabel = role === 'admin' ? 'Quản trị gia phả' : role === 'treasurer' ? 'Thủ quỹ' : role === 'editor' ? 'Biên tập' : 'Thành viên gia đình';
+    const mailRes = await this.mail.sendFamilyInviteEmail({
+      to: email,
+      familyName: famInfo?.name ?? 'Gia phả Hương Hỏa',
+      inviterName: actorInfo?.full_name ?? 'Ban quản trị gia phả',
+      inviteUrl,
+      code,
+      roleLabel,
+    });
+    return {
+      invite_type: 'email_link',
+      join_code: code,
+      invite_url: inviteUrl,
+      email,
+      email_sent: mailRes.sent,
+      role,
+    };
+  }
+
+  async previewInvitation(rawCode: string) {
+    const trimmed = rawCode?.trim() ?? '';
+    const extracted = trimmed.match(/HH-[A-Z0-9]{6}/i)?.[0];
+    const code = (extracted ?? trimmed).toUpperCase();
+    if (!code) {
+      throwV2Error(HttpStatus.BAD_REQUEST, 'Liên kết mời không hợp lệ.', {
+        code: 'INVITE_CODE_REQUIRED',
+      });
+    }
+    const row = (
+      await this.db.query<{
+        family_name: string;
+        hometown: string | null;
+        target_role: V2Role;
+        max_uses: number;
+        used_count: number;
+        expires_at: string;
+        revoked_at: string | null;
+      }>(
+        `SELECT f.name AS family_name, f.hometown, fi.target_role,
+                fi.max_uses, fi.used_count, fi.expires_at::text, fi.revoked_at::text
+         FROM public.family_invitations fi
+         JOIN public.families f ON f.id = fi.family_id
+         WHERE fi.token_hash = $1 AND f.archived_at IS NULL`,
+        [hashToken(code)],
+      )
+    ).rows[0];
+    if (!row || row.revoked_at || new Date(row.expires_at).getTime() <= Date.now()) {
+      throwV2Error(
+        HttpStatus.NOT_FOUND,
+        'Lời mời không tồn tại, đã bị thu hồi hoặc đã hết hạn.',
+        { code: 'INVALID_OR_EXPIRED_INVITE' },
+      );
+    }
+    if (row.used_count >= row.max_uses) {
+      throwV2Error(
+        HttpStatus.GONE,
+        'Lời mời này đã được sử dụng. Hãy liên hệ người thân để nhận lời mời mới.',
+        { code: 'INVITE_EXHAUSTED' },
+      );
+    }
+    const roleMap: Record<V2Role, string> = {
+      owner: 'Trưởng tộc',
+      admin: 'Quản trị gia phả',
+      treasurer: 'Thủ quỹ',
+      editor: 'Biên tập',
+      member: 'Thành viên gia đình',
+    };
+    return {
+      code,
+      family_name: row.family_name,
+      hometown: row.hometown,
+      role_label: roleMap[row.target_role] ?? 'Thành viên gia đình',
+      expires_at: row.expires_at,
+    };
   }
 
   async joinByCode(userId: string, rawCode: string) {
-    const code = rawCode?.trim().toUpperCase();
+    const trimmed = rawCode?.trim() ?? '';
+    const extracted = trimmed.match(/HH-[A-Z0-9]{6}/i)?.[0];
+    const code = (extracted ?? trimmed).toUpperCase();
     if (!code) {
       throwV2Error(HttpStatus.BAD_REQUEST, 'Vui lòng nhập mã mời gia đình.', {
         code: 'INVITE_CODE_REQUIRED',
@@ -889,51 +1013,6 @@ export class V2FamiliesService {
       ],
     );
     return { ok: true };
-  }
-
-  async resetMemberTempPassword(
-    familyId: string,
-    actorId: string,
-    targetUserId: string,
-  ) {
-    await this.requireMembership(familyId, actorId, ['owner', 'admin']);
-    this.assertUuid(targetUserId, 'Mã người dùng');
-
-    const target = (
-      await this.db.query<{ role: V2Role; email: string }>(
-        `SELECT fm.role, up.email
-         FROM public.family_memberships fm
-         JOIN public.user_profiles up ON up.id = fm.user_id
-         WHERE fm.family_id = $1 AND fm.user_id = $2 AND fm.status <> 'removed'`,
-        [familyId, targetUserId],
-      )
-    ).rows[0];
-    if (!target) {
-      throwV2Error(HttpStatus.NOT_FOUND, 'Không tìm thấy thành viên trong gia đình.', {
-        code: 'MEMBERSHIP_NOT_FOUND',
-      });
-    }
-    if (target.role === 'owner' && actorId !== targetUserId) {
-      throwV2Error(
-        HttpStatus.FORBIDDEN,
-        'Không thể cấp lại mật khẩu của Trưởng tộc (Owner).',
-        { code: 'CANNOT_RESET_OWNER_PASSWORD' },
-      );
-    }
-
-    const tempPassword = `Hh${randomBytes(3).toString('hex')}!9`;
-    await this.db.query(
-      `UPDATE private.local_auth_credentials
-       SET password_hash = $1, must_change_password = true, updated_at = now()
-       WHERE user_id = $2`,
-      [hashPasswordLocal(tempPassword), targetUserId],
-    );
-    await this.db.query(
-      `INSERT INTO public.audit_logs (family_id, actor_user_id, action, target_type, target_id)
-       VALUES ($1, $2, 'temp_password_reissued', 'user_profiles', $3)`,
-      [familyId, actorId, targetUserId],
-    );
-    return { ok: true, email: target.email, temp_password: tempPassword };
   }
 
   async transferOwnership(

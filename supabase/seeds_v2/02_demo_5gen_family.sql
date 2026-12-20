@@ -11,7 +11,7 @@ ON CONFLICT (id) DO UPDATE SET
   full_name = EXCLUDED.full_name,
   email_verified_at = COALESCE(public.user_profiles.email_verified_at, EXCLUDED.email_verified_at);
 
-INSERT INTO public.families (id, slug, name, lineage_name, hometown, region_dialect, ancestral_house_name, ancestral_house_address, default_guests_per_tray, owner_user_id)
+INSERT INTO public.families (id, slug, name, lineage_name, hometown, region_dialect, ancestral_house_name, default_guests_per_tray, owner_user_id)
 VALUES
   (
     '00000000-0000-4000-8000-000000000201',
@@ -21,7 +21,6 @@ VALUES
     'Bến Tre',
     'south',
     'Nhà thờ Tổ Chi 2 Họ Đoàn',
-    'Ấp An Hòa, Huyện Châu Thành, Tỉnh Bến Tre',
     10,
     '00000000-0000-4000-8000-000000000101'
   )

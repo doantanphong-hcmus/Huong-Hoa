@@ -19,26 +19,52 @@ import {
 } from './v2-families.service.js';
 
 @Controller('api/v2/families')
-@UseGuards(V2AuthGuard)
 export class V2FamiliesController {
   constructor(private readonly familiesService: V2FamiliesService) {}
 
+  @Get('invitations/preview')
+  previewInvitation(@Query('code') code?: string) {
+    return this.familiesService.previewInvitation(code ?? '');
+  }
+
   @Get()
+  @UseGuards(V2AuthGuard)
   list(@CurrentV2Auth() auth: V2AuthContext) {
     return this.familiesService.listMyFamilies(auth.user.id);
   }
 
   @Post()
+  @UseGuards(V2AuthGuard)
   create(@CurrentV2Auth() auth: V2AuthContext, @Body() body: CreateV2FamilyDto) {
     return this.familiesService.createFamily(auth, body);
   }
 
+  @Patch(':familyId')
+  @UseGuards(V2AuthGuard)
+  updateFamily(
+    @CurrentV2Auth() auth: V2AuthContext,
+    @Param('familyId') familyId: string,
+    @Body()
+    body: {
+      name?: string;
+      lineage_name?: string | null;
+      hometown?: string | null;
+      region_dialect?: 'north' | 'central' | 'south';
+      ancestral_house_address?: string | null;
+      avatar_url?: string | null;
+    },
+  ) {
+    return this.familiesService.updateFamily(familyId, auth.user.id, body);
+  }
+
   @Post('join')
+  @UseGuards(V2AuthGuard)
   join(@CurrentV2Auth() auth: V2AuthContext, @Body() body: { code?: string }) {
     return this.familiesService.joinByCode(auth.user.id, body.code ?? '');
   }
 
   @Get(':familyId/overview')
+  @UseGuards(V2AuthGuard)
   overview(
     @CurrentV2Auth() auth: V2AuthContext,
     @Param('familyId') familyId: string,
@@ -49,6 +75,7 @@ export class V2FamiliesController {
   }
 
   @Post(':familyId/members')
+  @UseGuards(V2AuthGuard)
   addMember(
     @CurrentV2Auth() auth: V2AuthContext,
     @Param('familyId') familyId: string,
@@ -58,6 +85,7 @@ export class V2FamiliesController {
   }
 
   @Get(':familyId/memberships')
+  @UseGuards(V2AuthGuard)
   memberships(
     @CurrentV2Auth() auth: V2AuthContext,
     @Param('familyId') familyId: string,
@@ -66,6 +94,7 @@ export class V2FamiliesController {
   }
 
   @Post(':familyId/invitations')
+  @UseGuards(V2AuthGuard)
   createInvitation(
     @CurrentV2Auth() auth: V2AuthContext,
     @Param('familyId') familyId: string,
@@ -75,6 +104,7 @@ export class V2FamiliesController {
   }
 
   @Patch(':familyId/memberships/:userId')
+  @UseGuards(V2AuthGuard)
   updateMembership(
     @CurrentV2Auth() auth: V2AuthContext,
     @Param('familyId') familyId: string,
@@ -89,20 +119,8 @@ export class V2FamiliesController {
     );
   }
 
-  @Post(':familyId/memberships/:userId/reset-temp-password')
-  resetMemberTempPassword(
-    @CurrentV2Auth() auth: V2AuthContext,
-    @Param('familyId') familyId: string,
-    @Param('userId') targetUserId: string,
-  ) {
-    return this.familiesService.resetMemberTempPassword(
-      familyId,
-      auth.user.id,
-      targetUserId,
-    );
-  }
-
   @Post(':familyId/transfer-ownership')
+  @UseGuards(V2AuthGuard)
   transferOwnership(
     @CurrentV2Auth() auth: V2AuthContext,
     @Param('familyId') familyId: string,

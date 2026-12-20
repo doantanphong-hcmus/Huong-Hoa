@@ -1,3 +1,20 @@
+@import "tailwindcss";
+
+@theme {
+  --color-cream: #fbf5e7;
+  --color-cream-card: #fffaf0;
+  --color-cream-bg: #f7f0df;
+  --color-cream-surface: #fffdf7;
+  --color-green: #344b24;
+  --color-green-deep: #24331b;
+  --color-green-forest: #344527;
+  --color-gold: #a8894e;
+  --color-gold-border: #c8b994;
+  --color-crimson: #9d2920;
+  --font-sans: "Be Vietnam Pro", Arial, sans-serif;
+  --font-serif: "Lora", Georgia, serif;
+}
+
 @import "./base.css";
 @import "./landing.css";
 @import "./auth.css";

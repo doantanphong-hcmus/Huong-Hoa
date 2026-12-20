@@ -115,10 +115,14 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
     for (const mem of memories) {
       if (!seen.has(mem.occasionKey)) {
         seen.add(mem.occasionKey)
+        const displayTitle =
+          mem.occasionKey === 'chung' || !mem.occasionTitle || mem.occasionTitle === 'chung'
+            ? 'Ký ức gia đình'
+            : mem.occasionTitle
         list.push({
           key: mem.occasionKey,
-          title: mem.occasionTitle || mem.occasionKey,
-          label: mem.occasionTitle || mem.occasionKey,
+          title: displayTitle,
+          label: displayTitle,
         })
       }
     }
@@ -585,7 +589,7 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
                           className={selectedOccasion === opt.key ? 'is-active' : ''}
                           onClick={() => { setSelectedOccasion(opt.key); setPage(1) }}
                         >
-                          {opt.key} ({count})
+                          {opt.label} ({count})
                         </button>
                       )
                     })}

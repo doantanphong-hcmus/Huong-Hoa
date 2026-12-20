@@ -41,11 +41,18 @@ export interface V2RefreshDto {
   refresh_token?: string;
 }
 
+export interface V2UpdateProfileDto {
+  full_name?: string;
+  phone?: string | null;
+  avatar_path?: string | null;
+}
+
 export interface V2UserDto {
   id: string;
   email: string;
   full_name: string;
   phone: string | null;
+  avatar_path: string | null;
   must_change_password: boolean;
   email_verified_at: string | null;
   ui_preferences: {

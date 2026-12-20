@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import authArtwork from '../../assets/images/auth/generations-artwork.png'
+import PublicHeader, { type PublicHeaderProps } from '../../components/PublicHeader'
 import { V2ApiError, v2AuthApi, type V2FamilySummary, type V2Session } from '../../lib/v2Api'
 import { EMAIL_REGEX, focusField, useCapsLockWarning } from './formUx'
 
@@ -13,20 +14,18 @@ function EyeIcon() {
 }
 
 interface V2LoginPageProps {
-  onHome: () => void
+  header: PublicHeaderProps
   onSignup: () => void
   onForgotPassword: () => void
-  onServices: () => void
   onNeedVerifyEmail: (email: string) => void
   onSuccess: (session: V2Session, families: V2FamilySummary[]) => Promise<void> | void
   initialNotice?: string
 }
 
 export default function V2LoginPage({
-  onHome,
+  header,
   onSignup,
   onForgotPassword,
-  onServices,
   onNeedVerifyEmail,
   onSuccess,
   initialNotice = '',
@@ -110,23 +109,9 @@ export default function V2LoginPage({
 
   return (
     <div className="auth-page auth-page--login">
+      <PublicHeader {...header} />
       <div className="auth-stage">
         <div className="auth-canvas">
-          <header className="auth-header">
-            <button
-              type="button"
-              onClick={onHome}
-              aria-label="Về trang chủ"
-              style={{ border: 0, background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit' }}
-            >
-              <div className="auth-brand">
-                <span className="auth-brand__name">Hương Hỏa</span>
-                <span className="auth-brand__rule" />
-                <span className="auth-brand__tagline">GÌN GIỮ<br />NẾP NHÀ VIỆT</span>
-              </div>
-            </button>
-            <button className="auth-home" type="button" onClick={onHome}><span>←</span> Về trang chủ</button>
-          </header>
 
           <main className="auth-main">
             <div className="auth-artwork">
@@ -233,24 +218,8 @@ export default function V2LoginPage({
               </form>
 
               <p className="auth-switch">
-                Chưa có tài khoản? <button type="button" onClick={onSignup}>Đăng ký miễn phí ngay</button> · <button type="button" onClick={onServices}>Xem bảng giá</button>
+                Chưa có tài khoản? <button type="button" onClick={onSignup}>Đăng ký miễn phí ngay</button>
               </p>
-
-              <div className="demo-hint-box">
-                <span>Tài khoản mẫu (Local DB): <strong>truongho@huonghoa.local</strong> / <code>HuongHoa@2026</code></span>
-                <button
-                  type="button"
-                  className="onb-link"
-                  onClick={() => {
-                    setEmail('truongho@huonghoa.local')
-                    setPassword('HuongHoa@2026')
-                    setFieldErrors({})
-                    setFormError('')
-                  }}
-                >
-                  Điền nhanh
-                </button>
-              </div>
             </section>
           </main>
         </div>

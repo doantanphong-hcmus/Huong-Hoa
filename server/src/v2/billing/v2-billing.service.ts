@@ -1,5 +1,5 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { LocalDbService } from '../../local-db/local-db.service.js';
 import type { V2AuthContext } from '../auth/v2-auth.dto.js';
 import { mapPgErrorToV2, throwV2Error } from '../common/v2-errors.js';
@@ -21,6 +21,30 @@ export interface PreviewOrCreateOrderDto {
   addon_code?: string;
   quantity?: number;
   idempotency_key?: string;
+}
+
+export interface CheckoutNewFamilyDto {
+  name?: string;
+  lineage_name?: string;
+  hometown?: string;
+  region_dialect?: 'north' | 'central' | 'south';
+  ancestral_house_address?: string;
+  target_plan_code?: string;
+  idempotency_key?: string;
+}
+
+function slugifyNewFamily(input: string): string {
+  const base = input
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return `${base || 'gia-pha'}-${randomBytes(3).toString('hex')}`;
 }
 
 export interface PlanRow {
@@ -399,11 +423,155 @@ export class V2BillingService {
     }
   }
 
+  async checkoutNewFamily(auth: V2AuthContext, dto: CheckoutNewFamilyDto) {
+    const name = dto.name?.trim() ?? '';
+    if (name.length < 2 || name.length > 120) {
+      throwV2Error(
+        HttpStatus.BAD_REQUEST,
+        'Tên gia đình / chi họ cần từ 2 đến 120 ký tự (ví dụ: Chi 2 Họ Nguyễn).',
+        { code: 'INVALID_FAMILY_NAME', field: 'name' },
+      );
+    }
+
+    const planCode = dto.target_plan_code?.trim().toUpperCase() ?? '';
+    const plan = (
+      await this.db.query<PlanRow>(
+        'SELECT * FROM public.plan_catalog WHERE code = $1 AND is_active = true',
+        [planCode],
+      )
+    ).rows[0];
+    if (!plan || plan.price_vnd <= 0) {
+      throwV2Error(
+        HttpStatus.BAD_REQUEST,
+        'Vui lòng chọn gói dịch vụ trả phí hợp lệ để tiến hành thanh toán.',
+        { code: 'INVALID_PLAN', field: 'target_plan_code' },
+      );
+    }
+
+    const idempotencyKey =
+      dto.idempotency_key?.trim() && dto.idempotency_key.trim().length >= 8
+        ? dto.idempotency_key.trim()
+        : `hh-newfam-${randomBytes(12).toString('hex')}`;
+
+    const existing = (
+      await this.db.query<{
+        public_token: string;
+      }>('SELECT public_token FROM public.payment_orders WHERE idempotency_key = $1', [
+        idempotencyKey,
+      ])
+    ).rows[0];
+    if (existing) {
+      return this.getOrderByToken(existing.public_token);
+    }
+
+    const dialect =
+      dto.region_dialect === 'north' ||
+      dto.region_dialect === 'central' ||
+      dto.region_dialect === 'south'
+        ? dto.region_dialect
+        : 'south';
+    const familyId = randomUUID();
+    const slug = slugifyNewFamily(name);
+    const provider =
+      process.env.PAYMENT_PROVIDER?.trim().toLowerCase() === 'payos'
+        ? 'payos'
+        : 'mock';
+    const publicToken = randomBytes(24).toString('hex');
+    const orderType: V2OrderType =
+      plan.billing_cycle === 'lifetime' ? 'lifetime' : 'upgrade';
+
+    try {
+      // Đặt archived_at = now() cho đến khi đơn thanh toán thành công (không làm rác danh sách gia phả nếu bỏ dở)
+      await this.db.query(
+        `INSERT INTO public.families (id, slug, name, lineage_name, hometown, region_dialect, owner_user_id, archived_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now())`,
+        [
+          familyId,
+          slug,
+          name,
+          dto.lineage_name?.trim() || null,
+          dto.hometown?.trim() || null,
+          dialect,
+          auth.user.id,
+        ],
+      );
+      await this.db.query(
+        `INSERT INTO public.family_subscriptions (family_id, plan_code, status)
+         VALUES ($1, 'FREE', 'free')`,
+        [familyId],
+      );
+      await this.db.query(
+        `INSERT INTO public.family_memberships (family_id, user_id, role, status)
+         VALUES ($1, $2, 'owner', 'active')`,
+        [familyId, auth.user.id],
+      );
+
+      const inserted = (
+        await this.db.query<{
+          id: string;
+          order_code: number;
+          public_token: string;
+          expires_at: string;
+        }>(
+          `INSERT INTO public.payment_orders
+             (public_token, idempotency_key, family_id, buyer_user_id, order_type, target_plan_code, addon_code, quantity, subtotal_vnd, proration_credit_vnd, total_vnd, provider, status, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, NULL, 1, $7, 0, $7, $8, 'pending', now() + interval '30 minutes')
+           RETURNING id, order_code, public_token, expires_at::text`,
+          [
+            publicToken,
+            idempotencyKey,
+            familyId,
+            auth.user.id,
+            orderType,
+            plan.code,
+            plan.price_vnd,
+            provider,
+          ],
+        )
+      ).rows[0];
+
+      const qrCode = buildSandboxQrSvg(
+        Number(inserted.order_code),
+        plan.price_vnd,
+        name,
+      );
+      await this.db.query(
+        'UPDATE public.payment_orders SET qr_code = $1 WHERE id = $2',
+        [qrCode, inserted.id],
+      );
+
+      return {
+        order_code: Number(inserted.order_code),
+        public_token: inserted.public_token,
+        family_id: familyId,
+        family_name: name,
+        order_type: orderType,
+        target_plan_code: plan.code,
+        addon_code: null,
+        target_name: plan.name,
+        quantity: 1,
+        subtotal_vnd: plan.price_vnd,
+        proration_credit_vnd: 0,
+        total_vnd: plan.price_vnd,
+        provider,
+        status: 'pending',
+        qr_code: qrCode,
+        checkout_url: null,
+        expires_at: inserted.expires_at,
+        sandbox: provider === 'mock',
+        share_pay_path: `/pay/${inserted.public_token}`,
+      };
+    } catch (err) {
+      mapPgErrorToV2(err, 'Không thể khởi tạo đơn thanh toán tạo gia phả mới.');
+    }
+  }
+
   async getOrderByToken(publicToken: string) {
     const order = (
       await this.db.query<{
         order_code: number;
         public_token: string;
+        family_id: string;
         order_type: string;
         target_plan_code: string | null;
         addon_code: string | null;
@@ -418,15 +586,23 @@ export class V2BillingService {
         expires_at: string;
         paid_at: string | null;
         family_name: string;
+        family_hometown: string | null;
+        buyer_name: string;
+        buyer_email: string;
         plan_name: string | null;
+        billing_cycle: string | null;
+        seat_limit: number | null;
         addon_name: string | null;
       }>(
-        `SELECT po.order_code, po.public_token, po.order_type, po.target_plan_code, po.addon_code,
+        `SELECT po.order_code, po.public_token, po.family_id, po.order_type, po.target_plan_code, po.addon_code,
                 po.quantity, po.subtotal_vnd, po.proration_credit_vnd, po.total_vnd,
                 po.provider, po.status, po.qr_code, po.checkout_url, po.expires_at::text, po.paid_at::text,
-                f.name AS family_name, pc.name AS plan_name, ac.name AS addon_name
+                f.name AS family_name, f.hometown AS family_hometown,
+                up.full_name AS buyer_name, up.email AS buyer_email,
+                pc.name AS plan_name, pc.billing_cycle, pc.seat_limit, ac.name AS addon_name
          FROM public.payment_orders po
          JOIN public.families f ON f.id = po.family_id
+         JOIN public.user_profiles up ON up.id = po.buyer_user_id
          LEFT JOIN public.plan_catalog pc ON pc.code = po.target_plan_code
          LEFT JOIN public.addon_catalog ac ON ac.code = po.addon_code
          WHERE po.public_token = $1`,
@@ -442,8 +618,14 @@ export class V2BillingService {
       );
     }
 
+    const [localPart, domainPart] = (order.buyer_email || '').split('@');
+    const maskedEmail = localPart && domainPart
+      ? `${localPart.slice(0, 2)}***@${domainPart}`
+      : '';
+
     return {
       ...order,
+      buyer_email: maskedEmail,
       order_code: Number(order.order_code),
       target_name: order.plan_name ?? order.addon_name ?? order.order_type,
       sandbox: order.provider === 'mock',
@@ -472,6 +654,14 @@ export class V2BillingService {
     await this.db.query(
       'SELECT public.apply_paid_order($1, $2, $3)',
       [order.order_code, order.total_vnd, `SANDBOX-${Date.now()}`],
+    );
+    // Nếu là đơn tạo gia phả mới trả phí, mở khóa hiển thị gia phả ngay khi đã thanh toán
+    await this.db.query(
+      `UPDATE public.families
+       SET archived_at = NULL, updated_at = now()
+       WHERE id = (SELECT family_id FROM public.payment_orders WHERE order_code = $1)
+         AND archived_at IS NOT NULL`,
+      [order.order_code],
     );
     return this.getOrderByToken(publicToken);
   }
@@ -531,6 +721,13 @@ export class V2BillingService {
         amount,
         payload.data?.reference ?? null,
       ]);
+      await this.db.query(
+        `UPDATE public.families
+         SET archived_at = NULL, updated_at = now()
+         WHERE id = (SELECT family_id FROM public.payment_orders WHERE order_code = $1)
+           AND archived_at IS NOT NULL`,
+        [orderCode],
+      );
     }
     return { ok: true };
   }

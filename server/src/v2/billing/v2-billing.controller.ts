@@ -11,6 +11,7 @@ import { routeThrottle } from '../../security/throttle.config.js';
 import type { V2AuthContext } from '../auth/v2-auth.dto.js';
 import { CurrentV2Auth, V2AuthGuard } from '../auth/v2-auth.guard.js';
 import {
+  type CheckoutNewFamilyDto,
   type PreviewOrCreateOrderDto,
   V2BillingService,
 } from './v2-billing.service.js';
@@ -22,6 +23,16 @@ export class V2BillingController {
   @Get('catalog')
   getCatalog() {
     return this.billingService.getCatalog();
+  }
+
+  @Post('checkout-new-family')
+  @UseGuards(V2AuthGuard)
+  @Throttle(routeThrottle(10))
+  checkoutNewFamily(
+    @CurrentV2Auth() auth: V2AuthContext,
+    @Body() body: CheckoutNewFamilyDto,
+  ) {
+    return this.billingService.checkoutNewFamily(auth, body);
   }
 
   @Get('families/:familyId')

@@ -9,6 +9,7 @@ export interface V2User {
   email: string
   full_name: string
   phone: string | null
+  avatar_path?: string | null
   must_change_password: boolean
   email_verified_at: string | null
   ui_preferences: { elderlyMode?: boolean; highContrast?: boolean }
@@ -28,6 +29,8 @@ export interface V2FamilySummary {
   lineage_name: string | null
   hometown: string | null
   region_dialect: V2RegionDialect
+  ancestral_house_address?: string | null
+  avatar_url?: string | null
   role: V2Role
   membership_status: 'active' | 'locked' | 'removed'
   plan_code: string
@@ -93,6 +96,7 @@ export interface V2MemorialPreview {
 export interface V2BillingOrder {
   order_code: number
   public_token: string
+  family_id?: string
   order_type: 'upgrade' | 'renewal' | 'addon_seat' | 'addon_storage' | 'lifetime'
   target_plan_code: string | null
   addon_code: string | null
@@ -109,6 +113,11 @@ export interface V2BillingOrder {
   paid_at?: string | null
   created_at?: string
   family_name?: string
+  family_hometown?: string | null
+  buyer_name?: string
+  buyer_email?: string
+  billing_cycle?: string | null
+  seat_limit?: number | null
   sandbox?: boolean
   share_pay_path?: string
 }
@@ -150,6 +159,8 @@ export function readV2Session(): V2Session | null {
 
 export function writeV2Session(session: V2Session | null) {
   try {
+    // Luôn xóa key phiên v1 cũ để tránh đè token giữa 2 tài khoản khi đăng xuất/đăng nhập lại.
+    window.localStorage.removeItem('huong_hoa_session')
     if (!session) window.localStorage.removeItem(V2_SESSION_KEY)
     else window.localStorage.setItem(V2_SESSION_KEY, JSON.stringify(session))
   } catch {
@@ -323,6 +334,22 @@ export const v2AuthApi = {
 
   me: () => v2Request<{ user: V2User; families: V2FamilySummary[] }>('/api/v2/auth/me'),
 
+  updateProfile: async (body: {
+    full_name?: string
+    phone?: string | null
+    avatar_path?: string | null
+  }) => {
+    const res = await v2Request<{ user: V2User }>('/api/v2/auth/profile', {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    })
+    const current = readV2Session()
+    if (current) {
+      writeV2Session({ ...current, user: res.user })
+    }
+    return res
+  },
+
   logout: async () => {
     try {
       if (readV2Session()) {
@@ -342,6 +369,7 @@ export const v2FamiliesApi = {
     hometown?: string
     region_dialect: V2RegionDialect
     ancestral_house_address?: string
+    initial_plan_code?: string
     first_ancestor?: {
       full_name: string
       honorific?: string
@@ -355,6 +383,21 @@ export const v2FamiliesApi = {
       '/api/v2/families',
       { method: 'POST', body: JSON.stringify(body) },
     ),
+  update: (
+    familyId: string,
+    body: {
+      name?: string
+      lineage_name?: string | null
+      hometown?: string | null
+      region_dialect?: V2RegionDialect
+      ancestral_house_address?: string | null
+      avatar_url?: string | null
+    },
+  ) =>
+    v2Request<{ family: V2FamilySummary }>(`/api/v2/families/${encodeURIComponent(familyId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
   joinByCode: (code: string) =>
     v2Request<{ joined?: boolean; already_member?: boolean; family: { id: string; slug: string; name: string } }>(
       '/api/v2/families/join',
@@ -428,22 +471,31 @@ export const v2FamiliesApi = {
   createInvitation: (
     familyId: string,
     body: {
-      invite_type: 'join_code' | 'email_link' | 'temp_password'
+      invite_type: 'join_code' | 'email_link'
       email?: string
-      full_name?: string
       role: 'admin' | 'treasurer' | 'editor' | 'member'
     },
   ) =>
     v2Request<{
       invite_type: string
       join_code?: string
+      invite_url?: string
       email?: string
-      temp_password?: string | null
-      created_new_user?: boolean
+      email_sent?: boolean
+      joined_directly?: boolean
     }>(`/api/v2/families/${encodeURIComponent(familyId)}/invitations`, {
       method: 'POST',
       body: JSON.stringify(body),
     }),
+
+  previewInvitation: (code: string) =>
+    v2Request<{
+      code: string
+      family_name: string
+      hometown: string | null
+      role_label: string
+      expires_at: string
+    }>(`/api/v2/families/invitations/preview?code=${encodeURIComponent(code)}`, {}, false),
 
   updateMembership: (
     familyId: string,
@@ -453,12 +505,6 @@ export const v2FamiliesApi = {
     v2Request<{ ok: true }>(
       `/api/v2/families/${encodeURIComponent(familyId)}/memberships/${encodeURIComponent(userId)}`,
       { method: 'PATCH', body: JSON.stringify(body) },
-    ),
-
-  resetTempPassword: (familyId: string, userId: string) =>
-    v2Request<{ ok: true; email: string; temp_password: string }>(
-      `/api/v2/families/${encodeURIComponent(familyId)}/memberships/${encodeURIComponent(userId)}/reset-temp-password`,
-      { method: 'POST' },
     ),
 
   transferOwnership: (familyId: string, newOwnerId: string, password: string) =>
@@ -475,6 +521,19 @@ export const v2BillingApi = {
       {},
       false,
     ),
+  checkoutNewFamily: (body: {
+    name: string
+    lineage_name?: string
+    hometown?: string
+    region_dialect: V2RegionDialect
+    ancestral_house_address?: string
+    target_plan_code: string
+    idempotency_key: string
+  }) =>
+    v2Request<V2BillingOrder>('/api/v2/billing/checkout-new-family', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
   familyBilling: (familyId: string) =>
     v2Request<{
       entitlements: V2Entitlements

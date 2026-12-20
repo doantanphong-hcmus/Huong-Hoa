@@ -221,4 +221,123 @@ describe('Hương Hỏa v2 — Phase 1 & Phase 2 (Local DB Preview)', () => {
       .expect(401);
     expect(afterLogout.body.code).toBe('SESSION_REVOKED');
   });
+
+  it('allows regular member to list families and access workspace, supports paid 2nd family creation and smart join-code extraction', async () => {
+    // 1. Member logs in (password was updated to NewPass@2026 in previous test)
+    const memberLogin = await request(app.getHttpServer())
+      .post('/api/v2/auth/login')
+      .send({ email: 'conchau@huonghoa.local', password: 'NewPass@2026' })
+      .expect(201);
+    const memberToken = memberLogin.body.session.access_token;
+
+    const myFamilies = await request(app.getHttpServer())
+      .get('/api/v2/families')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .expect(200);
+    expect(myFamilies.body.length).toBeGreaterThanOrEqual(1);
+    const demoFamilyId = myFamilies.body[0].id;
+
+    // Member selects family via workspace bridge
+    const wsSession = await request(app.getHttpServer())
+      .get('/api/v2/workspace/auth/session')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .set('x-family-id', demoFamilyId)
+      .expect(200);
+    expect(wsSession.body.user.role).toBe('Member');
+    expect(wsSession.body.user.family_owner_id).toBe(demoFamilyId);
+
+    const wsMemorials = await request(app.getHttpServer())
+      .get('/api/v2/workspace/family/memorials?years=2026')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .set('x-family-id', demoFamilyId)
+      .expect(200);
+    expect(Array.isArray(wsMemorials.body.members)).toBe(true);
+    expect(wsMemorials.body.members.length).toBeGreaterThan(0);
+
+    // 2. Member creates 1 FREE family, then creates 2nd family with paid target plan FAMILY_PRO
+    await request(app.getHttpServer())
+      .post('/api/v2/families')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({ name: 'Chi 3 Họ Đoàn (Miễn phí)', region_dialect: 'south', initial_plan_code: 'FREE' })
+      .expect(201);
+
+    // 2nd FREE family should be blocked
+    await request(app.getHttpServer())
+      .post('/api/v2/families')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({ name: 'Chi 4 Họ Đoàn (Miễn phí)', region_dialect: 'south', initial_plan_code: 'FREE' })
+      .expect(403);
+
+    // 2nd family with paid target plan FAMILY_PRO should succeed
+    const paidFam = await request(app.getHttpServer())
+      .post('/api/v2/families')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({ name: 'Chi 4 Họ Đoàn (Gia Tộc)', region_dialect: 'south', initial_plan_code: 'FAMILY_PRO' })
+      .expect(201);
+    expect(paidFam.body.family.id).toBeTruthy();
+
+    // 3. Smart join-code extraction from pasted Zalo message
+    const inv = await request(app.getHttpServer())
+      .post(`/api/v2/families/${paidFam.body.family.id}/invitations`)
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({ invite_type: 'join_code', role: 'member' })
+      .expect(201);
+    const code = inv.body.join_code;
+
+    const joinRes = await request(app.getHttpServer())
+      .post('/api/v2/families/join')
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .send({ code: `Mời bạn tham gia gia phả Chi 4 trên Hương Hỏa (http://localhost:5173). Mã mời: ${code}` })
+      .expect(201);
+    expect(joinRes.body.joined).toBe(true);
+
+    // 4. Email invitation link preview + acceptance
+    const emailInvite = await request(app.getHttpServer())
+      .post(`/api/v2/families/${paidFam.body.family.id}/invitations`)
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({ invite_type: 'email_link', email: 'nguoi.moi@huonghoa.local', role: 'member' })
+      .expect(201);
+    expect(emailInvite.body.invite_url).toContain('/invite?code=');
+    const previewRes = await request(app.getHttpServer())
+      .get(`/api/v2/families/invitations/preview?code=${encodeURIComponent(emailInvite.body.join_code)}`)
+      .expect(200);
+    expect(previewRes.body.family_name).toBe('Chi 4 Họ Đoàn (Gia Tộc)');
+
+    // 5. Payment-first create family flow: hidden until paid, then appears with paid plan active
+    const newFamCheckout = await request(app.getHttpServer())
+      .post('/api/v2/billing/checkout-new-family')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .send({
+        name: 'Chi 5 Họ Đoàn · Trà Vinh',
+        region_dialect: 'south',
+        target_plan_code: 'FAMILY_PRO',
+        idempotency_key: 'e2e-newfam-paid-001',
+      })
+      .expect(201);
+    expect(newFamCheckout.body.status).toBe('pending');
+    expect(newFamCheckout.body.qr_code).toContain('data:image/svg+xml');
+    const pendingFamilyId = newFamCheckout.body.family_id;
+
+    // Before payment: hidden from /api/v2/families
+    const beforePaidList = await request(app.getHttpServer())
+      .get('/api/v2/families')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .expect(200);
+    expect(beforePaidList.body.some((f: { id: string }) => f.id === pendingFamilyId)).toBe(false);
+
+    // Confirm payment -> family un-archives and activates FAMILY_PRO
+    const paidNewFam = await request(app.getHttpServer())
+      .post(`/api/v2/billing/orders/by-token/${newFamCheckout.body.public_token}/sandbox-confirm`)
+      .expect(201);
+    expect(paidNewFam.body.status).toBe('paid');
+
+    const afterPaidList = await request(app.getHttpServer())
+      .get('/api/v2/families')
+      .set('Authorization', `Bearer ${memberToken}`)
+      .expect(200);
+    const activated = afterPaidList.body.find((f: { id: string }) => f.id === pendingFamilyId);
+    expect(activated).toBeTruthy();
+    expect(activated.plan_code).toBe('FAMILY_PRO');
+    expect(activated.subscription_status).toBe('active');
+  });
 });

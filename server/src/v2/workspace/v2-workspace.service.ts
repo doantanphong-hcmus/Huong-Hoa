@@ -1,15 +1,12 @@
 import { HttpStatus, Injectable } from '@nestjs/common';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type {
   FamilyMemberRecord,
   SaveFamilyMemberDto,
 } from '../../family/dto/save-family-member.dto.js';
 import { buildMemorialsIcs } from '../../family/ics.js';
 import { buildMemorials } from '../../family/memorial.js';
-import {
-  hashPasswordLocal,
-  LocalDbService,
-} from '../../local-db/local-db.service.js';
+import { LocalDbService } from '../../local-db/local-db.service.js';
 import type {
   HouseholdResponse,
   MemorialHouseholdItem,
@@ -18,6 +15,7 @@ import type {
 import type { V2AuthContext } from '../auth/v2-auth.dto.js';
 import { mapPgErrorToV2, throwV2Error } from '../common/v2-errors.js';
 import type { V2Role } from '../families/v2-families.service.js';
+import { V2MailService } from '../mail/v2-mail.service.js';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,7 +57,10 @@ function parseOccasionKey(occasionKey: string): {
 
 @Injectable()
 export class V2WorkspaceService {
-  constructor(private readonly db: LocalDbService) {}
+  constructor(
+    private readonly db: LocalDbService,
+    private readonly mail: V2MailService,
+  ) {}
 
   private async resolveFamilyContext(familyId: string | undefined, userId: string) {
     let targetId = familyId?.trim();
@@ -84,10 +85,14 @@ export class V2WorkspaceService {
         role: V2Role;
         status: string;
         family_name: string;
+        lineage_name: string | null;
+        hometown: string | null;
+        avatar_url: string | null;
         plan_code: string;
         effective_seat_limit: number | null;
       }>(
         `SELECT fm.role, fm.status, f.name AS family_name,
+                f.lineage_name, f.hometown, f.avatar_url,
                 ve.plan_code, ve.effective_seat_limit
          FROM public.family_memberships fm
          JOIN public.families f ON f.id = fm.family_id
@@ -109,6 +114,9 @@ export class V2WorkspaceService {
       isAdmin,
       canEditTree: isAdmin || row.role === 'editor',
       familyName: row.family_name,
+      familyLineageName: row.lineage_name,
+      familyHometown: row.hometown,
+      familyAvatarUrl: row.avatar_url,
       planCode: row.plan_code,
       memberLimit: row.effective_seat_limit,
     };
@@ -137,11 +145,16 @@ export class V2WorkspaceService {
         id: auth.user.id,
         email: auth.user.email,
         full_name: auth.user.full_name,
+        phone: auth.user.phone,
+        avatar_path: auth.user.avatar_path,
         must_change_password: auth.user.must_change_password,
         role: ctx.uiRole,
         v2_role: ctx.v2Role,
         family_owner_id: ctx.familyId,
         family_name: ctx.familyName,
+        family_lineage_name: ctx.familyLineageName,
+        family_hometown: ctx.familyHometown,
+        family_avatar_url: ctx.familyAvatarUrl,
         plan: planCompat,
         plan_code: ctx.planCode,
         member_limit: ctx.memberLimit,
@@ -420,14 +433,13 @@ export class V2WorkspaceService {
     const ctx = await this.resolveFamilyContext(familyId, auth.user.id);
     const members = await this.loadFamilyMembers(ctx.familyId, ctx.canEditTree);
     const familyRow = (
-      await this.db.query<{ ancestral_house_name: string | null; ancestral_house_address: string | null }>(
-        'SELECT ancestral_house_name, ancestral_house_address FROM public.families WHERE id = $1',
+      await this.db.query<{ ancestral_house_name: string | null }>(
+        'SELECT ancestral_house_name FROM public.families WHERE id = $1',
         [ctx.familyId],
       )
     ).rows[0];
     const place =
       familyRow?.ancestral_house_name ||
-      familyRow?.ancestral_house_address ||
       'Nhà thờ gia đình';
 
     const prep = await this.loadPreparationsMap(ctx.familyId);
@@ -949,7 +961,7 @@ export class V2WorkspaceService {
       memories: rows.map((r) => ({
         id: r.id,
         occasionKey: r.event_id ?? 'chung',
-        occasionTitle: r.title,
+        occasionTitle: r.event_id ? r.title : 'Ký ức gia đình',
         author: r.author_name,
         authorId: r.author_id ?? '',
         createdAt: r.created_at,
@@ -969,11 +981,30 @@ export class V2WorkspaceService {
 
   async createMemory(
     auth: V2AuthContext,
-    body: { title: string; content: string },
+    body: {
+      title: string;
+      content: string;
+      occasionKey?: string;
+      occasion_key?: string;
+      occasionTitle?: string;
+      occasion_title?: string;
+      media?: Array<{
+        kind?: string;
+        name?: string;
+        url?: string;
+        mime_type?: string;
+        size?: number;
+      }>;
+    },
     familyId?: string,
   ) {
     const ctx = await this.resolveFamilyContext(familyId, auth.user.id);
     const id = randomUUID();
+    const occasionKey = (body.occasionKey ?? body.occasion_key)?.trim() || 'chung';
+    const occasionTitle =
+      occasionKey === 'chung'
+        ? 'Ký ức gia đình'
+        : (body.occasionTitle ?? body.occasion_title)?.trim() || 'Ký ức gia đình';
     const row = (
       await this.db.query<{ created_at: string; updated_at: string }>(
         `INSERT INTO public.family_memories (id, family_id, author_id, author_name, title, content)
@@ -982,16 +1013,51 @@ export class V2WorkspaceService {
         [id, ctx.familyId, auth.user.id, auth.user.full_name, body.title.trim(), body.content.trim()],
       )
     ).rows[0];
+
+    const savedMedia: Array<{
+      id: string;
+      kind: string;
+      name: string;
+      path: string;
+      url: string;
+      mime_type: string;
+      size: number;
+    }> = [];
+
+    const items = Array.isArray(body.media) ? body.media : [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item?.url) continue;
+      const mediaId = randomUUID();
+      const kind = item.kind === 'video' ? 'video' : 'image';
+      const mimeType = item.mime_type || (kind === 'video' ? 'video/mp4' : 'image/jpeg');
+      const sizeBytes = Number(item.size) || item.url.length;
+      await this.db.query(
+        `INSERT INTO public.family_memory_media (id, memory_id, family_id, kind, storage_path, mime_type, size_bytes, sort_order)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [mediaId, id, ctx.familyId, kind, item.url, mimeType, sizeBytes, i],
+      );
+      savedMedia.push({
+        id: mediaId,
+        kind,
+        name: item.name || `media-${i + 1}`,
+        path: item.url,
+        url: item.url,
+        mime_type: mimeType,
+        size: sizeBytes,
+      });
+    }
+
     return {
       id,
-      occasionKey: 'chung',
-      occasionTitle: body.title.trim(),
+      occasionKey,
+      occasionTitle,
       author: auth.user.full_name,
       authorId: auth.user.id,
       createdAt: row.created_at,
       title: body.title.trim(),
       content: body.content.trim(),
-      media: [],
+      media: savedMedia,
       likes: 0,
       liked: false,
     };
@@ -1029,7 +1095,17 @@ export class V2WorkspaceService {
   async updateMemory(
     auth: V2AuthContext,
     memoryId: string,
-    body: { title?: string; content?: string },
+    body: {
+      title?: string;
+      content?: string;
+      media?: Array<{
+        kind?: string;
+        name?: string;
+        url?: string;
+        mime_type?: string;
+        size?: number;
+      }>;
+    },
     familyId?: string,
   ) {
     const ctx = await this.resolveFamilyContext(familyId, auth.user.id);
@@ -1051,6 +1127,24 @@ export class V2WorkspaceService {
        WHERE id = $3 AND family_id = $4`,
       [body.title?.trim() ?? null, body.content?.trim() ?? null, memoryId, ctx.familyId],
     );
+    if (Array.isArray(body.media)) {
+      await this.db.query(
+        'DELETE FROM public.family_memory_media WHERE memory_id = $1 AND family_id = $2',
+        [memoryId, ctx.familyId],
+      );
+      for (let i = 0; i < body.media.length; i++) {
+        const item = body.media[i];
+        if (!item?.url) continue;
+        const kind = item.kind === 'video' ? 'video' : 'image';
+        const mimeType = item.mime_type || (kind === 'video' ? 'video/mp4' : 'image/jpeg');
+        const sizeBytes = Number(item.size) || item.url.length;
+        await this.db.query(
+          `INSERT INTO public.family_memory_media (id, memory_id, family_id, kind, storage_path, mime_type, size_bytes, sort_order)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [randomUUID(), memoryId, ctx.familyId, kind, item.url, mimeType, sizeBytes, i],
+        );
+      }
+    }
     const list = await this.listMemories(auth, 1, 50, ctx.familyId);
     return list.memories.find((m) => m.id === memoryId) ?? { id: memoryId };
   }
@@ -1111,7 +1205,7 @@ export class V2WorkspaceService {
 
   async inviteAccount(
     auth: V2AuthContext,
-    body: { email: string; full_name: string; role: 'Admin' | 'Member' },
+    body: { email: string; full_name?: string; role: 'Admin' | 'Member' },
     familyId?: string,
   ) {
     const ctx = await this.resolveFamilyContext(familyId, auth.user.id);
@@ -1121,13 +1215,6 @@ export class V2WorkspaceService {
       });
     }
     const email = body.email?.trim().toLowerCase() ?? '';
-    const fullName = body.full_name?.trim() ?? '';
-    if (!fullName) {
-      throwV2Error(HttpStatus.BAD_REQUEST, 'Vui lòng nhập họ và tên.', {
-        code: 'INVALID_FULL_NAME',
-        field: 'full_name',
-      });
-    }
     if (!email || !EMAIL_RE.test(email)) {
       throwV2Error(HttpStatus.BAD_REQUEST, 'Vui lòng nhập email hợp lệ.', {
         code: 'INVALID_EMAIL',
@@ -1151,34 +1238,53 @@ export class V2WorkspaceService {
       );
     }
 
+    const v2Role = body.role === 'Admin' ? 'admin' : 'member';
     const existing = (
-      await this.db.query<{ id: string }>(
-        'SELECT id FROM public.user_profiles WHERE lower(email) = $1',
+      await this.db.query<{ id: string; email_verified_at: string | null }>(
+        'SELECT id, email_verified_at::text FROM public.user_profiles WHERE lower(email) = $1',
         [email],
       )
     ).rows[0];
-    let targetUserId = existing?.id;
-    let tempPassword: string | null = null;
-    if (!targetUserId) {
-      targetUserId = randomUUID();
-      tempPassword = `Hh${randomBytes(3).toString('hex')}!9`;
-      await this.db.query(
-        'INSERT INTO public.user_profiles (id, email, full_name, email_verified_at) VALUES ($1, $2, $3, now())',
-        [targetUserId, email, fullName],
-      );
-      await this.db.query(
-        'INSERT INTO private.local_auth_credentials (user_id, password_hash, must_change_password) VALUES ($1, $2, true)',
-        [targetUserId, hashPasswordLocal(tempPassword)],
-      );
+    if (existing?.email_verified_at) {
+      const existingMember = (
+        await this.db.query<{ status: string }>(
+          'SELECT status FROM public.family_memberships WHERE family_id = $1 AND user_id = $2',
+          [ctx.familyId, existing.id],
+        )
+      ).rows[0];
+      if (existingMember && existingMember.status !== 'removed') {
+        throwV2Error(
+          HttpStatus.CONFLICT,
+          'Người dùng với email này đã tham gia gia phả rồi.',
+          { code: 'ALREADY_MEMBER', field: 'email' },
+        );
+      }
     }
-    const v2Role = body.role === 'Admin' ? 'admin' : 'member';
+
+    const code = `HH-${randomBytes(3).toString('hex').toUpperCase()}`;
+    const tokenHash = createHash('sha256').update(code).digest('hex');
     await this.db.query(
-      `INSERT INTO public.family_memberships (family_id, user_id, role, status, invited_by)
-       VALUES ($1, $2, $3, 'active', $4)
-       ON CONFLICT (family_id, user_id) DO UPDATE SET role = EXCLUDED.role, status = 'active', updated_at = now()`,
-      [ctx.familyId, targetUserId, v2Role, auth.user.id],
+      `INSERT INTO public.family_invitations (family_id, invite_type, email, target_role, token_hash, max_uses, expires_at, created_by)
+       VALUES ($1, 'email_link', $2, $3, $4, 1, now() + interval '7 days', $5)`,
+      [ctx.familyId, email, v2Role, tokenHash, auth.user.id],
     );
-    return { ok: true, created: Boolean(tempPassword), temp_password: tempPassword };
+
+    const inviteUrl = `${this.mail.getPublicAppUrl()}/invite?code=${code}`;
+    const mailRes = await this.mail.sendFamilyInviteEmail({
+      to: email,
+      familyName: ctx.familyName,
+      inviterName: auth.user.full_name || auth.user.email || 'Quản trị gia phả',
+      inviteUrl,
+      code,
+      roleLabel: v2Role === 'admin' ? 'Quản trị gia phả' : 'Thành viên gia đình',
+    });
+
+    return {
+      ok: true,
+      email_sent: mailRes.sent,
+      invite_url: inviteUrl,
+      invite_code: code,
+    };
   }
 
   async updateAccount(
