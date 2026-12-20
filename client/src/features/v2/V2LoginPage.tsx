@@ -18,7 +18,7 @@ interface V2LoginPageProps {
   onForgotPassword: () => void
   onServices: () => void
   onNeedVerifyEmail: (email: string) => void
-  onSuccess: (session: V2Session, families: V2FamilySummary[]) => void
+  onSuccess: (session: V2Session, families: V2FamilySummary[]) => Promise<void> | void
   initialNotice?: string
 }
 
@@ -84,7 +84,7 @@ export default function V2LoginPage({
     setSubmitting(true)
     try {
       const res = await v2AuthApi.login(trimmedEmail, password)
-      onSuccess(res.session, res.families)
+      await onSuccess(res.session, res.families)
     } catch (err) {
       if (err instanceof V2ApiError) {
         if (err.code === 'LOGIN_TEMP_BANNED' && err.retryAfterSeconds) {

@@ -381,7 +381,7 @@ export default function App() {
         initialVerifyEmail={verifyEmail}
         onHome={() => setView('landing')}
         onLogin={() => setView('login')}
-        onVerified={(s, f) => { setVerifyEmail(''); void handleV2AuthSuccess(s, f) }}
+        onVerified={(s, f) => { setVerifyEmail(''); return handleV2AuthSuccess(s, f) }}
       />
     )
   }
@@ -390,7 +390,7 @@ export default function App() {
     return (
       <V2ForgotPasswordPage
         onBackToLogin={() => setView('login')}
-        onSuccess={(s, f) => { void handleV2AuthSuccess(s, f) }}
+        onSuccess={(s, f) => handleV2AuthSuccess(s, f)}
       />
     )
   }
@@ -404,7 +404,7 @@ export default function App() {
         onForgotPassword={() => setView('forgotPassword')}
         onServices={() => setView('services')}
         onNeedVerifyEmail={(email) => { setVerifyEmail(email); setView('signup') }}
-        onSuccess={(s, f) => { void handleV2AuthSuccess(s, f) }}
+        onSuccess={(s, f) => handleV2AuthSuccess(s, f)}
       />
     )
   }

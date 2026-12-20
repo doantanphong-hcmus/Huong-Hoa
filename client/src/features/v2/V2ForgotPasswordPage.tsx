@@ -8,7 +8,7 @@ export default function V2ForgotPasswordPage({
   onSuccess,
 }: {
   onBackToLogin: () => void
-  onSuccess: (session: V2Session, families: V2FamilySummary[]) => void
+  onSuccess: (session: V2Session, families: V2FamilySummary[]) => Promise<void> | void
 }) {
   const [step, setStep] = useState<'email' | 'reset'>('email')
   const [email, setEmail] = useState('')
@@ -82,7 +82,7 @@ export default function V2ForgotPasswordPage({
         password,
         confirm_password: confirm,
       })
-      onSuccess(res.session, res.families)
+      await onSuccess(res.session, res.families)
     } catch (err) {
       if (err instanceof V2ApiError && err.field) {
         setFieldErrors({ [err.field]: err.message })

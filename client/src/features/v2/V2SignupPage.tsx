@@ -12,7 +12,7 @@ interface V2SignupPageProps {
   initialVerifyEmail?: string
   onHome: () => void
   onLogin: () => void
-  onVerified: (session: V2Session, families: V2FamilySummary[]) => void
+  onVerified: (session: V2Session, families: V2FamilySummary[]) => Promise<void> | void
 }
 
 export default function V2SignupPage({
@@ -119,7 +119,7 @@ export default function V2SignupPage({
     setFormError('')
     try {
       const res = await v2AuthApi.verifyOtp(email.trim(), otp.trim())
-      onVerified(res.session, res.families)
+      await onVerified(res.session, res.families)
     } catch (err) {
       if (err instanceof V2ApiError) {
         setFieldErrors({ otp: err.message })
