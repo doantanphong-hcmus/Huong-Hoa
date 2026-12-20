@@ -9,6 +9,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { FamilyModule } from './family/family.module.js';
+import { LocalDbModule } from './local-db/local-db.module.js';
 import { MemoriesModule } from './memories/memories.module.js';
 import { PlansModule } from './plans/plans.module.js';
 import { PreparationsModule } from './preparations/preparations.module.js';
@@ -19,6 +20,7 @@ import {
   isThrottleDisabled,
 } from './security/throttle.config.js';
 import { SupabaseModule } from './supabase/supabase.module.js';
+import { V2Module } from './v2/v2.module.js';
 
 const configModule = ConfigModule.forRoot({
   isGlobal: true,
@@ -65,12 +67,14 @@ export const ObserveInstrument = observeSetup?.ObserveInstrument;
         ]
       : []),
     SupabaseModule,
+    LocalDbModule,
     AuthModule,
     AccountsModule,
     FamilyModule,
     PreparationsModule,
     MemoriesModule,
     PlansModule,
+    V2Module,
   ],
   controllers: [AppController],
   providers: [

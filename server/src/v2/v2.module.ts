@@ -1,0 +1,15 @@
+import { Module } from '@nestjs/common';
+import { V2AuthController } from './auth/v2-auth.controller.js';
+import { V2AuthGuard } from './auth/v2-auth.guard.js';
+import { V2AuthService } from './auth/v2-auth.service.js';
+import { V2BillingController } from './billing/v2-billing.controller.js';
+import { V2BillingService } from './billing/v2-billing.service.js';
+import { V2FamiliesController } from './families/v2-families.controller.js';
+import { V2FamiliesService } from './families/v2-families.service.js';
+
+@Module({
+  controllers: [V2AuthController, V2FamiliesController, V2BillingController],
+  providers: [V2AuthService, V2AuthGuard, V2FamiliesService, V2BillingService],
+  exports: [V2AuthService, V2AuthGuard, V2FamiliesService, V2BillingService],
+})
+export class V2Module {}
