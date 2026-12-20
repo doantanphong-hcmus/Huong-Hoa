@@ -86,12 +86,12 @@ function Header({ onLogin, onServices, onBuy, onScrollSlide }: HeaderProps) {
         <button type="button" onClick={() => { setMenuOpen(false); onServices() }}>DỊCH VỤ</button>
         <button type="button" onClick={() => navigateSlide(3)}>CỘNG ĐỒNG</button>
         <div className="nav__mobile-actions">
-          <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
+          <button className="button button--primary" type="button" onClick={onBuy}>Dùng thử miễn phí</button>
           <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
         </div>
       </nav>
       <div className="header__actions">
-        <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
+        <button className="button button--primary" type="button" onClick={onBuy}>Dùng thử miễn phí</button>
         <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
         <button className="icon-button header__search" type="button" aria-label="Khám phá câu chuyện" onClick={() => navigateSlide(1)}><img src={searchIcon} alt="" /></button>
         <button className="icon-button header__menu" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenuOpen(!menuOpen)}>
@@ -319,10 +319,10 @@ function Footer({ onServices, onBuy, onScrollSlide, onScrollFooter }: FooterProp
             <button type="button" onClick={onServices}>Phân quyền thành viên</button>
           </FooterColumn>
           <FooterColumn title="Dịch vụ">
-            <button type="button" onClick={onServices}>Gói gia đình nhỏ</button>
-            <button type="button" onClick={onServices}>Gói đại gia đình</button>
-            <button type="button" onClick={onServices}>Pay as you go</button>
-            <button type="button" onClick={onBuy}>Mua tài khoản</button>
+            <button type="button" onClick={onServices}>Gói Gia Đình (Miễn phí)</button>
+            <button type="button" onClick={onServices}>Gói Gia Tộc</button>
+            <button type="button" onClick={onServices}>Gói Nhà Thờ Tổ</button>
+            <button type="button" onClick={onBuy}>Dùng thử miễn phí</button>
           </FooterColumn>
           <FooterColumn title="Liên hệ">
             <div className="contact"><img src={mapPinIcon} alt="" /><span>TP. Hồ Chí Minh, Việt Nam</span></div>
