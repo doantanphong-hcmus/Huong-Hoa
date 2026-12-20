@@ -16,6 +16,7 @@ import V2InvitePage from '../features/v2/V2InvitePage'
 import V2LoginPage from '../features/v2/V2LoginPage'
 import V2OnboardingPage from '../features/v2/V2OnboardingPage'
 import V2PayForMePage from '../features/v2/V2PayForMePage'
+import V2RsvpPublicPage from '../features/v2/V2RsvpPublicPage'
 import V2ServicesPage from '../features/v2/V2ServicesPage'
 import V2SignupPage from '../features/v2/V2SignupPage'
 import type { PublicHeaderProps } from '../components/PublicHeader'
@@ -96,17 +97,26 @@ function pathForView(
   session: AuthSession | null,
   payToken?: string,
   inviteCode?: string,
+  rsvpToken?: string,
+  preparationId?: string,
 ): string {
   if (view === 'payForMe' && payToken) return `/pay/${encodeURIComponent(payToken)}`
+  if (view === 'rsvp' && rsvpToken) return `/rsvp/${encodeURIComponent(rsvpToken)}`
   if (view === 'invite') return inviteCode ? `/invite?code=${encodeURIComponent(inviteCode)}` : '/invite'
   const staticPath = STATIC_VIEW_PATHS[view]
   if (staticPath) return staticPath
   const subPath = FAMILY_SUB_PATHS[view]
-  if (subPath) return `/dashboard/${extractFamilySlug(currentPathname, session)}/${subPath}`
+  if (subPath) {
+    const base = `/dashboard/${extractFamilySlug(currentPathname, session)}/${subPath}`
+    if (view === 'preparation' && preparationId) {
+      return `${base}/${encodeURIComponent(preparationId)}`
+    }
+    return base
+  }
   return '/'
 }
 
-function viewFromPath(pathname: string, search = ''): { view: AppView; payToken?: string; inviteCode?: string } {
+function viewFromPath(pathname: string, search = ''): { view: AppView; payToken?: string; inviteCode?: string; rsvpToken?: string; preparationId?: string } {
   const normalized = pathname.replace(/\/+$/, '') || '/'
   if (normalized === '/') return { view: 'landing' }
   if (normalized === '/login') return { view: 'login' }
@@ -123,6 +133,10 @@ function viewFromPath(pathname: string, search = ''): { view: AppView; payToken?
   }
   const payMatch = normalized.match(/^\/pay\/([^/]+)$/)
   if (payMatch) return { view: 'payForMe', payToken: decodeURIComponent(payMatch[1]) }
+  const rsvpMatch = normalized.match(/^\/rsvp\/([^/]+)$/)
+  if (rsvpMatch) return { view: 'rsvp', rsvpToken: decodeURIComponent(rsvpMatch[1]) }
+  const prepDetailMatch = normalized.match(/^\/dashboard\/[^/]+\/preparation\/([^/]+)$/)
+  if (prepDetailMatch) return { view: 'preparation', preparationId: decodeURIComponent(prepDetailMatch[1]) }
   const match = normalized.match(/^\/dashboard\/[^/]+\/(family|calendar|preparation|memories|accounts|billing|checkout)$/)
   if (match) return { view: match[1] as AppView }
   return { view: 'landing' }
@@ -149,6 +163,7 @@ export default function App() {
   const initialRoute = viewFromPath(window.location.pathname, window.location.search)
   const [view, setView] = useState<AppView>(initialRoute.view)
   const [payToken, setPayToken] = useState(initialRoute.payToken ?? '')
+  const [rsvpToken, setRsvpToken] = useState(initialRoute.rsvpToken ?? '')
   const [inviteCode, setInviteCode] = useState(initialRoute.inviteCode ?? '')
   const [pendingInviteCode, setPendingInviteCode] = useState('')
   const [checkoutIntent, setCheckoutIntent] = useState<CheckoutIntent | null>(null)
@@ -159,7 +174,7 @@ export default function App() {
   const [family, setFamily] = useState<FamilyMemberRecord[]>([])
   const [familyError, setFamilyError] = useState('')
   const [occasions, setOccasions] = useState<MemorialEvent[]>([])
-  const [preparationId, setPreparationId] = useState('')
+  const [preparationId, setPreparationId] = useState(initialRoute.preparationId ?? '')
   const openPlan = (id: string) => { setPreparationId(id); setView('preparation') }
   const [calendarYear, setCalendarYear] = useState(new Date().getFullYear())
   const [calendarError, setCalendarError] = useState('')
@@ -179,25 +194,27 @@ export default function App() {
       const next = viewFromPath(window.location.pathname, window.location.search)
       setView(next.view)
       if (next.payToken) setPayToken(next.payToken)
+      if (next.rsvpToken) setRsvpToken(next.rsvpToken)
       if (next.inviteCode !== undefined) setInviteCode(next.inviteCode)
+      setPreparationId(next.preparationId ?? '')
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
   useEffect(() => {
-    if (view === 'payForMe') return
+    if (view === 'payForMe' || view === 'rsvp') return
     if (!checkingSession && !session && PROTECTED_VIEWS.has(view)) {
       intendedView.current = view
       setView('login')
       return
     }
-    const targetPath = pathForView(view, window.location.pathname, session, payToken, inviteCode)
+    const targetPath = pathForView(view, window.location.pathname, session, payToken, inviteCode, rsvpToken, preparationId)
     const currentFull = `${window.location.pathname}${window.location.search}`
     if (currentFull !== targetPath) {
       window.history.pushState(null, '', targetPath)
     }
-  }, [view, session, checkingSession, payToken, inviteCode])
+  }, [view, session, checkingSession, payToken, inviteCode, rsvpToken, preparationId])
 
   const updateOccasion: UpdateOccasion = useCallback((id, updater) => {
     setOccasions((items) => items.map((item) => (item.id ?? item.date) === id ? updater(item) : item))
@@ -255,7 +272,10 @@ export default function App() {
   useEffect(() => {
     const accountChanged = calendarCache.current?.userId !== userId
     if (accountChanged || !userId) {
-      setFamily([]); setFamilyError(''); setOccasions([]); setPreparationId('')
+      setFamily([]); setFamilyError(''); setOccasions([])
+      if (calendarCache.current && accountChanged) {
+        setPreparationId('')
+      }
       setCalendarWarnings([]); setCalendarError(''); setCalendarFailed(false); setCalendarLoading(false)
       familyLoadedAt.current = 0
     }
@@ -452,6 +472,10 @@ export default function App() {
     return <V2PayForMePage publicToken={payToken} onHome={() => setView('landing')} />
   }
 
+  if (view === 'rsvp') {
+    return <V2RsvpPublicPage token={rsvpToken} onHome={() => setView('landing')} />
+  }
+
   if (checkingSession) return <main className="p-8">Đang kiểm tra phiên đăng nhập…</main>
 
   if (view === 'invite') {
@@ -624,7 +648,7 @@ export default function App() {
 
   if (view === 'home') return <HomePage user={session.user} calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'calendar') return <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} family={family} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'preparation') return <PreparationPage user={session.user} initialId={preparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'preparation') return <PreparationPage user={session.user} initialId={preparationId} onSelectEvent={setPreparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'family') return <FamilyPage user={session.user} members={family} occasions={occasions} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
   if (view === 'memories') return <MemoriesPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
 

@@ -1,679 +1,448 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { Dispatch, SetStateAction } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
-import { preparationsApi } from '../../lib/api'
 import type { AuthUser } from '../../lib/api'
-import { canToggleMemorialTask, formatTaskAssignee, splitByStatus, validateHouseholdInput } from '../../data/preparation'
-import type { Household, MemorialEvent, MemorialTask, Navigate, PreparationAssignee, UpdateOccasion } from '../../types/app'
-
-type ModalType = 'task' | 'edit-task' | 'household' | 'edit-household' | 'invite' | 'feedback'
-
-interface PreparationModalState {
-  type: ModalType
-  task?: MemorialTask
-  household?: Household
-}
-
-interface PreparationDraft {
-  title?: string
-  due?: string
-  assigned_to?: string
-  name?: string
-  response?: string
-  people?: string | number
-}
-
-interface PreparationModalProps {
-  modal: PreparationModalState
-  draft: PreparationDraft
-  assignees: PreparationAssignee[]
-  error: string
-  saving: boolean
-  setDraft: Dispatch<SetStateAction<PreparationDraft>>
-  setError: (msg: string) => void
-  onClose: () => void
-  onSave: () => void
-}
-
-function PreparationModal({ modal, draft, assignees, error, saving, setDraft, setError, onClose, onSave }: PreparationModalProps) {
-  const isTask = modal.type === 'task' || modal.type === 'edit-task'
-  const isHousehold = modal.type === 'household' || modal.type === 'edit-household'
-  const isInvite = modal.type === 'invite'
-  const title = modal.type === 'task'
-    ? 'Thêm việc'
-    : modal.type === 'edit-task'
-      ? 'Sửa công việc'
-      : modal.type === 'household'
-        ? 'Thêm hộ gia đình'
-        : modal.type === 'edit-household'
-          ? 'Sửa tên hộ gia đình'
-          : isInvite
-            ? 'Ghi đã mời'
-            : 'Ghi phản hồi'
-
-  return (
-    <div
-      className="prep-modal-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="prep-modal-title"
-      onKeyDown={(event) => { if (event.key === 'Escape' && !saving) onClose() }}
-      onMouseDown={(event) => event.target === event.currentTarget && !saving && onClose()}
-    >
-      <form className="prep-modal" noValidate onSubmit={(event) => { event.preventDefault(); onSave() }}>
-        <h2 id="prep-modal-title">{title}</h2>
-        {isTask && (
-          <>
-            <label>
-              Tên việc
-              <input
-                autoFocus
-                disabled={saving}
-                value={draft.title ?? ''}
-                onChange={(event) => { setError(''); setDraft({ ...draft, title: event.target.value }) }}
-                placeholder="Ví dụ: Đặt bánh tét, mua hoa huệ"
-                maxLength={120}
-              />
-            </label>
-            <label>
-              Hạn làm (không bắt buộc)
-              <input
-                disabled={saving}
-                value={draft.due ?? ''}
-                onChange={(event) => { setError(''); setDraft({ ...draft, due: event.target.value }) }}
-                placeholder="12/12/2026"
-                maxLength={30}
-              />
-            </label>
-            <label>
-              Người phụ trách (không bắt buộc)
-              <select
-                disabled={saving}
-                value={draft.assigned_to ?? ''}
-                onChange={(event) => { setError(''); setDraft({ ...draft, assigned_to: event.target.value }) }}
-              >
-                <option value="">Chưa phân công</option>
-                {assignees.map((member) => (
-                  <option key={member.user_id} value={member.user_id}>
-                    {member.full_name} ({member.role})
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
-        )}
-        {isHousehold && (
-          <label>
-            Tên hộ gia đình
-            <input
-              autoFocus
-              disabled={saving}
-              value={draft.name ?? ''}
-              onChange={(event) => { setError(''); setDraft({ ...draft, name: event.target.value }) }}
-              placeholder="Ví dụ: Nhà cô Sáu"
-              maxLength={100}
-            />
-          </label>
-        )}
-        {(isInvite || modal.type === 'feedback') && (
-          <>
-            <strong className="prep-modal__house">{modal.household?.name}</strong>
-            <label>
-              Phản hồi
-              <select
-                disabled={saving}
-                value={draft.response ?? 'Chưa trả lời'}
-                onChange={(event) => {
-                  setError('')
-                  const nextResponse = event.target.value
-                  setDraft({
-                    ...draft,
-                    response: nextResponse,
-                    people: nextResponse === 'Có về' ? (draft.people || 1) : '',
-                  })
-                }}
-              >
-                <option>Chưa trả lời</option>
-                <option>Có về</option>
-                <option>Không về</option>
-              </select>
-            </label>
-            {draft.response === 'Có về' && (
-              <label>
-                Số người tham dự
-                <input
-                  type="number"
-                  min="1"
-                  max="50"
-                  disabled={saving}
-                  value={draft.people ?? ''}
-                  onChange={(event) => { setError(''); setDraft({ ...draft, people: event.target.value }) }}
-                />
-              </label>
-            )}
-          </>
-        )}
-        {error && <p className="prep-modal__error" role="alert">{error}</p>}
-        <div className="prep-modal__actions">
-          <button type="button" disabled={saving} onClick={onClose}>Hủy</button>
-          <button type="submit" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu'}</button>
-        </div>
-      </form>
-    </div>
-  )
-}
+import {
+  v2EventsApi,
+  type V2EventDetailResponse,
+  type V2EventSuggestion,
+  type V2EventSummary,
+} from '../../lib/v2Api'
+import type { MemorialEvent, Navigate, UpdateOccasion } from '../../types/app'
+import CreateEventModal from './CreateEventModal'
+import EventDetailView from './EventDetailView'
 
 interface PreparationPageProps {
-  initialId: string
   user: AuthUser
+  initialId: string
+  onSelectEvent?: (eventId: string) => void
   occasions: MemorialEvent[]
   onUpdateOccasion: UpdateOccasion
   onNavigate: Navigate
   onLogout: () => void
 }
 
-export default function PreparationPage({ user, initialId, occasions, onUpdateOccasion, onNavigate, onLogout }: PreparationPageProps) {
-  const isAdmin = user.role === 'Admin'
-  const [tab, setTab] = useState<'tasks' | 'guests'>('tasks')
-  const [doneOpen, setDoneOpen] = useState(false)
-  const [invitedOpen, setInvitedOpen] = useState(true)
-  const [modal, setModal] = useState<PreparationModalState | null>(null)
-  const [draft, setDraft] = useState<PreparationDraft>({})
-  const [modalError, setModalError] = useState('')
-  const [modalSaving, setModalSaving] = useState(false)
-  const [loadingList, setLoadingList] = useState(false)
-  const [actionError, setActionError] = useState('')
-  const [busyItemId, setBusyItemId] = useState<string | null>(null)
-  const [toast, setToast] = useState<MemorialTask | null>(null)
-  const [assignees, setAssignees] = useState<PreparationAssignee[]>([])
+type HubTab = 'active' | 'suggestions' | 'history'
 
-  const sortedOccasions = useMemo(() => {
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    const todayTime = today.getTime()
-    return [...occasions].sort((a, b) => {
-      const aTime = new Date(`${a.date}T00:00:00`).getTime()
-      const bTime = new Date(`${b.date}T00:00:00`).getTime()
-      const aUpcoming = aTime >= todayTime
-      const bUpcoming = bTime >= todayTime
-      if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1
-      return aUpcoming ? aTime - bTime : bTime - aTime
-    })
-  }, [occasions])
+const STATUS_TEXT: Record<V2EventSummary['status'], string> = {
+  planned: 'Lên kế hoạch',
+  preparing: 'Đang chuẩn bị',
+  completed: 'Đã hoàn tất',
+  postponed: 'Tạm hoãn',
+  cancelled: 'Đã hủy',
+}
 
-  const [occasionDate, setOccasionDate] = useState(() => initialId || '')
+function formatDayMonth(iso: string): string {
+  const parts = iso.split('-')
+  if (parts.length !== 3) return iso
+  return `${parts[2]}/${parts[1]}`
+}
 
-  useEffect(() => {
-    if (!sortedOccasions.length) return
-    const exists = sortedOccasions.some((item) => (item.id ?? item.date) === occasionDate)
-    if (!occasionDate || !exists) {
-      setOccasionDate(initialId || (sortedOccasions[0].id ?? sortedOccasions[0].date))
-    }
-  }, [sortedOccasions, occasionDate, initialId])
+function daysUntil(iso: string): number {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const target = new Date(`${iso}T00:00:00`)
+  return Math.round((target.getTime() - today.getTime()) / (24 * 60 * 60 * 1000))
+}
 
-  useEffect(() => {
-    if (!toast) return undefined
-    const timer = window.setTimeout(() => setToast(null), 5000)
-    return () => window.clearTimeout(timer)
-  }, [toast])
+function countdownText(iso: string): { text: string; urgent: boolean } {
+  const diff = daysUntil(iso)
+  if (diff === 0) return { text: 'Hôm nay', urgent: true }
+  if (diff > 0 && diff <= 14) return { text: `Còn ${diff} ngày`, urgent: true }
+  if (diff > 14) return { text: `Còn ${diff} ngày`, urgent: false }
+  return { text: `Đã qua ${Math.abs(diff)} ngày`, urgent: false }
+}
+
+export default function PreparationPage({
+  user,
+  initialId,
+  onSelectEvent,
+  occasions,
+  onNavigate,
+  onLogout,
+}: PreparationPageProps) {
+  const familyId = user.family_owner_id ?? ''
+  const currentYear = new Date().getFullYear()
+  const [year, setYear] = useState(currentYear)
+  const [hubTab, setHubTab] = useState<HubTab>('active')
+
+  const [events, setEvents] = useState<V2EventSummary[]>([])
+  const [suggestions, setSuggestions] = useState<V2EventSuggestion[]>([])
+  const [pastEvents, setPastEvents] = useState<Array<{ id: string; title: string; solar_year: number; main_solar_date: string }>>([])
+  const [canEdit, setCanEdit] = useState(user.role === 'Admin')
+  const [features, setFeatures] = useState<Record<string, boolean>>({})
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  const [selectedEventId, setSelectedEventId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<V2EventDetailResponse | null>(null)
+  const [loadingDetail, setLoadingDetail] = useState(false)
+
+  const [createModalOpen, setCreateModalOpen] = useState(false)
+  const [prefillSuggestion, setPrefillSuggestion] = useState<V2EventSuggestion | null>(null)
+  const [handledInitialId, setHandledInitialId] = useState('')
 
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
     window.scrollTo(0, 0)
-    return () => {
-      document.documentElement.classList.remove('home-is-open')
-    }
+    return () => { document.documentElement.classList.remove('home-is-open') }
   }, [])
 
-  const occasion = sortedOccasions.find((item) => (item.id ?? item.date) === occasionDate) ?? sortedOccasions[0]
-  const occasionKey = occasion ? (occasion.id ?? occasion.date) : ''
+  const loadHub = useCallback(async (targetYear: number) => {
+    if (!familyId) return
+    setLoading(true)
+    setError('')
+    try {
+      const listRes = await v2EventsApi.list(familyId, targetYear)
+      setEvents(listRes.events)
+      setSuggestions(listRes.suggestions)
+      setPastEvents(listRes.past_events)
+      setCanEdit(listRes.can_edit)
+      setFeatures(listRes.features)
+      const activeCount = listRes.events.filter((e) => e.status !== 'completed' && e.status !== 'cancelled').length
+      if (activeCount === 0 && listRes.suggestions.length > 0) {
+        setHubTab((cur) => (cur === 'active' ? 'suggestions' : cur))
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Chưa tải được danh sách lễ giỗ.')
+    } finally {
+      setLoading(false)
+    }
+  }, [familyId])
 
   useEffect(() => {
-    let active = true
-    void preparationsApi.listAssignees().then((rows) => {
-      if (active) setAssignees(rows)
-    }).catch(() => {
-      // Giữ danh sách rỗng nếu chưa tải được thành viên phụ trách.
-    })
-    return () => { active = false }
-  }, [])
+    void loadHub(year)
+  }, [loadHub, year])
+
+  const openEventDetail = useCallback(async (eventId: string) => {
+    if (!familyId) return
+    setSelectedEventId(eventId)
+    onSelectEvent?.(eventId)
+    setLoadingDetail(true)
+    setError('')
+    try {
+      const res = await v2EventsApi.getDetail(familyId, eventId)
+      setDetail(res)
+      window.scrollTo(0, 0)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Chưa tải được chi tiết dịp giỗ.')
+      setSelectedEventId(null)
+      onSelectEvent?.('')
+    } finally {
+      setLoadingDetail(false)
+    }
+  }, [familyId, onSelectEvent])
 
   useEffect(() => {
-    if (!occasionKey) return
-    let active = true
-    setLoadingList(true)
-    setActionError('')
-    void preparationsApi.list(occasionKey).then((result) => {
-      if (!active) return
-      onUpdateOccasion(occasionKey, (item) => ({
-        ...item,
-        tasks: result.tasks,
-        households: result.households,
-      }))
-    }).catch((error: unknown) => {
-      if (!active) return
-      setActionError(error instanceof Error ? error.message : 'Chưa tải được danh sách chuẩn bị lễ.')
-    }).finally(() => {
-      if (active) setLoadingList(false)
-    })
-    return () => { active = false }
-  }, [occasionKey, onUpdateOccasion])
-
-  const tasks = occasion?.tasks ?? []
-  const households = occasion?.households ?? []
-  const [pendingTasks, doneTasks] = splitByStatus(tasks)
-  const [pendingHomes, invitedHomes] = splitByStatus(households, 'invited')
-
-  const openModal = (type: ModalType, target?: { task?: MemorialTask; household?: Household }) => {
-    if (!isAdmin) return
-    setModalError('')
-    setModal({ type, task: target?.task, household: target?.household })
-    if (type === 'task') setDraft({ title: '', due: '', assigned_to: '' })
-    else if (type === 'edit-task') setDraft({ title: target?.task?.title ?? '', due: target?.task?.due ?? '', assigned_to: target?.task?.assigned_to ?? '' })
-    else if (type === 'household') setDraft({ name: '' })
-    else if (type === 'edit-household') setDraft({ name: target?.household?.name ?? '' })
-    else setDraft({ response: target?.household?.response || 'Chưa trả lời', people: target?.household?.people || 1 })
-  }
-
-  const updateItems = <K extends 'tasks' | 'households'>(key: K, updater: (items: MemorialEvent[K]) => MemorialEvent[K]) => {
-    if (!occasionKey) return
-    onUpdateOccasion(occasionKey, (item) => ({ ...item, [key]: updater(item[key]) }))
-  }
-
-  const saveModal = async () => {
-    if (!modal || !occasionKey || modalSaving || !isAdmin) return
-    setModalError('')
-    setActionError('')
-
-    if (modal.type === 'task' || modal.type === 'edit-task') {
-      const title = (draft.title ?? '').trim()
-      const due = (draft.due ?? '').trim()
-      if (!title) {
-        setModalError('Vui lòng nhập tên công việc.')
-        return
-      }
-      setModalSaving(true)
-      try {
-        if (modal.type === 'task') {
-          const created = await preparationsApi.createTask({
-            occasion_key: occasionKey,
-            title,
-            due,
-            assigned_to: draft.assigned_to || null,
-          })
-          updateItems('tasks', (items) => [...items, created])
-        } else if (modal.task) {
-          const updated = await preparationsApi.updateTask(String(modal.task.id), {
-            title,
-            due,
-            assigned_to: draft.assigned_to || null,
-          })
-          updateItems('tasks', (items) => items.map((item) => item.id === modal.task!.id ? updated : item))
-        }
-        setModal(null)
-      } catch (error) {
-        setModalError(error instanceof Error ? error.message : 'Chưa lưu được công việc.')
-      } finally {
-        setModalSaving(false)
-      }
+    if (!initialId) {
+      setSelectedEventId(null)
+      setDetail(null)
+      setHandledInitialId('')
       return
     }
-
-    if (modal.type === 'household' || modal.type === 'edit-household') {
-      const name = (draft.name ?? '').trim()
-      if (!name) {
-        setModalError('Vui lòng nhập tên hộ gia đình.')
-        return
-      }
-      setModalSaving(true)
-      try {
-        if (modal.type === 'household') {
-          const created = await preparationsApi.createHousehold({ occasion_key: occasionKey, name })
-          updateItems('households', (items) => [...items, created])
-        } else if (modal.household) {
-          const updated = await preparationsApi.updateHousehold(String(modal.household.id), { name })
-          updateItems('households', (items) => items.map((item) => item.id === modal.household!.id ? updated : item))
-        }
-        setModal(null)
-      } catch (error) {
-        setModalError(error instanceof Error ? error.message : 'Chưa lưu được hộ gia đình.')
-      } finally {
-        setModalSaving(false)
-      }
+    if (initialId === handledInitialId) return
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(initialId)
+    if (isUuid) {
+      setHandledInitialId(initialId)
+      void openEventDetail(initialId)
       return
     }
-
-    if ((modal.type === 'invite' || modal.type === 'feedback') && modal.household) {
-      const validated = validateHouseholdInput(draft.response, draft.people)
-      if (!validated.ok) {
-        setModalError(validated.error)
-        return
-      }
-      setModalSaving(true)
-      try {
-        const updated = await preparationsApi.updateHousehold(String(modal.household.id), {
-          invited: true,
-          response: validated.response,
-          people: validated.people,
-        })
-        updateItems('households', (items) =>
-          items.map((item) => item.id === modal.household!.id ? updated : item),
-        )
-        setModal(null)
-      } catch (error) {
-        setModalError(error instanceof Error ? error.message : 'Chưa lưu được phản hồi.')
-      } finally {
-        setModalSaving(false)
-      }
+    if (loading) return
+    setHandledInitialId(initialId)
+    const matchedSuggestion = suggestions.find((s) => s.suggestion_key === initialId)
+    if (matchedSuggestion && canEdit) {
+      setPrefillSuggestion(matchedSuggestion)
+      setCreateModalOpen(true)
     }
-  }
+  }, [initialId, handledInitialId, loading, suggestions, canEdit, openEventDetail])
 
-  const toggleTask = async (task: MemorialTask) => {
-    if (!canToggleMemorialTask(task, user)) return
-    const taskId = String(task.id)
-    if (busyItemId === taskId) return
-    const nextDone = !task.done
-    setActionError('')
-    setBusyItemId(taskId)
-    try {
-      const updated = await preparationsApi.updateTaskStatus(taskId, nextDone)
-      updateItems('tasks', (items) => items.map((item) => item.id === task.id ? updated : item))
-      if (nextDone) {
-        setDoneOpen(true)
-        setToast(updated)
-      } else if (toast?.id === task.id) {
-        setToast(null)
-      }
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Chưa cập nhật được trạng thái công việc.')
-    } finally {
-      setBusyItemId((current) => current === taskId ? null : current)
-    }
-  }
-
-  const deleteTask = async (task: MemorialTask) => {
-    if (!isAdmin) return
-    const taskId = String(task.id)
-    if (busyItemId === taskId) return
-    if (!window.confirm(`Xóa công việc "${task.title}"?`)) return
-    setActionError('')
-    setBusyItemId(taskId)
-    try {
-      await preparationsApi.deleteTask(taskId)
-      updateItems('tasks', (items) => items.filter((item) => item.id !== task.id))
-      if (toast?.id === task.id) setToast(null)
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Chưa xóa được công việc.')
-    } finally {
-      setBusyItemId((current) => current === taskId ? null : current)
-    }
-  }
-
-  const deleteHousehold = async (household: Household) => {
-    if (!isAdmin) return
-    const householdId = String(household.id)
-    if (busyItemId === householdId) return
-    if (!window.confirm(`Xóa "${household.name}" khỏi danh sách khách mời?`)) return
-    setActionError('')
-    setBusyItemId(householdId)
-    try {
-      await preparationsApi.deleteHousehold(householdId)
-      updateItems('households', (items) => items.filter((item) => item.id !== household.id))
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Chưa xóa được hộ gia đình.')
-    } finally {
-      setBusyItemId((current) => current === householdId ? null : current)
-    }
-  }
-
-  const undoTask = async () => {
-    if (!toast || !canToggleMemorialTask(toast, user)) return
-    const target = toast
-    const taskId = String(target.id)
-    if (busyItemId === taskId) return
-    setActionError('')
-    setBusyItemId(taskId)
-    try {
-      const updated = await preparationsApi.updateTaskStatus(taskId, false)
-      updateItems('tasks', (items) => items.map((item) => item.id === target.id ? updated : item))
-      setToast(null)
-    } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Chưa hoàn tác được trạng thái công việc.')
-    } finally {
-      setBusyItemId((current) => current === taskId ? null : current)
-    }
-  }
+  const activeEvents = useMemo(
+    () => events.filter((e) => e.status === 'planned' || e.status === 'preparing' || e.status === 'postponed'),
+    [events],
+  )
+  const historyEvents = useMemo(
+    () => events.filter((e) => e.status === 'completed' || e.status === 'cancelled'),
+    [events],
+  )
 
   return (
     <div className="prep-page">
       <div className="prep-stage">
         <div className="prep-canvas">
-          <AppHeader user={user} active="preparation" occasions={occasions} onNavigate={onNavigate} onLogout={onLogout} />
+          <AppHeader
+            active="preparation"
+            user={user}
+            occasions={occasions}
+            onNavigate={onNavigate}
+            onLogout={onLogout}
+          />
+
           <main className="prep-content">
-            {!occasion && <p className="prep-empty">Chưa có dịp giỗ. Hãy cập nhật ngày giỗ trong hồ sơ gia phả.</p>}
-            <div className="prep-title-row">
-              <h1>Chuẩn bị lễ</h1>
-              <label>
-                Dịp giỗ
-                <select
-                  aria-label="Chọn dịp giỗ"
-                  value={occasionKey}
-                  onChange={(event) => { setOccasionDate(event.target.value); setToast(null); setDoneOpen(false) }}
-                >
-                  {sortedOccasions.map((item) => {
-                    const date = new Date(`${item.date}T00:00:00`)
-                    return (
-                      <option value={item.id ?? item.date} key={item.id ?? item.date}>
-                        {item.title} · {date.getDate()}/{date.getMonth() + 1}/{date.getFullYear()}
-                      </option>
-                    )
-                  })}
-                </select>
-              </label>
-            </div>
-
-            {actionError && (
-              <div className="prep-alert" role="alert">
-                <span>{actionError}</span>
-                <button type="button" aria-label="Đóng thông báo lỗi" onClick={() => setActionError('')}>×</button>
-              </div>
-            )}
-
-            {loadingList && <p className="prep-status" role="status">Đang đồng bộ danh sách chuẩn bị…</p>}
-
-            <div className="prep-tabs" role="tablist" aria-label="Danh mục chuẩn bị">
-              <button role="tab" aria-selected={tab === 'tasks'} className={tab === 'tasks' ? 'is-active' : ''} type="button" onClick={() => setTab('tasks')}>
-                Việc cần lo ({pendingTasks.length})
-              </button>
-              <button role="tab" aria-selected={tab === 'guests'} className={tab === 'guests' ? 'is-active' : ''} type="button" onClick={() => setTab('guests')}>
-                Mời bà con ({households.length})
-              </button>
-            </div>
-
-            {tab === 'tasks' ? (
-              <section className="prep-panel">
-                <div className="prep-panel-heading">
-                  <h2>Còn {pendingTasks.length} việc</h2>
-                  {isAdmin && (
-                    <button type="button" disabled={!occasion} onClick={() => openModal('task')}>+ Thêm việc</button>
-                  )}
-                </div>
-                {pendingTasks.length === 0 ? (
-                  <p className="prep-empty">
-                    {isAdmin ? 'Chưa có công việc nào đang chờ. Bấm "+ Thêm việc" để tạo mới.' : 'Chưa có công việc nào đang chờ.'}
-                  </p>
-                ) : (
-                  <div className="prep-task-list">
-                    {pendingTasks.map((task) => {
-                      const canToggle = canToggleMemorialTask(task, user)
-                      const busy = busyItemId === String(task.id)
-                      const assigneeLabel = formatTaskAssignee(task, assignees, user.id)
-                      const isMine = Boolean(task.assigned_to && task.assigned_to === user.id)
-                      return (
-                        <div className="prep-task-row" key={task.id}>
-                          <button
-                            type="button"
-                            className="prep-task-check"
-                            disabled={!canToggle || busy}
-                            title={!canToggle ? `Công việc này được giao cho ${assigneeLabel}` : undefined}
-                            onClick={() => void toggleTask(task)}
-                            aria-label={`Đánh dấu hoàn thành ${task.title}`}
-                          >
-                            <i aria-hidden="true" />
-                            <span>
-                              <strong>{task.title}</strong>
-                              <small>
-                                {task.due ? `Hạn ${task.due} · ` : ''}
-                                <span className={`prep-assignee-tag${isMine ? ' is-mine' : !canToggle ? ' is-other' : ''}`}>
-                                  {assigneeLabel}
-                                </span>
-                                {!canToggle && ' (chỉ xem)'}
-                              </small>
-                            </span>
-                          </button>
-                          {isAdmin && (
-                            <div className="prep-row-actions">
-                              <button type="button" disabled={busy} onClick={() => openModal('edit-task', { task })}>Sửa</button>
-                              <button type="button" disabled={busy} className="is-danger" onClick={() => void deleteTask(task)}>Xóa</button>
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
+            {selectedEventId ? (
+              loadingDetail || !detail ? (
+                <p className="prep-status" role="status">Đang mở chi tiết lễ giỗ…</p>
+              ) : (
+                <EventDetailView
+                  familyId={familyId}
+                  user={user}
+                  detail={detail}
+                  onBack={() => {
+                    setSelectedEventId(null)
+                    setDetail(null)
+                    onSelectEvent?.('')
+                    void loadHub(year)
+                  }}
+                  onRefresh={async () => {
+                    const res = await v2EventsApi.getDetail(familyId, detail.event.id)
+                    setDetail(res)
+                  }}
+                  onUpgrade={() => onNavigate('billing')}
+                  onDeleted={() => {
+                    setSelectedEventId(null)
+                    setDetail(null)
+                    onSelectEvent?.('')
+                    void loadHub(year)
+                  }}
+                />
+              )
+            ) : (
+              <>
+                <div className="prep-title-row">
+                  <div>
+                    <p className="prep-eyebrow">KẾ HOẠCH LỄ GIỖ GIA ĐÌNH</p>
+                    <h1>Chuẩn bị lễ</h1>
                   </div>
+                  <div className="prep-header-actions">
+                    <select
+                      aria-label="Chọn năm"
+                      className="prep-year-select"
+                      value={year}
+                      onChange={(e) => setYear(Number(e.target.value))}
+                    >
+                      {[currentYear - 1, currentYear, currentYear + 1, currentYear + 2].map((y) => (
+                        <option key={y} value={y}>Năm {y}</option>
+                      ))}
+                    </select>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        className="prep-btn-primary"
+                        onClick={() => { setPrefillSuggestion(null); setCreateModalOpen(true) }}
+                      >
+                        + Tạo dịp giỗ
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {error && (
+                  <p className="prep-alert" role="alert">
+                    <span>{error}</span>
+                    <button type="button" onClick={() => setError('')} aria-label="Đóng">×</button>
+                  </p>
                 )}
 
-                <button className="prep-done-toggle" type="button" aria-expanded={doneOpen} onClick={() => setDoneOpen(!doneOpen)}>
-                  Đã xong · {doneTasks.length} <span>{doneOpen ? '⌄' : '›'}</span>
-                </button>
-                {doneOpen && (
-                  <div className="prep-done-list">
-                    {doneTasks.length === 0 ? (
-                      <p className="prep-empty">Chưa có việc nào hoàn thành.</p>
-                    ) : (
-                      doneTasks.map((task) => {
-                        const canToggle = canToggleMemorialTask(task, user)
-                        const busy = busyItemId === String(task.id)
-                        const assigneeLabel = formatTaskAssignee(task, assignees, user.id)
-                        return (
-                          <div className="prep-done-row" key={task.id}>
+                <div className="prep-tabs" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={hubTab === 'active'}
+                    className={hubTab === 'active' ? 'is-active' : ''}
+                    onClick={() => setHubTab('active')}
+                  >
+                    Đang lo ({activeEvents.length})
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={hubTab === 'suggestions'}
+                    className={hubTab === 'suggestions' ? 'is-active' : ''}
+                    onClick={() => setHubTab('suggestions')}
+                  >
+                    Gợi ý năm {year} ({suggestions.length})
+                  </button>
+                  {historyEvents.length > 0 && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={hubTab === 'history'}
+                      className={hubTab === 'history' ? 'is-active' : ''}
+                      onClick={() => setHubTab('history')}
+                    >
+                      Đã hoàn tất ({historyEvents.length})
+                    </button>
+                  )}
+                </div>
+
+                {loading ? (
+                  <p className="prep-status" style={{ marginTop: 20 }}>Đang tải danh sách lễ giỗ năm {year}…</p>
+                ) : (
+                  <>
+                    {hubTab === 'active' && (
+                      activeEvents.length === 0 ? (
+                        <div className="prep-panel">
+                          <p className="prep-empty">
+                            Chưa có dịp giỗ nào đang chuẩn bị trong năm {year}.
+                            {suggestions.length > 0 ? ` Có ${suggestions.length} ngày giỗ gợi ý từ gia phả đang chờ khởi tạo.` : ''}
+                          </p>
+                          {suggestions.length > 0 && (
                             <button
                               type="button"
-                              className="prep-done-check"
-                              disabled={!canToggle || busy}
-                              title={!canToggle ? `Công việc này được giao cho ${assigneeLabel}` : undefined}
-                              onClick={() => void toggleTask(task)}
-                              aria-label={`Bỏ đánh dấu hoàn thành ${task.title}`}
+                              className="prep-btn-secondary"
+                              onClick={() => setHubTab('suggestions')}
                             >
-                              <i aria-hidden="true">✓</i>
-                              <span>
-                                {task.title}
-                                {task.assigned_to && <small className="prep-done-assignee"> · {assigneeLabel}</small>}
-                              </span>
+                              Xem gợi ý năm {year}
                             </button>
-                            {isAdmin && (
-                              <div className="prep-row-actions">
-                                <button type="button" disabled={busy} onClick={() => openModal('edit-task', { task })}>Sửa</button>
-                                <button type="button" disabled={busy} className="is-danger" onClick={() => void deleteTask(task)}>Xóa</button>
-                              </div>
-                            )}
-                          </div>
-                        )
-                      })
-                    )}
-                  </div>
-                )}
-              </section>
-            ) : (
-              <section className="prep-panel prep-guests">
-                <div className="prep-panel-heading">
-                  <h2>Còn {pendingHomes.length} nhà chưa mời</h2>
-                  {isAdmin && (
-                    <button type="button" disabled={!occasion} onClick={() => openModal('household')}>+ Thêm nhà</button>
-                  )}
-                </div>
-                {pendingHomes.length === 0 ? (
-                  <p className="prep-empty">Không có hộ nào đang chờ mời.</p>
-                ) : (
-                  <div className="prep-home-list">
-                    {pendingHomes.map((household) => {
-                      const busy = busyItemId === String(household.id)
-                      return (
-                        <div className="prep-home-row" key={household.id}>
-                          <strong>{household.name}</strong>
-                          {isAdmin && (
-                            <div className="prep-row-actions">
-                              <button type="button" disabled={busy} className="is-primary" onClick={() => openModal('invite', { household })}>Ghi đã mời</button>
-                              <button type="button" disabled={busy} onClick={() => openModal('edit-household', { household })}>Sửa</button>
-                              <button type="button" disabled={busy} className="is-danger" onClick={() => void deleteHousehold(household)}>Xóa</button>
-                            </div>
                           )}
                         </div>
-                      )
-                    })}
-                  </div>
-                )}
+                      ) : (
+                        <div className="prep-event-list">
+                          {activeEvents.map((ev) => {
+                            const cd = countdownText(ev.main_solar_date)
+                            const meta = [
+                              `${ev.task_summary.done}/${ev.task_summary.total} việc`,
+                              `${ev.rsvp_summary.confirmed_guests} khách về`,
+                              `${ev.offering_trays} mâm cúng` + (ev.banquet_trays > 0 ? `, ${ev.banquet_trays} mâm tiệc` : ''),
+                              ev.location_name || '',
+                            ].filter(Boolean).join(' · ')
+                            const lunarShort = ev.lunar_day && ev.lunar_month
+                              ? `${ev.lunar_day}/${ev.lunar_month}${ev.is_lunar_leap ? ' N' : ''} ÂL`
+                              : `Năm ${ev.lunar_year}`
 
-                <button className="prep-done-toggle" type="button" aria-expanded={invitedOpen} onClick={() => setInvitedOpen(!invitedOpen)}>
-                  Đã mời · {invitedHomes.length} <span>{invitedOpen ? '⌄' : '›'}</span>
-                </button>
-                {invitedOpen && (
-                  <div className="prep-invited-list">
-                    {invitedHomes.length === 0 ? (
-                      <p className="prep-empty">Chưa có hộ nào được ghi nhận đã mời.</p>
-                    ) : (
-                      invitedHomes.map((household) => {
-                        const busy = busyItemId === String(household.id)
-                        return (
-                          <div className="prep-invited-row" key={household.id}>
-                            <strong>{household.name}</strong>
-                            <span className="prep-invited-status">
-                              {household.response || 'Chưa trả lời'}
-                              {household.people ? ` · ${household.people} người` : ''}
-                            </span>
-                            {isAdmin && (
-                              <div className="prep-row-actions">
-                                <button type="button" disabled={busy} onClick={() => openModal('feedback', { household })}>
-                                  {household.response ? 'Sửa phản hồi' : 'Ghi phản hồi'}
-                                </button>
-                                <button type="button" disabled={busy} onClick={() => openModal('edit-household', { household })}>Sửa tên</button>
-                                <button type="button" disabled={busy} className="is-danger" onClick={() => void deleteHousehold(household)}>Xóa</button>
+                            return (
+                              <div
+                                key={ev.id}
+                                role="button"
+                                tabIndex={0}
+                                className="prep-event-row is-clickable"
+                                onClick={() => void openEventDetail(ev.id)}
+                                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openEventDetail(ev.id) } }}
+                              >
+                                <div className="prep-date-col">
+                                  <strong>{formatDayMonth(ev.main_solar_date)}</strong>
+                                  <span>{lunarShort}</span>
+                                </div>
+                                <div className="prep-event-main">
+                                  <div className="prep-event-title-line">
+                                    <h2>{ev.title}</h2>
+                                    {ev.event_type === 'joint' && <span className="prep-kind-tag">· Giỗ ghép</span>}
+                                    {ev.event_type === 'clan_holiday' && <span className="prep-kind-tag">· Lễ chung họ</span>}
+                                  </div>
+                                  <p className="prep-event-meta">{meta}</p>
+                                </div>
+                                <div className="prep-event-right">
+                                  <span className={`prep-status-text ${cd.urgent ? 'is-urgent' : 'is-active'}`}>
+                                    {cd.text} · {STATUS_TEXT[ev.status]}
+                                  </span>
+                                </div>
                               </div>
-                            )}
-                          </div>
-                        )
-                      })
+                            )
+                          })}
+                        </div>
+                      )
                     )}
-                  </div>
+
+                    {hubTab === 'suggestions' && (
+                      suggestions.length === 0 ? (
+                        <p className="prep-empty" style={{ marginTop: 20 }}>
+                          Tất cả ngày giỗ gợi ý trong năm {year} đã được khởi tạo kế hoạch.
+                        </p>
+                      ) : (
+                        <div className="prep-event-list">
+                          {suggestions.map((s) => {
+                            const cd = countdownText(s.main_solar_date)
+                            const lunarShort = s.lunar_day && s.lunar_month
+                              ? `${s.lunar_day}/${s.lunar_month}${s.is_lunar_leap ? ' N' : ''} ÂL`
+                              : ''
+                            return (
+                              <div key={s.suggestion_key} className="prep-event-row">
+                                <div className="prep-date-col">
+                                  <strong>{formatDayMonth(s.main_solar_date)}</strong>
+                                  <span>{lunarShort}</span>
+                                </div>
+                                <div className="prep-event-main">
+                                  <div className="prep-event-title-line">
+                                    <h2>{s.title}</h2>
+                                    <span className="prep-kind-tag">· {s.kind_label}</span>
+                                  </div>
+                                  <p className="prep-event-meta">
+                                    {s.lunar_text} · Tiên thường {formatDayMonth(s.eve_solar_date)}
+                                    {s.note ? ` · ${s.note}` : ''}
+                                  </p>
+                                </div>
+                                <div className="prep-event-right">
+                                  <span className="prep-status-text">{cd.text}</span>
+                                  {canEdit && (
+                                    <button
+                                      type="button"
+                                      className="prep-btn-primary prep-btn-sm"
+                                      onClick={() => { setPrefillSuggestion(s); setCreateModalOpen(true) }}
+                                    >
+                                      Lập kế hoạch
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )
+                    )}
+
+                    {hubTab === 'history' && (
+                      <div className="prep-event-list">
+                        {historyEvents.map((ev) => (
+                          <div
+                            key={ev.id}
+                            role="button"
+                            tabIndex={0}
+                            className="prep-event-row is-clickable"
+                            onClick={() => void openEventDetail(ev.id)}
+                            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openEventDetail(ev.id) } }}
+                          >
+                            <div className="prep-date-col">
+                              <strong>{formatDayMonth(ev.main_solar_date)}</strong>
+                              <span>{ev.solar_year}</span>
+                            </div>
+                            <div className="prep-event-main">
+                              <h2>{ev.title}</h2>
+                              <p className="prep-event-meta">
+                                {ev.task_summary.done}/{ev.task_summary.total} việc · {ev.rsvp_summary.confirmed_guests} khách · {ev.memory_count} ký ức
+                              </p>
+                            </div>
+                            <div className="prep-event-right">
+                              <span className="prep-status-text">{STATUS_TEXT[ev.status]}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
-              </section>
+              </>
             )}
           </main>
-
-          {toast && (
-            <div className="prep-toast" role="status">
-              <span>Đã hoàn thành <strong>{toast.title}</strong></span>
-              <div className="prep-toast__actions">
-                <button type="button" disabled={busyItemId === String(toast.id)} onClick={() => void undoTask()}>Hoàn tác</button>
-                <button type="button" aria-label="Đóng thông báo" onClick={() => setToast(null)}>×</button>
-              </div>
-            </div>
-          )}
-          {modal && (
-            <PreparationModal
-              modal={modal}
-              draft={draft}
-              assignees={assignees}
-              error={modalError}
-              saving={modalSaving}
-              setDraft={setDraft}
-              setError={setModalError}
-              onClose={() => setModal(null)}
-              onSave={() => void saveModal()}
-            />
-          )}
         </div>
       </div>
+
+      {createModalOpen && familyId && (
+        <CreateEventModal
+          familyId={familyId}
+          year={year}
+          suggestions={suggestions}
+          pastEvents={pastEvents}
+          canUseJoint={Boolean(features.joint_memorials)}
+          initialSuggestion={prefillSuggestion}
+          onClose={() => { setCreateModalOpen(false); setPrefillSuggestion(null) }}
+          onUpgrade={() => { setCreateModalOpen(false); onNavigate('billing') }}
+          onCreated={(createdDetail) => {
+            setCreateModalOpen(false)
+            setPrefillSuggestion(null)
+            setDetail(createdDetail)
+            setSelectedEventId(createdDetail.event.id)
+            onSelectEvent?.(createdDetail.event.id)
+          }}
+        />
+      )}
     </div>
   )
 }

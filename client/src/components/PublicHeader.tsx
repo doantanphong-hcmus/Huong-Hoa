@@ -88,20 +88,22 @@ export default function PublicHeader({
         </button>
 
         <nav className={menuOpen ? 'nav nav--open' : 'nav'} aria-label="Điều hướng chính">
-          <button type="button" onClick={() => handleSlide(0)}>CÂU CHUYỆN</button>
-          <button type="button" onClick={() => handleSlide(1)}>GIÁ TRỊ</button>
-          <button type="button" onClick={() => handleSlide(2)}>TÍNH NĂNG</button>
-          <button
-            type="button"
-            className={active === 'services' ? 'is-active' : undefined}
-            aria-current={active === 'services' ? 'page' : undefined}
-            onClick={() => {
-              setMenuOpen(false)
-              onServices()
-            }}
-          >
-            DỊCH VỤ
-          </button>
+          {active === 'landing' && (
+            <>
+              <button type="button" onClick={() => handleSlide(0)}>CÂU CHUYỆN</button>
+              <button type="button" onClick={() => handleSlide(1)}>GIÁ TRỊ</button>
+              <button type="button" onClick={() => handleSlide(2)}>TÍNH NĂNG</button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onServices()
+                }}
+              >
+                DỊCH VỤ
+              </button>
+            </>
+          )}
 
           <div className="nav__mobile-actions">
             {user ? (
@@ -111,10 +113,11 @@ export default function PublicHeader({
                   type="button"
                   onClick={() => {
                     setMenuOpen(false)
-                    onFamilies?.()
+                    if (active === 'landing') onFamilies?.()
+                    else onTop()
                   }}
                 >
-                  Gia phả
+                  {active === 'landing' ? 'Gia phả' : '← Quay về'}
                 </button>
                 {onLogout && (
                   <button
@@ -161,97 +164,73 @@ export default function PublicHeader({
             <>
               <button
                 type="button"
-                onClick={onFamilies}
-                className={`h-10 rounded-[10px] px-4 text-sm font-semibold border transition cursor-pointer ${
-                  active === 'families'
-                    ? 'bg-green text-cream-warm border-green'
-                    : 'bg-transparent text-green border-green hover:bg-green/8'
-                }`}
+                onClick={active === 'landing' ? onFamilies : onTop}
+                className="h-10 rounded-[10px] px-4 text-sm font-semibold border border-green bg-green hover:bg-green-deep transition cursor-pointer"
+                style={{ color: '#fff9e9' }}
               >
-                Gia phả
+                {active === 'landing' ? 'Gia phả' : '← Quay về'}
               </button>
 
-              <div className="relative" ref={dropdownRef}>
+              <div className="home-account__group home-account__group--profile" ref={dropdownRef}>
                 <button
                   type="button"
+                  className={`home-account__profile${profileMenuOpen ? ' is-open' : ''}`}
                   aria-expanded={profileMenuOpen}
                   aria-haspopup="menu"
                   onClick={() => setProfileMenuOpen((v) => !v)}
-                  className="flex items-center gap-2 rounded-full border border-gold-border bg-cream-card/90 py-1 pl-1.5 pr-3 hover:border-green transition cursor-pointer"
+                  aria-label={`Mở tài khoản của ${userName}`}
                 >
-                  <img
-                    src={user.avatar_path || avatarDefaultIcon}
-                    alt=""
-                    className="h-8 w-8 rounded-full object-cover border border-gold-border/60 bg-cream-surface"
-                  />
-                  <span className="max-w-[140px] truncate text-sm font-semibold text-green-forest">
-                    {userName}
+                  <span
+                    className="home-account__avatar"
+                    style={user.avatar_path ? { background: 'transparent', padding: 0, border: '1px solid #c8b994' } : undefined}
+                  >
+                    <img
+                      src={user.avatar_path || avatarDefaultIcon}
+                      alt=""
+                      className={user.avatar_path ? 'h-full w-full rounded-full object-cover' : undefined}
+                    />
                   </span>
-                  <img src={chevronDownIcon} alt="" className="h-3.5 w-3.5 opacity-75" />
+                  <span className="home-account__name">{userName}</span>
+                  <img className="home-account__chevron" src={chevronDownIcon} alt="" />
                 </button>
 
-                {profileMenuOpen && (
-                  <div
-                    role="menu"
-                    className="absolute right-0 mt-2 w-60 rounded-xl border border-gold-border bg-cream-card p-1.5 shadow-xl z-50"
+                <div
+                  className={`home-account__dropdown${profileMenuOpen ? ' is-open' : ''}`}
+                  role="menu"
+                  aria-hidden={!profileMenuOpen}
+                  inert={!profileMenuOpen}
+                >
+                  <div className="home-account__meta">
+                    <strong>{user.full_name || userName}</strong>
+                    {user.email && <span>{user.email}</span>}
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false)
+                      setProfileModalOpen(true)
+                    }}
                   >
-                    <div className="px-3 py-2 border-b border-[#e8dcc2] mb-1">
-                      <p className="m-0 text-sm font-semibold text-green-deep truncate">{user.full_name || userName}</p>
-                      {user.email && <p className="m-0 text-xs text-[#5b6650] truncate">{user.email}</p>}
-                    </div>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setProfileMenuOpen(false)
-                        setProfileModalOpen(true)
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm text-green-deep hover:bg-[#efe6cf] bg-transparent border-0 cursor-pointer"
-                    >
-                      Hồ sơ tài khoản
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setProfileMenuOpen(false)
-                        onFamilies?.()
-                      }}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm text-green-deep hover:bg-[#efe6cf] bg-transparent border-0 cursor-pointer"
-                    >
-                      Không gian gia phả
-                    </button>
-                    {onChangePassword && (
+                    Hồ sơ tài khoản
+                  </button>
+                  {onLogout && (
+                    <>
+                      <hr />
                       <button
                         type="button"
                         role="menuitem"
+                        className="is-danger"
                         onClick={() => {
                           setProfileMenuOpen(false)
-                          onChangePassword()
+                          onLogout()
                         }}
-                        className="w-full text-left px-3 py-2 rounded-lg text-sm text-green-deep hover:bg-[#efe6cf] bg-transparent border-0 cursor-pointer"
                       >
-                        Đổi mật khẩu
+                        Đăng xuất
                       </button>
-                    )}
-                    {onLogout && (
-                      <>
-                        <hr className="my-1 border-[#e8dcc2]" />
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setProfileMenuOpen(false)
-                            onLogout()
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-crimson hover:bg-[#fbe9e5] bg-transparent border-0 cursor-pointer"
-                        >
-                          Đăng xuất
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
+                    </>
+                  )}
+                </div>
               </div>
             </>
           ) : (

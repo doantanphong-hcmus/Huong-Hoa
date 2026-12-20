@@ -895,6 +895,7 @@ export class V2WorkspaceService {
       await this.db.query<{
         id: string;
         event_id: string | null;
+        event_title: string | null;
         author_id: string | null;
         author_name: string;
         title: string;
@@ -902,10 +903,13 @@ export class V2WorkspaceService {
         created_at: string;
         updated_at: string;
       }>(
-        `SELECT id, event_id, author_id, author_name, title, content, created_at::text, updated_at::text
-         FROM public.family_memories
-         WHERE family_id = $1
-         ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
+        `SELECT fm.id, fm.event_id, me.title AS event_title,
+                fm.author_id, fm.author_name, fm.title, fm.content,
+                fm.created_at::text, fm.updated_at::text
+         FROM public.family_memories fm
+         LEFT JOIN public.memorial_events me ON me.id = fm.event_id
+         WHERE fm.family_id = $1
+         ORDER BY fm.created_at DESC LIMIT $2 OFFSET $3`,
         [ctx.familyId, safeLimit, offset],
       )
     ).rows;
@@ -961,7 +965,7 @@ export class V2WorkspaceService {
       memories: rows.map((r) => ({
         id: r.id,
         occasionKey: r.event_id ?? 'chung',
-        occasionTitle: r.event_id ? r.title : 'Ký ức gia đình',
+        occasionTitle: r.event_title ?? 'Ký ức gia đình',
         author: r.author_name,
         authorId: r.author_id ?? '',
         createdAt: r.created_at,
@@ -984,6 +988,7 @@ export class V2WorkspaceService {
     body: {
       title: string;
       content: string;
+      event_id?: string;
       occasionKey?: string;
       occasion_key?: string;
       occasionTitle?: string;
@@ -1000,17 +1005,31 @@ export class V2WorkspaceService {
   ) {
     const ctx = await this.resolveFamilyContext(familyId, auth.user.id);
     const id = randomUUID();
-    const occasionKey = (body.occasionKey ?? body.occasion_key)?.trim() || 'chung';
-    const occasionTitle =
-      occasionKey === 'chung'
-        ? 'Ký ức gia đình'
-        : (body.occasionTitle ?? body.occasion_title)?.trim() || 'Ký ức gia đình';
+    const rawKey = (body.event_id ?? body.occasionKey ?? body.occasion_key)?.trim() || 'chung';
+    let resolvedEventId: string | null = null;
+    let resolvedEventTitle: string | null = null;
+
+    if (UUID_RE.test(rawKey)) {
+      const ev = (
+        await this.db.query<{ id: string; title: string }>(
+          'SELECT id, title FROM public.memorial_events WHERE id = $1 AND family_id = $2',
+          [rawKey, ctx.familyId],
+        )
+      ).rows[0];
+      if (ev) {
+        resolvedEventId = ev.id;
+        resolvedEventTitle = ev.title;
+      }
+    }
+
+    const occasionKey = resolvedEventId ?? 'chung';
+    const occasionTitle = resolvedEventTitle ?? 'Ký ức gia đình';
     const row = (
       await this.db.query<{ created_at: string; updated_at: string }>(
-        `INSERT INTO public.family_memories (id, family_id, author_id, author_name, title, content)
-         VALUES ($1, $2, $3, $4, $5, $6)
+        `INSERT INTO public.family_memories (id, family_id, event_id, author_id, author_name, title, content)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          RETURNING created_at::text, updated_at::text`,
-        [id, ctx.familyId, auth.user.id, auth.user.full_name, body.title.trim(), body.content.trim()],
+        [id, ctx.familyId, resolvedEventId, auth.user.id, auth.user.full_name, body.title.trim(), body.content.trim()],
       )
     ).rows[0];
 

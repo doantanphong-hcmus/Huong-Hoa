@@ -811,6 +811,24 @@ export class V2AuthService {
       );
     }
 
+    let normalizedPhone: string | null | undefined = undefined;
+    if (dto.phone !== undefined) {
+      const rawPhone = (dto.phone ?? '').replace(/[\s.-]+/g, '').trim();
+      if (!rawPhone) {
+        normalizedPhone = null;
+      } else {
+        const vnPhone = rawPhone.startsWith('+84') ? `0${rawPhone.slice(3)}` : rawPhone;
+        if (!/^0(3|5|7|8|9)\d{8}$/.test(vnPhone)) {
+          throwV2Error(
+            HttpStatus.BAD_REQUEST,
+            'Số điện thoại Việt Nam không hợp lệ (gồm 10 chữ số, ví dụ: 0901234567).',
+            { code: 'INVALID_PHONE', field: 'phone' },
+          );
+        }
+        normalizedPhone = vnPhone;
+      }
+    }
+
     await this.db.query(
       `UPDATE public.user_profiles
        SET full_name = COALESCE($2, full_name),
@@ -822,7 +840,7 @@ export class V2AuthService {
         ctx.user.id,
         fullName ?? null,
         dto.phone !== undefined,
-        dto.phone?.trim() || null,
+        normalizedPhone ?? null,
         dto.avatar_path !== undefined,
         dto.avatar_path || null,
       ],

@@ -30,6 +30,16 @@ CREATE TABLE IF NOT EXISTS public.memorial_tasks (
 CREATE INDEX IF NOT EXISTS memorial_tasks_event_idx ON public.memorial_tasks(event_id, sort_order, created_at);
 CREATE INDEX IF NOT EXISTS memorial_tasks_assignee_idx ON public.memorial_tasks(family_id, assigned_to, status);
 
+CREATE TABLE IF NOT EXISTS public.memorial_task_assignees (
+  task_id     uuid NOT NULL REFERENCES public.memorial_tasks(id) ON DELETE CASCADE,
+  family_id   uuid NOT NULL,
+  user_id     uuid NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+  assigned_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (task_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS memorial_task_assignees_user_idx ON public.memorial_task_assignees(family_id, user_id);
+
 CREATE TABLE IF NOT EXISTS public.memorial_invite_links (
   id                   uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id             uuid NOT NULL,

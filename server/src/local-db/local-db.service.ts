@@ -156,6 +156,14 @@ export class LocalDbService implements OnModuleInit, OnModuleDestroy {
     await db.exec(`
       ALTER TABLE public.families ADD COLUMN IF NOT EXISTS avatar_url text;
       ALTER TABLE public.families DROP COLUMN IF EXISTS ancestral_house_address;
+      CREATE TABLE IF NOT EXISTS public.memorial_task_assignees (
+        task_id     uuid NOT NULL REFERENCES public.memorial_tasks(id) ON DELETE CASCADE,
+        family_id   uuid NOT NULL,
+        user_id     uuid NOT NULL REFERENCES public.user_profiles(id) ON DELETE CASCADE,
+        assigned_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (task_id, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS memorial_task_assignees_user_idx ON public.memorial_task_assignees(family_id, user_id);
     `);
 
     // 2. Local-only auth tables (never deployed to Supabase cloud)
@@ -183,6 +191,9 @@ export class LocalDbService implements OnModuleInit, OnModuleDestroy {
     const demoUsers = [
       '00000000-0000-4000-8000-000000000101',
       '00000000-0000-4000-8000-000000000102',
+      '00000000-0000-4000-8000-000000000103',
+      '00000000-0000-4000-8000-000000000104',
+      '00000000-0000-4000-8000-000000000105',
     ];
     for (const uid of demoUsers) {
       const exists = await db.query<{ user_id: string }>(
@@ -215,6 +226,25 @@ export class LocalDbService implements OnModuleInit, OnModuleDestroy {
   ): Promise<{ rows: T[] }> {
     const db = await this.ensureReady();
     return db.query<T>(sql, params);
+  }
+
+  async transaction<T>(
+    fn: (tx: {
+      query: <R extends QueryResultRow = QueryResultRow>(
+        sql: string,
+        params?: unknown[],
+      ) => Promise<{ rows: R[] }>;
+    }) => Promise<T>,
+  ): Promise<T> {
+    const db = await this.ensureReady();
+    return db.transaction((tx) =>
+      fn({
+        query: <R extends QueryResultRow = QueryResultRow>(
+          sql: string,
+          params: unknown[] = [],
+        ) => tx.query<R>(sql, params),
+      }),
+    );
   }
 
   async resetLocalDatabase(): Promise<void> {

@@ -55,17 +55,17 @@ for (const file of seedFiles) {
 }
 console.log('PASS v2 seeds idempotent replay');
 
-// Check v_family_entitlements on seeded FREE family
+// Check v_family_entitlements on seeded FAMILY_PRO demo family
 const ent = (
   await db.query(
     `SELECT * FROM public.v_family_entitlements WHERE family_id = '00000000-0000-4000-8000-000000000201'`,
   )
 ).rows[0];
-assert.equal(ent.plan_code, 'FREE');
-assert.equal(ent.effective_seat_limit, 3);
-assert.equal(ent.used_active_seats, 2);
-assert.equal(ent.effective_profile_limit, 20);
-assert.equal(ent.used_profiles, 7);
+assert.equal(ent.plan_code, 'FAMILY_PRO');
+assert.equal(ent.effective_seat_limit, 25);
+assert.equal(ent.used_active_seats, 5);
+assert.equal(ent.effective_profile_limit, 150);
+assert.equal(ent.used_profiles, 14);
 
 // Check QD-01: Future death_date blocked
 await assert.rejects(

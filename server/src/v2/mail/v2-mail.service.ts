@@ -1,10 +1,11 @@
 import { HttpStatus, Injectable, Logger } from '@nestjs/common';
+import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import { throwV2Error } from '../common/v2-errors.js';
 
 export interface MailSendResult {
   sent: boolean;
-  provider: 'resend' | 'console';
+  provider: 'smtp' | 'resend' | 'console';
 }
 
 function escapeHtml(input: string): string {
@@ -58,8 +59,20 @@ export class V2MailService {
     );
   }
 
+  private getSmtpConfig() {
+    const user = process.env.SMTP_USER?.trim() ?? '';
+    const pass = (process.env.SMTP_PASS?.trim() ?? '').replace(/\s+/g, '');
+    if (!user || !pass) return null;
+    const host = process.env.SMTP_HOST?.trim() || 'smtp.gmail.com';
+    const port = Number(process.env.SMTP_PORT) || 465;
+    return { user, pass, host, port, secure: port === 465 };
+  }
+
   isConfigured(): boolean {
-    return Boolean(this.getApiKey()) && process.env.NODE_ENV !== 'test';
+    return (
+      (Boolean(this.getSmtpConfig()) || Boolean(this.getApiKey())) &&
+      process.env.NODE_ENV !== 'test'
+    );
   }
 
   private async send(params: {
@@ -68,11 +81,39 @@ export class V2MailService {
     html: string;
     consoleSummary: string;
   }): Promise<MailSendResult> {
-    const apiKey = this.getApiKey();
-    if (!apiKey || process.env.NODE_ENV === 'test') {
-      if (process.env.NODE_ENV !== 'test') {
-        this.logger.log(`[Mail Fallback] ${params.consoleSummary}`);
+    if (process.env.NODE_ENV === 'test') {
+      return { sent: false, provider: 'console' };
+    }
+
+    // 1. Ưu tiên Gmail / SMTP (gửi được tới mọi email, không bị khóa sandbox)
+    const smtp = this.getSmtpConfig();
+    if (smtp) {
+      try {
+        const transporter = nodemailer.createTransport({
+          host: smtp.host,
+          port: smtp.port,
+          secure: smtp.secure,
+          auth: { user: smtp.user, pass: smtp.pass },
+        });
+        await transporter.sendMail({
+          from: `Hương Hỏa <${smtp.user}>`,
+          to: params.to,
+          subject: params.subject,
+          html: params.html,
+        });
+        return { sent: true, provider: 'smtp' };
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.logger.error(`SMTP error sending to ${params.to}: ${msg}`);
+        this.logger.warn(`[SMTP Fallback] ${params.consoleSummary}`);
+        return { sent: false, provider: 'console' };
       }
+    }
+
+    // 2. Fallback sang Resend nếu có API key
+    const apiKey = this.getApiKey();
+    if (!apiKey) {
+      this.logger.log(`[Mail Fallback] ${params.consoleSummary}`);
       return { sent: false, provider: 'console' };
     }
 

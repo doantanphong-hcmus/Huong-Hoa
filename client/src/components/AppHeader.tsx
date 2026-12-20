@@ -310,7 +310,10 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
               onClick={handleProfileClick}
               aria-label={`Mở tài khoản của ${displayName}`}
             >
-              <span className="home-account__avatar">
+              <span
+                className="home-account__avatar"
+                style={storedUser?.avatar_path ? { background: 'transparent', padding: 0, border: '1px solid #c8b994' } : undefined}
+              >
                 <img
                   src={storedUser?.avatar_path || avatarIcon}
                   alt=""

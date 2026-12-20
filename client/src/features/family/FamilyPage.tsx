@@ -1278,12 +1278,79 @@ export default function FamilyPage({
                     )}
 
                     <label>Vai trò<input ref={(el) => { fieldRefs.current.role = el }} aria-invalid={Boolean(fieldErrors.role)} value={draft.role} onChange={(event) => setField('role', event.target.value)} maxLength={80} />{fieldErrors.role && <span className="family-editor__error">{fieldErrors.role}</span>}</label>
-                    <label>Đời thứ<input ref={(el) => { fieldRefs.current.generation = el }} aria-invalid={Boolean(fieldErrors.generation)} type="number" min="1" max="20" value={draft.generation} onChange={(event) => setField('generation', Number(event.target.value))} />{fieldErrors.generation && <span className="family-editor__error">{fieldErrors.generation}</span>}</label>
+                    <label>
+                      Đời thứ {Boolean(draft.father_id || draft.mother_id) && <small style={{ fontWeight: 400, color: '#6c6454' }}>(tự tính theo cha/mẹ)</small>}
+                      <input
+                        ref={(el) => { fieldRefs.current.generation = el }}
+                        aria-invalid={Boolean(fieldErrors.generation)}
+                        type="number"
+                        min="1"
+                        max="20"
+                        disabled={Boolean(draft.father_id || draft.mother_id)}
+                        value={draft.generation}
+                        onChange={(event) => setField('generation', Number(event.target.value))}
+                      />
+                      {fieldErrors.generation && <span className="family-editor__error">{fieldErrors.generation}</span>}
+                    </label>
                     <label>Thứ bậc Nam Bộ<select value={draft.southern_rank ?? ''} onChange={(event) => setField('southern_rank', event.target.value || null)}><option value="">Chưa cập nhật</option>{['Hai', 'Ba', 'Tư', 'Năm', 'Sáu', 'Bảy', 'Tám', 'Chín', 'Út'].map((rank) => <option key={rank}>{rank}</option>)}</select></label>
                     <label>Năm sinh<input ref={(el) => { fieldRefs.current.birth_year = el }} aria-invalid={Boolean(fieldErrors.birth_year)} type="number" min="1800" max={new Date().getFullYear()} value={draft.birth_year ?? ''} onChange={(event) => setField('birth_year', event.target.value ? Number(event.target.value) : null)} />{fieldErrors.birth_year && <span className="family-editor__error">{fieldErrors.birth_year}</span>}</label>
-                    <label>Cha<select disabled={draft.generation <= 1} value={draft.generation <= 1 ? '' : (draft.father_id ?? '')} onChange={(event) => setField('father_id', event.target.value || null)}><option value="">{draft.generation <= 1 ? 'Đời 1 không có cha trong phả đồ' : 'Chưa cập nhật'}</option>{draft.generation > 1 && members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id && (item.generation === draft.generation - 1 || item.id === draft.father_id)).map((item) => <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>)}</select></label>
-                    <label>Mẹ<select disabled={draft.generation <= 1} value={draft.generation <= 1 ? '' : (draft.mother_id ?? '')} onChange={(event) => setField('mother_id', event.target.value || null)}><option value="">{draft.generation <= 1 ? 'Đời 1 không có mẹ trong phả đồ' : 'Chưa cập nhật'}</option>{draft.generation > 1 && members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id && (item.generation === draft.generation - 1 || item.id === draft.mother_id)).map((item) => <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>)}</select></label>
-                    <label>Vợ/chồng<select value={draft.spouse_id ?? ''} onChange={(event) => setField('spouse_id', event.target.value || null)}><option value="">Chưa cập nhật</option>{members.filter((item) => item.id !== draft.id).map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
+                    <label>
+                      Cha
+                      <select
+                        value={draft.father_id ?? ''}
+                        onChange={(event) => {
+                          const nextFatherId = event.target.value || null
+                          setField('father_id', nextFatherId)
+                          const father = members.find((m) => m.id === nextFatherId)
+                          const mother = members.find((m) => m.id === draft.mother_id)
+                          const parent = father ?? mother
+                          if (parent) setField('generation', Math.min(20, parent.generation + 1))
+                        }}
+                      >
+                        <option value="">Chưa cập nhật (Đời gốc / Dâu rể)</option>
+                        {members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id).map((item) => (
+                          <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Mẹ
+                      <select
+                        value={draft.mother_id ?? ''}
+                        onChange={(event) => {
+                          const nextMotherId = event.target.value || null
+                          setField('mother_id', nextMotherId)
+                          const mother = members.find((m) => m.id === nextMotherId)
+                          const father = members.find((m) => m.id === draft.father_id)
+                          const parent = father ?? mother
+                          if (parent) setField('generation', Math.min(20, parent.generation + 1))
+                        }}
+                      >
+                        <option value="">Chưa cập nhật (Đời gốc / Dâu rể)</option>
+                        {members.filter((item) => item.id !== draft.id && item.id !== draft.spouse_id).map((item) => (
+                          <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Vợ/chồng
+                      <select
+                        value={draft.spouse_id ?? ''}
+                        onChange={(event) => {
+                          const nextSpouseId = event.target.value || null
+                          setField('spouse_id', nextSpouseId)
+                          if (!draft.father_id && !draft.mother_id && nextSpouseId) {
+                            const spouse = members.find((m) => m.id === nextSpouseId)
+                            if (spouse) setField('generation', spouse.generation)
+                          }
+                        }}
+                      >
+                        <option value="">Chưa cập nhật</option>
+                        {members.filter((item) => item.id !== draft.id).map((item) => (
+                          <option value={item.id} key={item.id}>{item.name} (Đời {item.generation})</option>
+                        ))}
+                      </select>
+                    </label>
                     <label>Món ăn yêu thích<input value={foodText} onChange={(event) => setFoodText(event.target.value)} placeholder="Bánh tét, chè trôi nước" /></label>
                     {showWorshipFields && (
                       <>
