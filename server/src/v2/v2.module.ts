@@ -6,10 +6,29 @@ import { V2BillingController } from './billing/v2-billing.controller.js';
 import { V2BillingService } from './billing/v2-billing.service.js';
 import { V2FamiliesController } from './families/v2-families.controller.js';
 import { V2FamiliesService } from './families/v2-families.service.js';
+import { V2WorkspaceController } from './workspace/v2-workspace.controller.js';
+import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
 
 @Module({
-  controllers: [V2AuthController, V2FamiliesController, V2BillingController],
-  providers: [V2AuthService, V2AuthGuard, V2FamiliesService, V2BillingService],
-  exports: [V2AuthService, V2AuthGuard, V2FamiliesService, V2BillingService],
+  controllers: [
+    V2AuthController,
+    V2FamiliesController,
+    V2BillingController,
+    V2WorkspaceController,
+  ],
+  providers: [
+    V2AuthService,
+    V2AuthGuard,
+    V2FamiliesService,
+    V2BillingService,
+    V2WorkspaceService,
+  ],
+  exports: [
+    V2AuthService,
+    V2AuthGuard,
+    V2FamiliesService,
+    V2BillingService,
+    V2WorkspaceService,
+  ],
 })
 export class V2Module {}
