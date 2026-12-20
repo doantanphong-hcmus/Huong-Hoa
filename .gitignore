@@ -88,3 +88,5 @@ docs/Design_Report.html
 
 # Local dev files
 *.local
+.local-db/
+**/.local-db/
