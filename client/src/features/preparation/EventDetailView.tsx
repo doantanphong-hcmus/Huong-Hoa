@@ -536,13 +536,16 @@ export default function EventDetailView({
                 const isMine = taskAssignees.some((a) => a.user_id === user.id)
                 const canToggle = can_edit || taskAssignees.length === 0 || isMine
                 const assigneeNames = taskAssignees.map((a) => a.full_name).join(', ')
+                const now = new Date()
+                const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+                const isOverdue = Boolean(task.due_date && task.due_date < todayIso)
                 const metaParts = [
                   CATEGORY_LABELS[task.category] ?? '',
                   task.due_date ? `Hạn ${formatViDate(task.due_date)}` : '',
                   assigneeNames ? `Phụ trách: ${assigneeNames}` : 'Chưa có người nhận',
                 ].filter(Boolean)
                 return (
-                  <div key={task.id} className="prep-task-row">
+                  <div key={task.id} className={`prep-task-row${isOverdue ? ' is-overdue' : ''}`}>
                     <button
                       type="button"
                       className="prep-task-check"
@@ -552,7 +555,10 @@ export default function EventDetailView({
                       <i aria-hidden="true" />
                       <span>
                         <strong>{task.title}</strong>
-                        <small>{metaParts.join(' · ')}</small>
+                        <small>
+                          {metaParts.join(' · ')}
+                          {isOverdue && <span className="prep-overdue-note"> · Trễ hạn</span>}
+                        </small>
                       </span>
                     </button>
                     <div className="prep-row-actions">
@@ -611,14 +617,16 @@ export default function EventDetailView({
           {showDoneTasks && doneTasks.length > 0 && (
             <div className="prep-done-list">
               {doneTasks.map((task) => {
-                const canToggle = can_edit || !task.assigned_to || task.assigned_to === user.id
+                const taskAssignees = task.assignees ?? []
+                const canToggle = can_edit || taskAssignees.length === 0 || taskAssignees.some((a) => a.user_id === user.id)
+                const assigneeNames = taskAssignees.map((a) => a.full_name).join(', ') || task.assigned_to_name || ''
                 return (
                   <div key={task.id} className="prep-done-row">
                     <button type="button" className="prep-done-check" disabled={!canToggle} onClick={() => void handleTaskStatus(task, 'todo')}>
                       <i aria-hidden="true">✓</i>
                       <span>{task.title}</span>
                     </button>
-                    {task.assigned_to_name && <span className="prep-done-assignee">{task.assigned_to_name}</span>}
+                    {assigneeNames && <span className="prep-done-assignee">{assigneeNames}</span>}
                   </div>
                 )
               })}

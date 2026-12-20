@@ -85,6 +85,8 @@
 .prep-assignee-tag.is-mine { background: #e3edd9; color: #2b4a1e; }
 .prep-assignee-tag.is-other { background: #f2e8df; color: #7a4b32; }
 .prep-done-assignee { text-decoration: none; color: #6c6758; font-size: 13px; }
+.prep-task-row.is-overdue { border-left: 3px solid #9d2920; padding-left: 11px; }
+.prep-overdue-note { color: #9d2920; font-weight: 600; }
 
 /* ---- Phase 3 Editorial Extensions (Native Hương Hỏa Ledger Style) ---- */
 .prep-eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 2.4px; text-transform: uppercase; color: #9d2920; }
