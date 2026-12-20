@@ -18,6 +18,7 @@ export interface AuthUser {
   family_owner_id?: string
   family_name?: string
   plan?: PlanId
+  plan_code?: string
   member_limit?: number | null
 }
 export interface FamilyChoice { family_id: string; name: string; role: 'Admin' | 'Member'; is_locked: boolean; plan: PlanId; member_count: number }
@@ -62,12 +63,29 @@ export interface AuthSession {
 }
 
 const SESSION_STORAGE_KEY = 'huong_hoa_session'
+const V2_SESSION_STORAGE_KEY = 'huong_hoa_v2_session'
 // Gia phả đang mở (gửi kèm mọi request) và gia phả mở lần trước (chỉ để chọn sẵn).
 const FAMILY_STORAGE_KEY = 'huong_hoa_family'
 const LAST_FAMILY_STORAGE_KEY = 'huong_hoa_last_family'
 function readStorage(key: string) { try { return window.localStorage.getItem(key) } catch { return null } }
 function writeStorage(key: string, value: string | null) {
   try { if (value) window.localStorage.setItem(key, value); else window.localStorage.removeItem(key) } catch { /* privacy mode */ }
+}
+function isV2SessionActive(): boolean {
+  return Boolean(readStorage(V2_SESSION_STORAGE_KEY))
+}
+function resolveWorkspacePath(path: string): string {
+  if (!isV2SessionActive()) return path
+  if (path === '/api/auth/session') return '/api/v2/workspace/auth/session'
+  if (
+    path.startsWith('/api/family') ||
+    path.startsWith('/api/preparations') ||
+    path.startsWith('/api/memories') ||
+    path.startsWith('/api/accounts')
+  ) {
+    return path.replace(/^\/api\//, '/api/v2/workspace/')
+  }
+  return path
 }
 function familyHeader(): Record<string, string> {
   const family = readStorage(FAMILY_STORAGE_KEY)
@@ -78,10 +96,17 @@ const API_BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/
 function readStoredSession(): AuthSession | null {
   try {
     const raw = window.localStorage.getItem(SESSION_STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<AuthSession>
-    if (!parsed.access_token || !parsed.refresh_token || !parsed.user?.id) return null
-    return parsed as AuthSession
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<AuthSession>
+      if (parsed.access_token && parsed.refresh_token && parsed.user?.id) {
+        return parsed as AuthSession
+      }
+    }
+    const rawV2 = window.localStorage.getItem(V2_SESSION_STORAGE_KEY)
+    if (!rawV2) return null
+    const parsedV2 = JSON.parse(rawV2) as Partial<AuthSession>
+    if (!parsedV2.access_token || !parsedV2.refresh_token || !parsedV2.user?.id) return null
+    return parsedV2 as AuthSession
   } catch {
     return null
   }
@@ -116,7 +141,8 @@ async function readApiJson<T>(response: Response): Promise<T> {
 }
 
 async function refreshStoredSession(refreshToken: string): Promise<AuthSession | null> {
-  const response = await fetch(`${API_BASE}/api/auth/refresh`, {
+  const refreshUrl = isV2SessionActive() ? `${API_BASE}/api/v2/auth/refresh` : `${API_BASE}/api/auth/refresh`
+  const response = await fetch(refreshUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...familyHeader() },
     body: JSON.stringify({ refresh_token: refreshToken }),
@@ -129,13 +155,15 @@ async function refreshStoredSession(refreshToken: string): Promise<AuthSession |
   }
   const data = await readApiJson<{ session: AuthSession }>(response)
   if (readStoredSession()?.refresh_token !== refreshToken) return readStoredSession()
-  writeStoredSession(data.session)
+  if (isV2SessionActive()) writeStorage(V2_SESSION_STORAGE_KEY, JSON.stringify(data.session))
+  else writeStoredSession(data.session)
   return data.session
 }
 
 export class ApiError extends Error { constructor(message: string, public status: number, public code?: string) { super(message) } }
 function expireSession(message: string) {
   writeStoredSession(null)
+  writeStorage(V2_SESSION_STORAGE_KEY, null)
   window.dispatchEvent(new CustomEvent('huong-hoa-session-ended', { detail: message }))
 }
 let refreshInFlight: Promise<AuthSession | null> | null = null
@@ -144,6 +172,7 @@ async function sendWithAuthRetry(
   init: RequestInit = {},
   authRequired = true,
 ): Promise<Response> {
+  const targetPath = resolveWorkspacePath(path)
   const send = (token?: string) => {
     const headers = new Headers(init.headers)
     const isFormData = typeof FormData !== 'undefined' && init.body instanceof FormData
@@ -154,7 +183,7 @@ async function sendWithAuthRetry(
       headers.set('Authorization', `Bearer ${token}`)
       for (const [name, value] of Object.entries(familyHeader())) headers.set(name, value)
     }
-    return fetch(`${API_BASE}${path}`, { ...init, headers })
+    return fetch(`${API_BASE}${targetPath}`, { ...init, headers })
   }
 
   const session = authRequired ? readStoredSession() : null

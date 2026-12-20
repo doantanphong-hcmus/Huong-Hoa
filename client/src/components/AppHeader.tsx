@@ -3,7 +3,7 @@ import bellIcon from '../assets/images/home/icons/bell.svg'
 import avatarIcon from '../assets/images/home/icons/avatar-default.svg'
 import chevronDownIcon from '../assets/images/home/icons/chevron-down.svg'
 import { countdownLabel, formatFullDate, getUpcomingOccasions } from '../data/calendar'
-import type { AuthUser, PlanId } from '../lib/api'
+import type { AuthUser } from '../lib/api'
 import type { AppSection, MemorialEvent, Navigate } from '../types/app'
 
 function HomeBrand() {
@@ -24,10 +24,14 @@ const appNavigation = [
   ['memories', 'Ký ức'],
 ] as const satisfies ReadonlyArray<readonly [AppSection, string]>
 
-const PLAN_LABELS: Record<PlanId, string> = {
+const PLAN_LABELS: Record<string, string> = {
   small: 'Gói gia đình nhỏ (tối đa 31 tài khoản)',
   big: 'Gói đại gia đình (tối đa 100 tài khoản)',
   payg: 'Pay as you go (không giới hạn tài khoản)',
+  FREE: 'Gói Gia Đình (Miễn phí · tối đa 3 tài khoản)',
+  FAMILY_PRO: 'Gói Gia Tộc (tối đa 25 tài khoản)',
+  CLAN_PRO: 'Gói Nhà Thờ Tổ (tối đa 100 tài khoản)',
+  CLAN_LIFETIME: 'Từ Đường Vĩnh Viễn (tối đa 150 tài khoản)',
 }
 
 interface AppHeaderProps {
@@ -192,14 +196,24 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
             </button>
           ))}
           {storedUser?.role === 'Admin' && (
-            <button
-              className={active === 'accounts' ? 'is-active' : ''}
-              aria-current={active === 'accounts' ? 'page' : undefined}
-              type="button"
-              onClick={() => onNavigate('accounts')}
-            >
-              Quản trị tài khoản
-            </button>
+            <>
+              <button
+                className={active === 'accounts' ? 'is-active' : ''}
+                aria-current={active === 'accounts' ? 'page' : undefined}
+                type="button"
+                onClick={() => onNavigate('accounts')}
+              >
+                Quản trị tài khoản
+              </button>
+              <button
+                className={active === 'billing' ? 'is-active' : ''}
+                aria-current={active === 'billing' ? 'page' : undefined}
+                type="button"
+                onClick={() => onNavigate('billing')}
+              >
+                Gói & Nâng cấp
+              </button>
+            </>
           )}
         </nav>
         <div className="home-account" ref={accountRef}>
@@ -308,6 +322,9 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
               <button type="button" role="menuitem" onClick={() => { closeAllMenus(); onNavigate('pickFamily') }}>Đổi gia phả</button>
               <button type="button" role="menuitem" onClick={() => { closeAllMenus(); setActiveModal('profile') }}>Hồ sơ tài khoản</button>
               <button type="button" role="menuitem" onClick={() => { closeAllMenus(); setActiveModal('family') }}>Cài đặt gia đình</button>
+              {storedUser?.role === 'Admin' && (
+                <button type="button" role="menuitem" onClick={() => { closeAllMenus(); onNavigate('billing') }}>Gói cước & Nâng cấp</button>
+              )}
               <hr />
               <button
                 type="button"
@@ -371,7 +388,7 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
             <h2 id="header-modal-title">Cài đặt gia đình</h2>
             <dl className="home-modal__details">
               <div><dt>Tên gia phả</dt><dd>{storedUser?.family_name || 'Chưa cập nhật'}</dd></div>
-              <div><dt>Gói dịch vụ</dt><dd>{storedUser?.plan ? PLAN_LABELS[storedUser.plan] : 'Chưa xác định'}</dd></div>
+              <div><dt>Gói dịch vụ</dt><dd>{storedUser?.plan_code ? PLAN_LABELS[storedUser.plan_code] : storedUser?.plan ? PLAN_LABELS[storedUser.plan] : 'Chưa xác định'}</dd></div>
               <div><dt>Giới hạn thành viên</dt><dd>{storedUser?.member_limit ? `${storedUser.member_limit} tài khoản` : 'Không giới hạn'}</dd></div>
               <div><dt>Quyền hiện tại</dt><dd>{storedUser?.role === 'Admin' ? 'Admin · Quản lý gia đình' : 'Member · Chỉ xem'}</dd></div>
             </dl>
@@ -403,10 +420,10 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
                 className={storedUser?.role === 'Admin' ? 'is-secondary' : ''}
                 onClick={() => {
                   setActiveModal(null)
-                  onNavigate('services')
+                  onNavigate(storedUser?.role === 'Admin' ? 'billing' : 'services')
                 }}
               >
-                Xem gói dịch vụ
+                {storedUser?.role === 'Admin' ? 'Nâng cấp gói dịch vụ' : 'Xem gói dịch vụ'}
               </button>
             </div>
           </div>

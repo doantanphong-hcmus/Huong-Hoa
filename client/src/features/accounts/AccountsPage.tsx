@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
 import { apiRequest, type AuthUser } from '../../lib/api'
+import { v2FamiliesApi } from '../../lib/v2Api'
 import type { MemorialEvent, Navigate } from '../../types/app'
 import '../../styles/accounts.css'
 
@@ -50,6 +51,7 @@ export default function AccountsPage({
   const [pendingChange, setPendingChange] = useState<PendingAccountChange | null>(null)
   const [draft, setDraft] = useState({ full_name: '', email: '', role: 'Member' })
   const [issued, setIssued] = useState<{ email: string; password: string } | null>(null)
+  const [joinCode, setJoinCode] = useState('')
   const [copied, setCopied] = useState(false)
   const currentId = user.id
   const reload = async () => setAccounts(await apiRequest<Account[]>('/api/accounts'))
@@ -136,13 +138,57 @@ export default function AccountsPage({
                   </p>
                 )}
               </div>
-              <button type="button" disabled={busy} onClick={() => { setError(''); setAdding(true) }}>
-                + Thêm tài khoản
-              </button>
+              <div className="v2-actions-row">
+                {user.family_owner_id && (
+                  <button
+                    type="button"
+                    className="accounts-secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setBusy(true); setError(''); setNotice('')
+                      void v2FamiliesApi
+                        .createInvitation(user.family_owner_id!, { invite_type: 'join_code', role: 'member' })
+                        .then((res) => { if (res.join_code) setJoinCode(res.join_code) })
+                        .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Không tạo được mã mời.'))
+                        .finally(() => setBusy(false))
+                    }}
+                  >
+                    Tạo mã mời Zalo
+                  </button>
+                )}
+                {user.member_limit && accounts.length >= user.member_limit && (
+                  <button type="button" className="accounts-secondary" onClick={() => onNavigate('billing')}>
+                    Nâng cấp thêm ghế
+                  </button>
+                )}
+                <button type="button" disabled={busy} onClick={() => { setError(''); setAdding(true) }}>
+                  + Thêm tài khoản
+                </button>
+              </div>
             </div>
 
             {error && !adding && <p className="accounts-error" role="alert">{error}</p>}
             {notice && <p className="accounts-notice notice" role="status">{notice}</p>}
+
+            {joinCode && (
+              <section className="accounts-issued" aria-label="Mã mời Zalo">
+                <h2>Mã mời tham gia gia phả qua Zalo</h2>
+                <p>Gửi mã này cho người thân để tự đăng ký và nhập tại màn Chọn gia phả (có hiệu lực 7 ngày).</p>
+                <code>{joinCode}</code>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(`Mời bạn tham gia gia phả ${user.family_name ?? ''} trên Hương Hỏa (${window.location.origin}). Mã mời: ${joinCode}`)
+                      setCopied(true)
+                    }}
+                  >
+                    {copied ? 'Đã sao chép ✓' : 'Sao chép lời mời'}
+                  </button>
+                  <button type="button" className="accounts-secondary" onClick={() => setJoinCode('')}>Đóng</button>
+                </div>
+              </section>
+            )}
 
             {issued && (
               <section className="accounts-issued" aria-labelledby="issued-title">
@@ -296,13 +342,31 @@ export default function AccountsPage({
                         </td>
                         <td>{a.is_locked ? 'Đã khóa' : 'Đang hoạt động'}</td>
                         <td>
-                          <button
-                            type="button"
-                            disabled={busy || protectedAdmin(a)}
-                            onClick={() => requestChange(a, { is_locked: !a.is_locked })}
-                          >
-                            {a.is_locked ? 'Mở khóa' : 'Khóa'}
-                          </button>
+                          <div className="v2-actions-row">
+                            <button
+                              type="button"
+                              disabled={busy || protectedAdmin(a)}
+                              onClick={() => requestChange(a, { is_locked: !a.is_locked })}
+                            >
+                              {a.is_locked ? 'Mở khóa' : 'Khóa'}
+                            </button>
+                            {user.family_owner_id && a.user_id !== currentId && (
+                              <button
+                                type="button"
+                                disabled={busy || protectedAdmin(a)}
+                                onClick={() => {
+                                  setBusy(true); setError('')
+                                  void v2FamiliesApi
+                                    .resetTempPassword(user.family_owner_id!, a.user_id)
+                                    .then((res) => { setIssued({ email: res.email, password: res.temp_password }); setCopied(false) })
+                                    .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Không cấp lại được mật khẩu.'))
+                                    .finally(() => setBusy(false))
+                                }}
+                              >
+                                Cấp lại MK tạm
+                              </button>
+                            )}
+                          </div>
                           {protectedAdmin(a) && <small>Admin đang hoạt động duy nhất</small>}
                         </td>
                       </tr>
