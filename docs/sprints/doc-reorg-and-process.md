@@ -31,7 +31,7 @@ Tài liệu SSOT quy định kỷ luật phối hợp cho toàn đội ngũ và 
 5. **Tách bạch Tài liệu Học thuật & Tài liệu Kỹ thuật:**
    - Báo cáo môn học được cô lập trong `docs/archive/academic/` với nhãn `[ACADEMIC COURSE REPORT - NOT CODE SSOT]`.
 6. **Quản trị Backlog & Tracking sống:**
-   - Cập nhật duy nhất tại [sprint-3-tracking.md](sprint-3-tracking.md) trong chính PR đóng task; không tạo thêm file tracking rời rạc ở gốc `docs/`.
+   - Cập nhật duy nhất tại [sprint-4-tracking.md](sprint-4-tracking.md) trong chính PR đóng task; không tạo thêm file tracking rời rạc ở gốc `docs/`.
 
 ---
 
@@ -40,4 +40,4 @@ Tài liệu SSOT quy định kỷ luật phối hợp cho toàn đội ngũ và 
 - [ ] Có thêm/sửa Supabase migration hoặc RPC/RLS? → Đã cập nhật `docs/database/supabase-setup.md` & `docs/database/schema-and-migrations.md`.
 - [ ] Có thêm/sửa endpoint, DTO, header hoặc mã lỗi API? → Đã cập nhật `docs/api/api-reference.md`.
 - [ ] Có thêm/sửa biến môi trường, script `package.json`, hoặc `docker-compose.yml`? → Đã cập nhật `README.md` / `docs/guides/development.md`.
-- [ ] Đã cập nhật trạng thái task trong `docs/sprints/sprint-3-tracking.md` (không tạo file tracking rời rạc mới).
+- [ ] Đã cập nhật trạng thái task trong `docs/sprints/sprint-4-tracking.md` (không tạo file tracking rời rạc mới).

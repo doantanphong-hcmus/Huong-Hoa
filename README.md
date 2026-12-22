@@ -117,3 +117,4 @@ Toàn bộ tài liệu sống được quản lý tập trung tại **[docs/READ
 - **Hướng dẫn phát triển & Kiểm thử:** [docs/guides/development.md](docs/guides/development.md) & [docs/guides/testing-and-qa.md](docs/guides/testing-and-qa.md)
 - **ADR Thanh toán & Bảo mật:** [docs/architecture/adr-payment-and-security.md](docs/architecture/adr-payment-and-security.md)
 - **Kế hoạch & Theo dõi Sprint 3:** [docs/sprints/sprint-3-plan.md](docs/sprints/sprint-3-plan.md) & [docs/sprints/sprint-3-tracking.md](docs/sprints/sprint-3-tracking.md)
+- **Kế hoạch & Theo dõi Sprint 4:** [docs/sprints/sprint-4-plan.md](docs/sprints/sprint-4-plan.md) & [docs/sprints/sprint-4-tracking.md](docs/sprints/sprint-4-tracking.md)

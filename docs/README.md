@@ -15,7 +15,9 @@ Thư mục `docs/` được tổ chức theo nguyên tắc **Một chủ đề �
 | **Hướng dẫn phát triển** | [guides/development.md](guides/development.md) | Tech Lead / DevOps | Node 22, `.env`, Docker Compose, seed & workflow phát triển |
 | **Kiểm thử & QA** | [guides/testing-and-qa.md](guides/testing-and-qa.md) | QA / BE / FE | Vitest, Supertest, PGlite (`test:db`, `test:migrations`), client `check`, checklist QA |
 | **Kế hoạch Sprint 3** | [sprints/sprint-3-plan.md](sprints/sprint-3-plan.md) | PM / Tech Lead | Backlog `S3-00`..`S3-08` (5 ngày, 20 SP + 2 SP stretch), ADR-001 PayOS/Security + `.ics`/`assigned_to`, lộ trình & DoD |
-| **Theo dõi Sprint 3** | [sprints/sprint-3-tracking.md](sprints/sprint-3-tracking.md) | PM / Cả nhóm | Bảng trạng thái sống Sprint 3, đăng ký migration & checkpoints (cập nhật theo PR) |
+| **Theo dõi Sprint 3** | [sprints/sprint-3-tracking.md](sprints/sprint-3-tracking.md) | PM / Cả nhóm | Bảng trạng thái, đăng ký migration, checkpoints & tổng kết phát hành `v0.3.0-sprint3` |
+| **Kế hoạch Sprint 4** | [sprints/sprint-4-plan.md](sprints/sprint-4-plan.md) | PM / Tech Lead | Backlog `S4-00`, `S4-00b`, `S4-01`..`S4-08` (7 ngày, 26 SP + 3 SP stretch), merge v2, Landing/AppFooter, Phase 4, PayOS v2 & Playwright |
+| **Theo dõi Sprint 4** | [sprints/sprint-4-tracking.md](sprints/sprint-4-tracking.md) | PM / Cả nhóm | Bảng trạng thái sống Sprint 4, đăng ký migration & checkpoints (cập nhật theo PR) |
 | **Quy trình & Doc-Sync** | [sprints/doc-reorg-and-process.md](sprints/doc-reorg-and-process.md) | PM / Tech Lead | Quy tắc Git, CI, Contract-First và PR Doc-Sync Checklist |
 
 ## 2. Tài liệu Quản trị & Kiểm toán (PM Deliverables)
