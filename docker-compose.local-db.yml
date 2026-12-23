@@ -1,0 +1,41 @@
+# Khởi chạy PostgreSQL 16 cục bộ (cổng 5432) tự động nạp toàn bộ schema & dữ liệu mẫu v2
+# Dùng để mở và xem ER Diagram / bảng dữ liệu trực tiếp trong DataGrip, DBeaver hoặc TablePlus.
+#
+# Cách chạy:
+#   docker compose -f docker-compose.local-db.yml up -d
+#
+# Thông số kết nối DataGrip:
+#   Host:     localhost
+#   Port:     5432
+#   Database: huong_hoa_v2
+#   User:     postgres
+#   Password: postgres
+#
+# Reset lại dữ liệu từ đầu:
+#   docker compose -f docker-compose.local-db.yml down -v && docker compose -f docker-compose.local-db.yml up -d
+
+services:
+  huong-hoa-v2-db:
+    image: postgres:16-alpine
+    container_name: huong-hoa-v2-local-pg
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: huong_hoa_v2
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./supabase/migrations_v2/202612200001_v2_identity_families.sql:/docker-entrypoint-initdb.d/01_identity_families.sql:ro
+      - ./supabase/migrations_v2/202612200002_v2_billing_subscriptions.sql:/docker-entrypoint-initdb.d/02_billing_subscriptions.sql:ro
+      - ./supabase/migrations_v2/202612200003_v2_genealogy_deceased.sql:/docker-entrypoint-initdb.d/03_genealogy_deceased.sql:ro
+      - ./supabase/migrations_v2/202612200004_v2_memorial_events_menus_prayers.sql:/docker-entrypoint-initdb.d/04_memorial_events_menus_prayers.sql:ro
+      - ./supabase/migrations_v2/202612200005_v2_preparations_rsvps.sql:/docker-entrypoint-initdb.d/05_preparations_rsvps.sql:ro
+      - ./supabase/migrations_v2/202612200006_v2_finance_journals_memories_audit.sql:/docker-entrypoint-initdb.d/06_finance_journals_memories_audit.sql:ro
+      - ./supabase/migrations_v2/202612200007_v2_rls_triggers_rpcs.sql:/docker-entrypoint-initdb.d/07_rls_triggers_rpcs.sql:ro
+      - ./supabase/seeds_v2/01_catalog_and_templates.sql:/docker-entrypoint-initdb.d/08_seed_catalog.sql:ro
+      - ./supabase/seeds_v2/02_demo_5gen_family.sql:/docker-entrypoint-initdb.d/09_seed_demo_family.sql:ro
+      - huong_hoa_v2_pgdata:/var/lib/postgresql/data
+
+volumes:
+  huong_hoa_v2_pgdata:

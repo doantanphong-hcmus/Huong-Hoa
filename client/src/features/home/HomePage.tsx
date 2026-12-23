@@ -6,7 +6,6 @@ import { countdownLabel, formatFullDate, formatShortDate, getUpcomingOccasions }
 import { canToggleMemorialTask, formatTaskAssignee, selectMyHomeTasks } from '../../data/preparation'
 import backgroundImage from '../../assets/images/home/background.png'
 import arrowRightIcon from '../../assets/images/home/icons/arrow-right.svg'
-import chevronDownIcon from '../../assets/images/home/icons/chevron-down.svg'
 import sunIcon from '../../assets/images/home/icons/sun.svg'
 import type { MemorialEvent, MemorialTask, Navigate, UpdateOccasion } from '../../types/app'
 
@@ -69,7 +68,23 @@ export default function HomePage({ user, calendarState, onPlan, occasions, onUpd
           <main className="home-content" style={{ backgroundImage: `url(${backgroundImage})` }}>
             <section className="home-welcome" aria-labelledby="home-greeting">
               <button className="home-family" type="button" onClick={() => onNavigate('family')}>
-                {familyLabel} <img src={chevronDownIcon} alt="" />
+                {user.family_avatar_url ? (
+                  <img
+                    src={user.family_avatar_url}
+                    alt=""
+                    className="h-5 w-7 rounded-[4px] object-cover"
+                    style={{ width: 26, height: 18 }}
+                  />
+                ) : (
+                  <svg viewBox="0 0 90 60" width="24" height="16" className="rounded-[3px]" aria-hidden="true">
+                    <rect width="90" height="60" rx="6" fill="#da251d" />
+                    <polygon
+                      fill="#ffde00"
+                      points="45,12 49.4,25.5 63.6,25.5 52.1,33.9 56.5,47.4 45,39.1 33.5,47.4 37.9,33.9 26.4,25.5 40.6,25.5"
+                    />
+                  </svg>
+                )}
+                <span>{familyLabel}</span>
               </button>
               <h1 id="home-greeting">Chào {user.full_name?.trim() || user.email}</h1>
               <div className="home-memorial">

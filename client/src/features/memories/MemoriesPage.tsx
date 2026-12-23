@@ -6,7 +6,7 @@ import type { MemorialEvent, MemoryEntry, MemoryMediaItem, Navigate } from '../.
 
 export type { MemoryEntry, MemoryMediaItem }
 
-const PAGE_SIZE = 4
+const PAGE_SIZE = 6
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_VIDEO_BYTES = 25 * 1024 * 1024
 const MAX_MEDIA_ITEMS = 20
@@ -37,13 +37,11 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
-  const [selectedOccasion, setSelectedOccasion] = useState<string>('all')
   const [page, setPage] = useState(1)
   const [composerOpen, setComposerOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [title, setTitle] = useState('')
   const [content, setContent] = useState('')
-  const [postOccasion, setPostOccasion] = useState('')
   const [pendingMedia, setPendingMedia] = useState<MemoryMediaItem[]>([])
   const [uploadingCount, setUploadingCount] = useState(0)
   const [saving, setSaving] = useState(false)
@@ -98,54 +96,15 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
     }
   }, [])
 
-  const occasionOptions = useMemo(() => {
-    const seen = new Set<string>()
-    const list: Array<{ key: string; title: string; label: string }> = []
-    for (const item of occasions) {
-      const key = item.title
-      if (seen.has(key)) continue
-      seen.add(key)
-      const d = new Date(`${item.date}T00:00:00`)
-      list.push({
-        key,
-        title: item.title,
-        label: `${item.title} (${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()})`,
-      })
-    }
-    for (const mem of memories) {
-      if (!seen.has(mem.occasionKey)) {
-        seen.add(mem.occasionKey)
-        list.push({
-          key: mem.occasionKey,
-          title: mem.occasionTitle || mem.occasionKey,
-          label: mem.occasionTitle || mem.occasionKey,
-        })
-      }
-    }
-    if (list.length === 0) {
-      list.push({
-        key: 'Ký ức gia đình',
-        title: 'Ký ức gia đình',
-        label: 'Ký ức gia đình',
-      })
-    }
-    return list
-  }, [occasions, memories])
+  // Chỉ hiển thị ký ức chung (ký ức theo từng dịp giỗ xem ở tab Chuẩn bị -> chi tiết dịp giỗ)
+  const generalMemories = useMemo(
+    () => memories.filter((item) => item.occasionKey === 'chung' || !item.occasionKey),
+    [memories],
+  )
 
-  useEffect(() => {
-    if (!postOccasion && occasionOptions.length > 0) {
-      setPostOccasion(occasionOptions[0].key)
-    }
-  }, [occasionOptions, postOccasion])
-
-  const filteredMemories = useMemo(() => {
-    if (selectedOccasion === 'all') return memories
-    return memories.filter((item) => item.occasionKey === selectedOccasion)
-  }, [memories, selectedOccasion])
-
-  const totalPages = Math.max(1, Math.ceil(filteredMemories.length / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(generalMemories.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
-  const pagedMemories = filteredMemories.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
+  const pagedMemories = generalMemories.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
   const handleFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return
@@ -204,7 +163,6 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
     setEditingId(null)
     setTitle('')
     setContent('')
-    setPostOccasion(selectedOccasion !== 'all' ? selectedOccasion : (occasionOptions[0]?.key ?? 'Ký ức gia đình'))
     setPendingMedia([])
     setFormError('')
     setComposerOpen(true)
@@ -214,7 +172,6 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
     setEditingId(entry.id)
     setTitle(entry.title)
     setContent(entry.content)
-    setPostOccasion(entry.occasionKey)
     setPendingMedia(entry.media)
     setFormError('')
     setComposerOpen(true)
@@ -238,16 +195,14 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
       setFormError('Vui lòng nhập nội dung nhật ký.')
       return
     }
-    const chosenKey = postOccasion || occasionOptions[0]?.key || 'Ký ức gia đình'
-    const chosenTitle = occasionOptions.find((opt) => opt.key === chosenKey)?.title ?? chosenKey
 
     setSaving(true)
     setFormError('')
     try {
       if (editingId) {
         const updated = await memoriesApi.update(editingId, {
-          occasionKey: chosenKey,
-          occasionTitle: chosenTitle,
+          occasionKey: 'chung',
+          occasionTitle: 'Ký ức gia đình',
           title: cleanTitle,
           content: cleanContent,
           media: pendingMedia,
@@ -255,14 +210,13 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
         setMemories((prev) => prev.map((item) => (item.id === editingId ? updated : item)))
       } else {
         const created = await memoriesApi.create({
-          occasionKey: chosenKey,
-          occasionTitle: chosenTitle,
+          occasionKey: 'chung',
+          occasionTitle: 'Ký ức gia đình',
           title: cleanTitle,
           content: cleanContent,
           media: pendingMedia,
         })
         setMemories((prev) => [created, ...prev])
-        setSelectedOccasion(created.occasionKey)
         setPage(1)
       }
       setEditingId(null)
@@ -310,8 +264,6 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
     }
   }
 
-  const totalMediaCount = useMemo(() => memories.reduce((sum, item) => sum + item.media.length, 0), [memories])
-
   return (
     <div className="memories-page">
       <div className="memories-stage">
@@ -321,27 +273,9 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
             <div className="memories-header-row">
               <div>
                 <p className="memories-eyebrow">NHẬT KÝ &amp; KỶ NIỆM GIA ĐÌNH</p>
-                <h1>Ký ức</h1>
+                <h1>Ký ức chung</h1>
               </div>
               <div className="memories-controls">
-                <label>
-                  <span>Dịp giỗ</span>
-                  <select
-                    aria-label="Chọn ngày giỗ để xem ký ức"
-                    value={selectedOccasion}
-                    onChange={(event) => {
-                      setSelectedOccasion(event.target.value)
-                      setPage(1)
-                    }}
-                  >
-                    <option value="all">Tất cả dịp giỗ ({memories.length})</option>
-                    {occasionOptions.map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
                 <button
                   type="button"
                   className="memories-add-btn"
@@ -371,24 +305,16 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
                 <form className="memories-composer memories-modal" noValidate onSubmit={(event) => void handleSaveMemory(event)}>
                   <h2 id="memories-modal-title">{editingId ? 'Chỉnh sửa ký ức' : 'Gửi nhật ký, ảnh hoặc video kỷ niệm'}</h2>
                   <div className="memories-composer__grid">
-                    <label>
+                    <label className="memories-composer__full">
                       Tiêu đề ký ức
                       <input
                         autoFocus
                         disabled={saving}
                         value={title}
                         onChange={(event) => { setFormError(''); setTitle(event.target.value) }}
-                        placeholder="Ví dụ: Bữa cơm giỗ năm nay cùng các cháu"
+                        placeholder="Ví dụ: Chuyến về quê thăm mộ ông bà"
                         maxLength={140}
                       />
-                    </label>
-                    <label>
-                      Thuộc dịp giỗ
-                      <select disabled={saving} value={postOccasion} onChange={(event) => setPostOccasion(event.target.value)}>
-                        {occasionOptions.map((opt) => (
-                          <option key={opt.key} value={opt.key}>{opt.label}</option>
-                        ))}
-                      </select>
                     </label>
                     <label className="memories-composer__full">
                       Nội dung nhật ký
@@ -397,7 +323,7 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
                         disabled={saving}
                         value={content}
                         onChange={(event) => { setFormError(''); setContent(event.target.value) }}
-                        placeholder="Ghi lại lời kể, kỷ niệm, cảm xúc của bạn trong dịp giỗ..."
+                        placeholder="Ghi lại lời kể, kỷ niệm, hình ảnh chung của gia đình..."
                         maxLength={2000}
                       />
                     </label>
@@ -453,146 +379,104 @@ export default function MemoriesPage({ user, occasions, onNavigate, onLogout }: 
               </div>
             )}
 
-            <div className="memories-layout">
-              <div className="memories-main-col">
-                {loading && memories.length === 0 ? (
-                  <p className="memories-empty" role="status">Đang tải sổ ký ức gia đình…</p>
-                ) : loadError && memories.length === 0 ? (
-                  <div className="memories-empty" role="alert">
-                    <p>{loadError}</p>
-                    <button type="button" className="memories-retry-btn" onClick={() => void fetchMemories()}>
-                      Thử lại
-                    </button>
-                  </div>
-                ) : pagedMemories.length === 0 ? (
-                  <p className="memories-empty">Chưa có ký ức nào cho dịp giỗ này. Hãy là người đầu tiên chia sẻ!</p>
-                ) : (
-                  <div className="memories-grid">
-                    {pagedMemories.map((entry) => {
-                      const canManage = user.role === 'Admin' || entry.authorId === user.id
-                      const isDeleting = deletingId === entry.id
-                      const isLiking = likingIds.includes(entry.id)
-                      return (
-                        <article className="memory-card" key={entry.id}>
-                          <header className="memory-card__head">
-                            <div className="memory-card__author">
-                              <span className="memory-card__avatar" aria-hidden="true">{getInitials(entry.author)}</span>
-                              <div>
-                                <strong>{entry.author}</strong>
-                                <time dateTime={entry.createdAt}>{formatViDate(entry.createdAt)}</time>
-                              </div>
-                            </div>
-                            <span className="memory-card__badge">{entry.occasionTitle}</span>
-                          </header>
-                          <h3>{entry.title}</h3>
-                          <p className="memory-card__content">{entry.content}</p>
-                          {entry.media.length > 0 && (
-                            <div className="memory-card__media">
-                              {entry.media.map((item) =>
-                                item.kind === 'image' ? (
-                                  <img
-                                    key={item.id}
-                                    src={item.url}
-                                    alt={item.name}
-                                    onError={() => void refreshMediaSignedUrl(item)}
-                                  />
-                                ) : (
-                                  <video
-                                    key={item.id}
-                                    src={item.url}
-                                    controls
-                                    onError={() => void refreshMediaSignedUrl(item)}
-                                  />
-                                ),
-                              )}
-                            </div>
-                          )}
-                          <footer className="memory-card__footer">
-                            <button
-                              type="button"
-                              disabled={isLiking}
-                              className={`memory-like-btn${entry.liked ? ' is-liked' : ''}`}
-                              onClick={() => void toggleLike(entry.id)}
-                            >
-                              {entry.liked ? '♥' : '♡'} Trân trọng ({entry.likes})
-                            </button>
-                            {canManage && (
-                              <div className="memory-card__actions">
-                                <button type="button" disabled={isDeleting} className="memory-edit-btn" onClick={() => openEditModal(entry)}>Sửa</button>
-                                <button type="button" disabled={isDeleting} className="memory-delete-btn" onClick={() => void handleDeleteMemory(entry)}>
-                                  {isDeleting ? 'Đang xóa…' : 'Xóa'}
-                                </button>
-                              </div>
-                            )}
-                          </footer>
-                        </article>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {totalPages > 1 && (
-                  <nav className="memories-pagination" aria-label="Phân trang ký ức">
-                    <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
-                      ‹ Trước
-                    </button>
-                    <div className="memories-pagination__pages">
-                      {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNum) => (
-                        <button
-                          key={pageNum}
-                          type="button"
-                          className={pageNum === safePage ? 'is-active' : ''}
-                          aria-current={pageNum === safePage ? 'page' : undefined}
-                          onClick={() => setPage(pageNum)}
-                        >
-                          {pageNum}
-                        </button>
-                      ))}
-                    </div>
-                    <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
-                      Sau ›
-                    </button>
-                  </nav>
-                )}
+            {loading && generalMemories.length === 0 ? (
+              <p className="memories-empty" role="status">Đang tải sổ ký ức gia đình…</p>
+            ) : loadError && generalMemories.length === 0 ? (
+              <div className="memories-empty" role="alert">
+                <p>{loadError}</p>
+                <button type="button" className="memories-retry-btn" onClick={() => void fetchMemories()}>
+                  Thử lại
+                </button>
               </div>
-
-              <aside className="memories-sidebar" aria-label="Tổng quan sổ ký ức">
-                <div className="memories-side-card">
-                  <h2>Sổ lưu niệm gia đình</h2>
-                  <p className="memories-side-desc">Nơi con cháu gửi gắm lời kể, hình ảnh và thước phim mỗi dịp giỗ chạp sum vầy.</p>
-                  <div className="memories-stats">
-                    <div><strong>{memories.length}</strong><span>Bài viết</span></div>
-                    <div><strong>{totalMediaCount}</strong><span>Ảnh &amp; Video</span></div>
-                    <div><strong>{occasionOptions.length}</strong><span>Dịp giỗ</span></div>
-                  </div>
-                </div>
-                <div className="memories-side-card">
-                  <h3>Lọc nhanh theo dịp giỗ</h3>
-                  <div className="memories-pill-list">
-                    <button
-                      type="button"
-                      className={selectedOccasion === 'all' ? 'is-active' : ''}
-                      onClick={() => { setSelectedOccasion('all'); setPage(1) }}
-                    >
-                      Tất cả ({memories.length})
-                    </button>
-                    {occasionOptions.map((opt) => {
-                      const count = memories.filter((m) => m.occasionKey === opt.key).length
-                      return (
+            ) : pagedMemories.length === 0 ? (
+              <p className="memories-empty">Chưa có ký ức chung nào. Hãy là người đầu tiên chia sẻ kỷ niệm gia đình!</p>
+            ) : (
+              <div className="memories-grid">
+                {pagedMemories.map((entry) => {
+                  const canManage = user.role === 'Admin' || entry.authorId === user.id
+                  const isDeleting = deletingId === entry.id
+                  const isLiking = likingIds.includes(entry.id)
+                  return (
+                    <article className="memory-card" key={entry.id}>
+                      <header className="memory-card__head">
+                        <div className="memory-card__author">
+                          <span className="memory-card__avatar" aria-hidden="true">{getInitials(entry.author)}</span>
+                          <div>
+                            <strong>{entry.author}</strong>
+                            <time dateTime={entry.createdAt}>{formatViDate(entry.createdAt)}</time>
+                          </div>
+                        </div>
+                      </header>
+                      <h3>{entry.title}</h3>
+                      <p className="memory-card__content">{entry.content}</p>
+                      {entry.media.length > 0 && (
+                        <div className="memory-card__media">
+                          {entry.media.map((item) =>
+                            item.kind === 'image' ? (
+                              <img
+                                key={item.id}
+                                src={item.url}
+                                alt={item.name}
+                                onError={() => void refreshMediaSignedUrl(item)}
+                              />
+                            ) : (
+                              <video
+                                key={item.id}
+                                src={item.url}
+                                controls
+                                onError={() => void refreshMediaSignedUrl(item)}
+                              />
+                            ),
+                          )}
+                        </div>
+                      )}
+                      <footer className="memory-card__footer">
                         <button
-                          key={opt.key}
                           type="button"
-                          className={selectedOccasion === opt.key ? 'is-active' : ''}
-                          onClick={() => { setSelectedOccasion(opt.key); setPage(1) }}
+                          disabled={isLiking}
+                          className={`memory-like-btn${entry.liked ? ' is-liked' : ''}`}
+                          onClick={() => void toggleLike(entry.id)}
                         >
-                          {opt.key} ({count})
+                          {entry.liked ? '♥' : '♡'} Trân trọng ({entry.likes})
                         </button>
-                      )
-                    })}
-                  </div>
+                        {canManage && (
+                          <div className="memory-card__actions">
+                            <button type="button" disabled={isDeleting} className="memory-edit-btn" onClick={() => openEditModal(entry)}>Sửa</button>
+                            <button type="button" disabled={isDeleting} className="memory-delete-btn" onClick={() => void handleDeleteMemory(entry)}>
+                              {isDeleting ? 'Đang xóa…' : 'Xóa'}
+                            </button>
+                          </div>
+                        )}
+                      </footer>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+
+            {totalPages > 1 && (
+              <nav className="memories-pagination" aria-label="Phân trang ký ức">
+                <button type="button" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+                  ‹ Trước
+                </button>
+                <div className="memories-pagination__pages">
+                  {Array.from({ length: totalPages }, (_, index) => index + 1).map((pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      className={pageNum === safePage ? 'is-active' : ''}
+                      aria-current={pageNum === safePage ? 'page' : undefined}
+                      onClick={() => setPage(pageNum)}
+                    >
+                      {pageNum}
+                    </button>
+                  ))}
                 </div>
-              </aside>
-            </div>
+                <button type="button" disabled={safePage >= totalPages} onClick={() => setPage((p) => Math.min(totalPages, p + 1))}>
+                  Sau ›
+                </button>
+              </nav>
+            )}
           </main>
         </div>
       </div>

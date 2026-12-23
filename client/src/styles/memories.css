@@ -38,7 +38,7 @@
 .memories-empty { padding: 36px; text-align: center; border: 1px dashed #c8b48a; border-radius: 12px; color: #6c6454; background: #fffaf0; }
 .memories-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
 .memories-main-col { min-width: 0; }
-.memories-grid { display: flex; flex-direction: column; gap: 20px; width: 100%; }
+.memories-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; width: 100%; }
 .memory-card { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; border: 1px solid #d4c4a2; border-left: 4px solid #b89c62; border-radius: 14px; background: #fffaf0; box-shadow: 0 8px 22px rgba(45, 36, 18, 0.05); transition: box-shadow 180ms ease, border-color 180ms ease; }
 .memory-card:hover { box-shadow: 0 12px 28px rgba(45, 36, 18, 0.09); border-color: #c5ad7e; }
 .memory-card__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
@@ -78,6 +78,7 @@
 .memories-pagination__pages { display: flex; gap: 6px; }
 @media (max-width: 960px) {
   .memories-layout { grid-template-columns: 1fr; }
+  .memories-grid { grid-template-columns: 1fr; }
   .memories-sidebar { position: static; }
   .memories-composer__grid { grid-template-columns: 1fr; }
 }

@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import PublicHeader, { type PublicHeaderUser } from '../../components/PublicHeader'
+import type { V2User } from '../../lib/v2Api'
 import heroImage from '../../assets/images/landing/hero-incense-book.webp'
 import memorialCalendarImage from '../../assets/images/landing/story-memorial-calendar.webp'
 import familyGatheringImage from '../../assets/images/landing/story-family-gathering.webp'
 import familyLegacyImage from '../../assets/images/landing/story-family-legacy.webp'
 import footerIllustration from '../../assets/images/landing/footer-village.webp'
 import arrowRight from '../../assets/images/landing/icons/arrow-right.svg'
-import closeIcon from '../../assets/images/landing/icons/close.svg'
 import mailIcon from '../../assets/images/landing/icons/mail.svg'
 import mapPinIcon from '../../assets/images/landing/icons/map-pin.svg'
-import menuIcon from '../../assets/images/landing/icons/menu.svg'
 import phoneIcon from '../../assets/images/landing/icons/phone.svg'
-import searchIcon from '../../assets/images/landing/icons/search.svg'
 
 interface Slide {
   image: string
@@ -53,53 +52,15 @@ const slides: Slide[] = [
   },
 ]
 
-function Brand({ onTop }: { onTop: () => void }) {
-  return (
-    <button className="brand" type="button" aria-label="Về đầu trang" onClick={onTop}>
-      <span className="brand__name">Hương Hỏa</span>
-      <span className="brand__rule" />
-      <span className="brand__tagline">GÌN GIỮ<br />NẾP NHÀ VIỆT</span>
-    </button>
-  )
-}
-
-interface LandingActions { onLogin: () => void; onServices: () => void; onBuy: () => void }
-
-interface HeaderProps extends LandingActions {
-  onScrollSlide: (index: number) => void
-}
-
-function Header({ onLogin, onServices, onBuy, onScrollSlide }: HeaderProps) {
-  const [menuOpen, setMenuOpen] = useState(false)
-  const navigateSlide = (index: number) => {
-    setMenuOpen(false)
-    onScrollSlide(index)
-  }
-
-  return (
-    <header className="header">
-      <Brand onTop={() => navigateSlide(0)} />
-      <nav className={menuOpen ? 'nav nav--open' : 'nav'} aria-label="Điều hướng chính">
-        <button type="button" onClick={() => navigateSlide(0)}>CÂU CHUYỆN</button>
-        <button type="button" onClick={() => navigateSlide(1)}>GIÁ TRỊ</button>
-        <button type="button" onClick={() => navigateSlide(2)}>TÍNH NĂNG</button>
-        <button type="button" onClick={() => { setMenuOpen(false); onServices() }}>DỊCH VỤ</button>
-        <button type="button" onClick={() => navigateSlide(3)}>CỘNG ĐỒNG</button>
-        <div className="nav__mobile-actions">
-          <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
-          <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
-        </div>
-      </nav>
-      <div className="header__actions">
-        <button className="button button--primary" type="button" onClick={onBuy}>Mua tài khoản</button>
-        <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
-        <button className="icon-button header__search" type="button" aria-label="Khám phá câu chuyện" onClick={() => navigateSlide(1)}><img src={searchIcon} alt="" /></button>
-        <button className="icon-button header__menu" type="button" aria-expanded={menuOpen} aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} onClick={() => setMenuOpen(!menuOpen)}>
-          <img src={menuOpen ? closeIcon : menuIcon} alt="" />
-        </button>
-      </div>
-    </header>
-  )
+interface LandingActions {
+  user?: PublicHeaderUser | null
+  onLogin: () => void
+  onServices: () => void
+  onBuy: () => void
+  onFamilies?: () => void
+  onLogout?: () => void
+  onChangePassword?: () => void
+  onProfileUpdated?: (user: V2User) => void
 }
 
 interface PaginationProps {
@@ -319,10 +280,10 @@ function Footer({ onServices, onBuy, onScrollSlide, onScrollFooter }: FooterProp
             <button type="button" onClick={onServices}>Phân quyền thành viên</button>
           </FooterColumn>
           <FooterColumn title="Dịch vụ">
-            <button type="button" onClick={onServices}>Gói gia đình nhỏ</button>
-            <button type="button" onClick={onServices}>Gói đại gia đình</button>
-            <button type="button" onClick={onServices}>Pay as you go</button>
-            <button type="button" onClick={onBuy}>Mua tài khoản</button>
+            <button type="button" onClick={onServices}>Gói Gia Đình (Miễn phí)</button>
+            <button type="button" onClick={onServices}>Gói Gia Tộc</button>
+            <button type="button" onClick={onServices}>Gói Nhà Thờ Tổ</button>
+            <button type="button" onClick={onBuy}>Dùng thử miễn phí</button>
           </FooterColumn>
           <FooterColumn title="Liên hệ">
             <div className="contact"><img src={mapPinIcon} alt="" /><span>TP. Hồ Chí Minh, Việt Nam</span></div>
@@ -336,7 +297,16 @@ function Footer({ onServices, onBuy, onScrollSlide, onScrollFooter }: FooterProp
   )
 }
 
-export default function LandingPage({ onLogin, onServices, onBuy }: LandingActions) {
+export default function LandingPage({
+  user,
+  onLogin,
+  onServices,
+  onBuy,
+  onFamilies,
+  onLogout,
+  onChangePassword,
+  onProfileUpdated,
+}: LandingActions) {
   const scrollAnimation = useRef(0)
 
   const animateScrollTo = useCallback((top: number) => {
@@ -385,8 +355,20 @@ export default function LandingPage({ onLogin, onServices, onBuy }: LandingActio
 
   return (
     <div className="landing-page">
-      <Header onLogin={onLogin} onServices={onServices} onBuy={onBuy} onScrollSlide={scrollToSlide} />
-      <main><ScrollShowcase animateScrollTo={animateScrollTo} onBuy={onBuy} /></main>
+      <PublicHeader
+        active="landing"
+        user={user}
+        onTop={() => scrollToSlide(0)}
+        onSelectSlide={scrollToSlide}
+        onServices={onServices}
+        onFamilies={onFamilies}
+        onLogin={onLogin}
+        onSignup={onBuy}
+        onLogout={onLogout}
+        onChangePassword={onChangePassword}
+        onProfileUpdated={onProfileUpdated}
+      />
+      <main><ScrollShowcase animateScrollTo={animateScrollTo} onBuy={user ? (onFamilies ?? onBuy) : onBuy} /></main>
       <Footer onServices={onServices} onBuy={onBuy} onScrollSlide={scrollToSlide} onScrollFooter={scrollToFooter} />
     </div>
   )

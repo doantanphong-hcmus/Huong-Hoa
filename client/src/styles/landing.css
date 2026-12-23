@@ -18,17 +18,39 @@
 .brand__rule { width: 1px; height: clamp(30px, 2.4vw, 42px); margin: 0 clamp(10px, 1.1vw, 18px); background: #a88c59; flex: none; }
 .brand__tagline { font-size: clamp(10px, 0.78vw, 13.5px); font-weight: 500; letter-spacing: clamp(2px, 0.2vw, 3.2px); line-height: 1.55; color: #6c562e; white-space: nowrap; }
 
-.nav { height: 100%; display: flex; align-items: center; justify-content: center; gap: clamp(12px, 1.5vw, 32px); padding: 0 clamp(10px, 1.2vw, 20px); min-width: 0; }
+.nav { height: 100%; display: flex; align-items: center; justify-content: center; gap: clamp(14px, 1.8vw, 34px); padding: 0 clamp(10px, 1.2vw, 20px); min-width: 0; }
 .nav__mobile-actions { display: none; }
-.nav > button { position: relative; border: 0; background: transparent; padding: 33px 0 9px; font-size: clamp(12.5px, 0.96vw, 16px); font-weight: 500; letter-spacing: clamp(0.8px, 0.1vw, 1.6px); white-space: nowrap; cursor: pointer; transition: color 180ms ease, transform 180ms cubic-bezier(.22, 1, .36, 1); }
-.nav > button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--green); transform: scaleX(0); transform-origin: center; transition: transform 220ms cubic-bezier(.22, 1, .36, 1); }
-.nav > button:hover, .nav > button:focus-visible { color: var(--green); transform: translateY(-1px); }
-.nav > button:hover::after, .nav > button:focus-visible::after { transform: scaleX(1); }
+.nav > button { position: relative; border: 0; background: transparent; padding: 10px 0; font-size: clamp(12.5px, 0.96vw, 15.5px); font-weight: 500; letter-spacing: clamp(0.8px, 0.1vw, 1.5px); white-space: nowrap; cursor: pointer; transition: color 180ms ease, transform 180ms cubic-bezier(.22, 1, .36, 1); }
+.nav > button::after { content: ""; position: absolute; left: 0; right: 0; bottom: 2px; height: 2px; border-radius: 2px; background: var(--green); transform: scaleX(0); transform-origin: center; transition: transform 220ms cubic-bezier(.22, 1, .36, 1); }
+.nav > button:hover, .nav > button:focus-visible, .nav > button.is-active { color: var(--green); transform: translateY(-1px); }
+.nav > button:hover::after, .nav > button:focus-visible::after, .nav > button.is-active::after { transform: scaleX(1); }
+.nav > button.nav__family-link {
+  position: relative;
+  color: var(--green);
+  font-weight: 600;
+}
+.nav > button.nav__family-link::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 7px;
+  vertical-align: middle;
+  border-radius: 50%;
+  background: var(--gold);
+  transition: transform 180ms ease;
+}
+.nav > button.nav__family-link:hover::before,
+.nav > button.nav__family-link.is-active::before {
+  transform: scale(1.25);
+  background: var(--green);
+}
 .nav__dropdown { display: flex; align-items: center; gap: 5px; }
 .nav__dropdown img { width: 15px; height: 15px; transition: transform 180ms cubic-bezier(.22, 1, .36, 1); }
 .nav__dropdown:hover img { transform: translateY(2px); }
 
-.header__actions { height: 100%; padding: 0 clamp(14px, 2vw, 48px); border-left: 1px solid #bca979; display: grid; grid-template-columns: auto auto 40px; align-items: center; gap: clamp(8px, 1vw, 20px); flex: none; }
+.header__actions { height: 100%; padding: 0 clamp(14px, 1.8vw, 36px); border-left: 1px solid #bca979; display: flex; align-items: center; gap: clamp(8px, 1vw, 16px); flex: none; }
+.header__user { font-size: 14.5px; font-weight: 600; color: #344527; white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .button { height: clamp(40px, 3.1vw, 50px); border-radius: 10px; padding: 0 clamp(12px, 1.2vw, 20px); font-size: clamp(13.5px, 1vw, 17px); font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 140ms ease, box-shadow 160ms ease; }
 .button:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(45, 58, 30, .14); }
 .button:active { transform: translateY(0); }
@@ -36,6 +58,8 @@
 .button--primary:hover { background: #293c1c; border-color: #293c1c; }
 .button--outline { min-width: clamp(106px, 8.6vw, 144px); background: transparent; color: var(--green); border: 1px solid var(--green); }
 .button--outline:hover { background: rgba(52, 75, 36, .08); }
+.button--danger-outline { min-width: auto; background: transparent; color: #9d2920; border: 1px solid #d99b8e; }
+.button--danger-outline:hover { background: #fbe9e5; border-color: #9d2920; }
 .icon-button { border: 0; background: transparent; padding: 7px; display: grid; place-items: center; cursor: pointer; }
 .icon-button img { width: 30px; height: 30px; }
 .header__menu { display: none; }
