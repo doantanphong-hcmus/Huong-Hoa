@@ -164,6 +164,9 @@ export class LocalDbService implements OnModuleInit, OnModuleDestroy {
         PRIMARY KEY (task_id, user_id)
       );
       CREATE INDEX IF NOT EXISTS memorial_task_assignees_user_idx ON public.memorial_task_assignees(family_id, user_id);
+      ALTER TABLE public.family_invitations ADD COLUMN IF NOT EXISTS display_code text;
+      UPDATE public.family_invitations SET display_code = 'HH-DOAN26'
+      WHERE id = '00000000-0000-4000-8000-000000000651' AND display_code IS NULL;
     `);
 
     // 2. Local-only auth tables (never deployed to Supabase cloud)

@@ -301,7 +301,7 @@ export default function PreparationPage({
                             const meta = [
                               `${ev.task_summary.done}/${ev.task_summary.total} việc`,
                               `${ev.rsvp_summary.confirmed_guests} khách về`,
-                              `${ev.offering_trays} mâm cúng` + (ev.banquet_trays > 0 ? `, ${ev.banquet_trays} mâm tiệc` : ''),
+                              `${ev.offering_trays} mâm cúng` + (ev.banquet_trays > 0 ? `, đã đặt ${ev.banquet_trays} mâm tiệc` : ''),
                               ev.location_name || '',
                             ].filter(Boolean).join(' · ')
                             const lunarShort = ev.lunar_day && ev.lunar_month

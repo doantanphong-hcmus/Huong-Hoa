@@ -8,7 +8,7 @@
 
 | ID | Nhánh chuẩn | Task | Owner | Prio | SP | Trạng thái | PR / Bằng chứng kiểm chứng |
 | --- | --- | --- | --- | --- | ---: | --- | --- |
-| **S4-00** | `chore/s4-00-merge-v2-and-qa-fixes` | Hợp nhất `feat/v2-phase1-2` → `main` (sync 3 commits `S3-07`), dọn nhánh `s3-04..06`, thêm `test:migrations:v2` vào CI, tăng `testTimeout` E2E & vá 6 cảnh báo QA UI | Trường + Vân | P0 | 2 | Pending | — |
+| **S4-00** | `chore/s4-00-merge-v2-and-qa-fixes` | Hợp nhất `feat/v2-phase1-2` → `main` (sync 3 commits `S3-07`), dọn nhánh `s3-04..06`, thêm `test:migrations:v2` vào CI, tăng `testTimeout` E2E & vá 6 cảnh báo QA UI | Trường + Vân | P0 | 2 | In Progress | — |
 | **S4-00b** | `feat/s4-00b-landing-and-app-footer` | Hoàn thiện Landing Page (Hero CTA, click `Pagination`, section v2, FAQ, `PublicHeader` `/services`) & thêm `AppFooter` dùng chung (ẩn khi `@media print`) | Vân | P0 | 3 | Pending | — |
 | **S4-01** | `feat/s4-01-finance-ledger` | **P4-01:** Sổ Thu Chi & Hùn Giỗ (`public.memorial_finances`, phân quyền `treasurer`/`owner`/`admin`, gate `features.finance`) | Phong + Vân | P0 | 4 | Pending | — |
 | **S4-02** | `feat/s4-02-prayer-templates` | **P4-02:** Kho Văn khấn tự điền thông tin (`public.ritual_prayer_templates`, xem/in A4/lưu bản riêng, gate `features.prayer_book`) | Vinh | P0 | 3 | Pending | — |

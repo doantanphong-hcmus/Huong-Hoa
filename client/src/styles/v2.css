@@ -474,8 +474,9 @@
   padding-bottom: 10px;
 }
 
-.v2-tab {
-  border: 1px solid transparent;
+.v2-tab,
+.accounts-content .v2-tab {
+  border: 1px solid #d4c5a8;
   background: transparent;
   color: #5b6650;
   border-radius: 999px;
@@ -483,17 +484,33 @@
   font-size: 14.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: background-color 150ms ease, color 150ms ease;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
 }
 
-.v2-tab:hover {
+.v2-tab:hover,
+.accounts-content .v2-tab:hover:not(:disabled) {
   background: #efe6cf;
   color: #24331b;
+  border-color: #b8a378;
 }
 
-.v2-tab.is-active {
+.v2-tab.is-active,
+.accounts-content .v2-tab.is-active,
+.accounts-content .v2-tab.is-active:hover:not(:disabled) {
   background: var(--green);
   color: #fff9e9;
+  border-color: var(--green);
+}
+
+.accounts-content .onb-link {
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  padding: 6px 10px;
+}
+
+.accounts-content .onb-link:hover:not(:disabled) {
+  background: #efe6cf;
 }
 
 .v2-tab__count {

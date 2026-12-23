@@ -57,11 +57,13 @@ export default function V2ServicesPage({
               {plan.code === 'FAMILY_PRO' && <span className="plan-card__badge">Phổ biến nhất</span>}
               <h2>{plan.name}</h2>
               <p className="plan-card__tagline">
-                {plan.billing_cycle === 'free'
+                {plan.code === 'FREE'
                   ? 'Dùng thử trọn vẹn lịch âm-dương cho hộ gia đình nhỏ.'
-                  : plan.billing_cycle === 'lifetime'
-                    ? 'Đóng góp 1 lần, dùng vĩnh viễn cho nhà thờ tổ.'
-                    : 'Đầy đủ công cụ điều phối giỗ cho cả chi họ.'}
+                  : plan.code === 'FAMILY_PRO'
+                    ? 'Đầy đủ công cụ điều phối giỗ, RSVP & sổ thu chi cho cả gia đình.'
+                    : plan.code === 'CLAN_PRO'
+                      ? 'Mở rộng tới 100 tài khoản, nhật ký kiểm toán & quản trị cho đại gia tộc / nhà thờ tổ.'
+                      : 'Đóng góp 1 lần, sử dụng trọn đời cho nhà thờ tổ và các thế hệ sau.'}
               </p>
               <p className="plan-card__price">
                 <strong>{plan.price_vnd === 0 ? '0đ' : formatV2Vnd(plan.price_vnd)}</strong>

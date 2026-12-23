@@ -461,6 +461,7 @@ export const v2FamiliesApi = {
         invite_type: string
         email: string | null
         target_role: V2Role
+        display_code?: string | null
         max_uses: number
         used_count: number
         expires_at: string

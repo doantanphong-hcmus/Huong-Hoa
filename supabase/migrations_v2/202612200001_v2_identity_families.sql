@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS public.family_invitations (
   email            text,
   target_role      text NOT NULL DEFAULT 'member' CHECK (target_role IN ('admin', 'treasurer', 'editor', 'member')),
   target_member_id uuid,
+  display_code     text,
   token_hash       text NOT NULL UNIQUE,
   require_approval boolean NOT NULL DEFAULT false,
   max_uses         integer NOT NULL DEFAULT 1 CHECK (max_uses >= 1),
@@ -102,6 +103,8 @@ CREATE TABLE IF NOT EXISTS public.family_invitations (
   created_at       timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT family_invitations_member_fk FOREIGN KEY (target_member_id, family_id) REFERENCES public.family_members(id, family_id) ON DELETE SET NULL
 );
+
+ALTER TABLE public.family_invitations ADD COLUMN IF NOT EXISTS display_code text;
 
 CREATE INDEX IF NOT EXISTS family_invitations_family_idx ON public.family_invitations(family_id, expires_at);
 

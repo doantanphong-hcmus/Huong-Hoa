@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AccountsPage from '../features/accounts/AccountsPage'
+import AppHeader from '../components/AppHeader'
 import '../styles/accounts.css'
 import CalendarPage from '../features/calendar/CalendarPage'
 import FamilyPage from '../features/family/FamilyPage'
@@ -380,14 +381,19 @@ export default function App() {
       return
     }
     if (intendedView.current && intendedView.current !== 'landing') {
+      const target = intendedView.current
       if (nextFamilies.length === 1) {
-        await pickFamilyById(nextFamilies[0].id)
+        await pickFamilyById(nextFamilies[0].id, target)
       } else {
         setView('pickFamily')
       }
       return
     }
-    setView('landing')
+    if (nextFamilies.length === 1) {
+      await pickFamilyById(nextFamilies[0].id, 'home')
+      return
+    }
+    setView('pickFamily')
   }
 
   const openFamilyFromLanding = () => {
@@ -593,7 +599,24 @@ export default function App() {
   if (view === 'accounts') {
     return session.user.role === 'Admin'
       ? <AccountsPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} />
-      : <main style={{ padding: 32 }}>Bạn không có quyền quản trị tài khoản. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
+      : (
+        <div className="accounts-page">
+          <div className="accounts-stage">
+            <div className="accounts-canvas">
+              <AppHeader user={session.user} active="accounts" occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+              <main className="accounts-content">
+                <section className="v2-empty-box">
+                  <h2>Không có quyền truy cập</h2>
+                  <p>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản trị tài khoản gia phả.</p>
+                  <div style={{ marginTop: 18 }}>
+                    <button type="button" onClick={() => setView('home')}>Về trang chủ</button>
+                  </div>
+                </section>
+              </main>
+            </div>
+          </div>
+        </div>
+      )
   }
 
   if (view === 'billing') {
@@ -607,7 +630,24 @@ export default function App() {
           onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
         />
       )
-      : <main style={{ padding: 32 }}>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản lý gói cước. <button type="button" onClick={() => setView('home')}>Về trang chủ</button></main>
+      : (
+        <div className="accounts-page">
+          <div className="accounts-stage">
+            <div className="accounts-canvas">
+              <AppHeader user={session.user} active="billing" occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+              <main className="accounts-content">
+                <section className="v2-empty-box">
+                  <h2>Không có quyền truy cập</h2>
+                  <p>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản lý gói cước.</p>
+                  <div style={{ marginTop: 18 }}>
+                    <button type="button" onClick={() => setView('home')}>Về trang chủ</button>
+                  </div>
+                </section>
+              </main>
+            </div>
+          </div>
+        </div>
+      )
   }
 
   if (view === 'checkout') {

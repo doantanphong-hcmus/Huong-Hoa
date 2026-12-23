@@ -1,11 +1,21 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import AppHeader from '../../components/AppHeader'
 import { apiRequest, type AuthUser } from '../../lib/api'
-import { v2FamiliesApi } from '../../lib/v2Api'
+import { v2FamiliesApi, type V2Entitlements, type V2Role } from '../../lib/v2Api'
 import type { MemorialEvent, Navigate } from '../../types/app'
 import '../../styles/accounts.css'
 
-interface Account {
+type AssignableV2Role = Exclude<V2Role, 'owner'>
+
+interface AccountRow {
+  user_id: string
+  email: string
+  full_name: string
+  role: V2Role
+  is_locked: boolean
+}
+
+interface LegacyAccount {
   user_id: string
   email: string
   full_name: string
@@ -13,13 +23,43 @@ interface Account {
   is_locked: boolean
 }
 
+interface InvitationRow {
+  id: string
+  invite_type: string
+  email: string | null
+  target_role: V2Role | string
+  display_code?: string | null
+  max_uses: number
+  used_count: number
+  expires_at: string
+}
+
 interface PendingAccountChange {
-  account: Account
-  body: { role?: 'Admin' | 'Member'; is_locked?: boolean }
+  account: AccountRow
+  body: { role?: AssignableV2Role; status?: 'active' | 'locked' }
   title: string
   message: string
   confirmLabel: string
   danger: boolean
+}
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: 'Trưởng tộc',
+  admin: 'Quản trị (Phó ban)',
+  treasurer: 'Thủ quỹ',
+  editor: 'Biên tập',
+  member: 'Thành viên',
+}
+
+const ASSIGNABLE_ROLE_OPTIONS: ReadonlyArray<{ value: AssignableV2Role; label: string }> = [
+  { value: 'member', label: 'Thành viên' },
+  { value: 'editor', label: 'Biên tập' },
+  { value: 'treasurer', label: 'Thủ quỹ' },
+  { value: 'admin', label: 'Quản trị (Phó ban)' },
+]
+
+function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? 'Thành viên'
 }
 
 export default function AccountsPage({
@@ -35,9 +75,21 @@ export default function AccountsPage({
   onLogout: () => void
   onPermissionsChanged: () => Promise<void>
 }) {
-  const [accounts, setAccounts] = useState<Account[]>([])
+  const familyId = user.family_owner_id ?? ''
+  const [accounts, setAccounts] = useState<AccountRow[]>([])
+  const [entitlements, setEntitlements] = useState<V2Entitlements | null>(null)
+  const [invitations, setInvitations] = useState<InvitationRow[]>([])
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [pendingChange, setPendingChange] = useState<PendingAccountChange | null>(null)
+  const [draft, setDraft] = useState<{ email: string; role: AssignableV2Role }>({ email: '', role: 'member' })
+  const [issuedInvite, setIssuedInvite] = useState<{ email: string; code: string } | null>(null)
+  const [joinCode, setJoinCode] = useState('')
+  const [copiedMode, setCopiedMode] = useState<string | null>(null)
+  const currentId = user.id
 
   useEffect(() => {
     document.documentElement.classList.add('home-is-open')
@@ -45,43 +97,47 @@ export default function AccountsPage({
     return () => document.documentElement.classList.remove('home-is-open')
   }, [])
 
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [adding, setAdding] = useState(false)
-  const [pendingChange, setPendingChange] = useState<PendingAccountChange | null>(null)
-  const [draft, setDraft] = useState({ email: '', role: 'Member' as 'Admin' | 'Member' })
-  const [issuedInvite, setIssuedInvite] = useState<{ email: string; code: string } | null>(null)
-  const [joinCode, setJoinCode] = useState('')
-  const [copiedMode, setCopiedMode] = useState<'code' | 'invite' | null>(null)
-  const [invitations, setInvitations] = useState<Array<{
-    id: string
-    invite_type: string
-    email: string | null
-    target_role: string
-    max_uses: number
-    used_count: number
-    expires_at: string
-  }>>([])
-  const currentId = user.id
-  const reload = async () => {
-    const list = await apiRequest<Account[]>('/api/accounts')
-    setAccounts(list)
-    if (user.family_owner_id) {
-      const m = await v2FamiliesApi.memberships(user.family_owner_id).catch(() => null)
-      if (m) setInvitations(m.invitations)
+  const fetchData = useCallback(async () => {
+    if (familyId) {
+      const m = await v2FamiliesApi.memberships(familyId)
+      const rows: AccountRow[] = m.memberships.map((item) => ({
+        user_id: item.user_id,
+        email: item.email,
+        full_name: item.full_name,
+        role: item.role,
+        is_locked: item.status === 'locked',
+      }))
+      return { accounts: rows, invitations: m.invitations, entitlements: m.entitlements }
     }
-  }
+    const list = await apiRequest<LegacyAccount[]>('/api/accounts')
+    return {
+      accounts: list.map((item) => ({
+        user_id: item.user_id,
+        email: item.email,
+        full_name: item.full_name,
+        role: (item.role === 'Admin' ? 'admin' : 'member') as V2Role,
+        is_locked: item.is_locked,
+      })),
+      invitations: [] as InvitationRow[],
+      entitlements: null,
+    }
+  }, [familyId])
+
+  const reload = useCallback(async () => {
+    const data = await fetchData()
+    setAccounts(data.accounts)
+    setInvitations(data.invitations)
+    setEntitlements(data.entitlements)
+  }, [fetchData])
 
   useEffect(() => {
     let active = true
-    void Promise.all([
-      apiRequest<Account[]>('/api/accounts'),
-      user.family_owner_id ? v2FamiliesApi.memberships(user.family_owner_id).catch(() => null) : Promise.resolve(null),
-    ])
-      .then(([data, m]) => {
+    void fetchData()
+      .then((data) => {
         if (!active) return
-        setAccounts(data)
-        if (m) setInvitations(m.invitations)
+        setAccounts(data.accounts)
+        setInvitations(data.invitations)
+        setEntitlements(data.entitlements)
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : 'Không tải được danh sách tài khoản.')
@@ -90,14 +146,18 @@ export default function AccountsPage({
         if (active) setLoading(false)
       })
     return () => { active = false }
-  }, [user.family_owner_id])
+  }, [fetchData])
 
-  const activeAdmins = accounts.filter((a) => a.role === 'Admin' && !a.is_locked).length
-  const protectedAdmin = (a: Account) => a.role === 'Admin' && !a.is_locked && activeAdmins <= 1
+  const activeAdmins = accounts.filter(
+    (a) => (a.role === 'owner' || a.role === 'admin') && !a.is_locked,
+  ).length
+  const protectedAdmin = (a: AccountRow) =>
+    (a.role === 'owner' || a.role === 'admin') && !a.is_locked && activeAdmins <= 1
 
-  const roleLabel = (role: 'Admin' | 'Member') => (role === 'Admin' ? 'Quản trị' : 'Thành viên')
+  const usedSeats = entitlements ? entitlements.used_active_seats : accounts.filter((a) => !a.is_locked).length
+  const seatLimit = entitlements ? entitlements.effective_seat_limit : (user.member_limit ?? null)
 
-  const requestChange = (account: Account, body: { role?: 'Admin' | 'Member'; is_locked?: boolean }) => {
+  const requestChange = (account: AccountRow, body: { role?: AssignableV2Role; status?: 'active' | 'locked' }) => {
     if (body.role) {
       setPendingChange({
         account,
@@ -109,13 +169,14 @@ export default function AccountsPage({
       })
       return
     }
+    const locking = body.status === 'locked'
     setPendingChange({
       account,
       body,
-      title: body.is_locked ? 'Xác nhận khóa tài khoản' : 'Xác nhận mở khóa tài khoản',
-      message: `${body.is_locked ? 'Khóa' : 'Mở khóa'} tài khoản ${account.email}?`,
-      confirmLabel: body.is_locked ? 'Khóa tài khoản' : 'Mở khóa',
-      danger: Boolean(body.is_locked),
+      title: locking ? 'Xác nhận khóa tài khoản' : 'Xác nhận mở khóa tài khoản',
+      message: `${locking ? 'Khóa' : 'Mở khóa'} tài khoản ${account.email}?`,
+      confirmLabel: locking ? 'Khóa tài khoản' : 'Mở khóa',
+      danger: locking,
     })
   }
 
@@ -126,7 +187,17 @@ export default function AccountsPage({
     setError('')
     setNotice('')
     try {
-      await apiRequest(`/api/accounts/${account.user_id}`, { method: 'PATCH', body: JSON.stringify(body) })
+      if (familyId) {
+        await v2FamiliesApi.updateMembership(familyId, account.user_id, body)
+      } else {
+        const legacyBody: { role?: 'Admin' | 'Member'; is_locked?: boolean } = {}
+        if (body.role) legacyBody.role = body.role === 'admin' ? 'Admin' : 'Member'
+        if (body.status) legacyBody.is_locked = body.status === 'locked'
+        await apiRequest(`/api/accounts/${account.user_id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(legacyBody),
+        })
+      }
       if (account.user_id === currentId) await onPermissionsChanged()
       else await reload()
       setPendingChange(null)
@@ -137,6 +208,10 @@ export default function AccountsPage({
     } finally {
       setBusy(false)
     }
+  }
+
+  const copyText = (text: string, key: string) => {
+    void navigator.clipboard.writeText(text).then(() => setCopiedMode(key))
   }
 
   return (
@@ -155,14 +230,14 @@ export default function AccountsPage({
                 </p>
                 {!loading && (
                   <p className="accounts-seats">
-                    Đã dùng {accounts.length}
-                    {user.member_limit ? ` / ${user.member_limit}` : ''} tài khoản
-                    {user.member_limit ? '' : ' · không giới hạn'}
+                    Đã dùng {usedSeats}
+                    {seatLimit ? ` / ${seatLimit}` : ''} tài khoản
+                    {seatLimit ? '' : ' · không giới hạn'}
                   </p>
                 )}
               </div>
               <div className="v2-actions-row">
-                {user.family_owner_id && (
+                {familyId && (
                   <button
                     type="button"
                     className="accounts-secondary"
@@ -170,8 +245,11 @@ export default function AccountsPage({
                     onClick={() => {
                       setBusy(true); setError(''); setNotice('')
                       void v2FamiliesApi
-                        .createInvitation(user.family_owner_id!, { invite_type: 'join_code', role: 'member' })
-                        .then((res) => { if (res.join_code) setJoinCode(res.join_code) })
+                        .createInvitation(familyId, { invite_type: 'join_code', role: 'member' })
+                        .then(async (res) => {
+                          if (res.join_code) setJoinCode(res.join_code)
+                          await reload()
+                        })
                         .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Không tạo được mã mời.'))
                         .finally(() => setBusy(false))
                     }}
@@ -179,7 +257,7 @@ export default function AccountsPage({
                     Tạo mã mời Zalo
                   </button>
                 )}
-                {user.member_limit && accounts.length >= user.member_limit && (
+                {seatLimit && usedSeats >= seatLimit && (
                   <button type="button" className="accounts-secondary" onClick={() => onNavigate('billing')}>
                     Nâng cấp thêm ghế
                   </button>
@@ -199,24 +277,18 @@ export default function AccountsPage({
                 <p>Gửi mã này cho người thân để nhập tại màn Không gian gia phả (có hiệu lực 7 ngày).</p>
                 <code>{joinCode}</code>
                 <div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(joinCode).then(() => setCopiedMode('code'))
-                    }}
-                  >
-                    {copiedMode === 'code' ? 'Đã sao chép mã ✓' : 'Sao chép mã'}
+                  <button type="button" onClick={() => copyText(joinCode, 'join-code')}>
+                    {copiedMode === 'join-code' ? 'Đã sao chép mã ✓' : 'Sao chép mã'}
                   </button>
                   <button
                     type="button"
                     className="accounts-secondary"
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(`Mời bạn tham gia gia phả ${user.family_name ?? ''} trên Hương Hỏa (${window.location.origin}). Mã mời: ${joinCode}`)
-                        .then(() => setCopiedMode('invite'))
-                    }}
+                    onClick={() => copyText(
+                      `Mời bạn tham gia gia phả ${user.family_name ?? ''} trên Hương Hỏa (${window.location.origin}). Mã mời: ${joinCode}`,
+                      'join-invite',
+                    )}
                   >
-                    {copiedMode === 'invite' ? 'Đã sao chép lời mời ✓' : 'Sao chép lời mời Zalo'}
+                    {copiedMode === 'join-invite' ? 'Đã sao chép lời mời ✓' : 'Sao chép lời mời Zalo'}
                   </button>
                   <button type="button" className="accounts-secondary" onClick={() => { setJoinCode(''); setCopiedMode(null) }}>Đóng</button>
                 </div>
@@ -234,22 +306,16 @@ export default function AccountsPage({
                 <div>
                   <button
                     type="button"
-                    onClick={() => {
-                      void navigator.clipboard
-                        .writeText(`${window.location.origin}/invite?code=${issuedInvite.code}`)
-                        .then(() => setCopiedMode('invite'))
-                    }}
+                    onClick={() => copyText(`${window.location.origin}/invite?code=${issuedInvite.code}`, 'email-invite')}
                   >
-                    {copiedMode === 'invite' ? 'Đã sao chép liên kết ✓' : 'Sao chép liên kết mời'}
+                    {copiedMode === 'email-invite' ? 'Đã sao chép liên kết ✓' : 'Sao chép liên kết mời'}
                   </button>
                   <button
                     type="button"
                     className="accounts-secondary"
-                    onClick={() => {
-                      void navigator.clipboard.writeText(issuedInvite.code).then(() => setCopiedMode('code'))
-                    }}
+                    onClick={() => copyText(issuedInvite.code, 'email-code')}
                   >
-                    {copiedMode === 'code' ? 'Đã sao chép mã ✓' : 'Sao chép mã'}
+                    {copiedMode === 'email-code' ? 'Đã sao chép mã ✓' : 'Sao chép mã'}
                   </button>
                   <button type="button" className="accounts-secondary" onClick={() => { setIssuedInvite(null); setCopiedMode(null) }}>
                     Đóng
@@ -276,21 +342,37 @@ export default function AccountsPage({
                     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { setError('Vui lòng nhập email hợp lệ.'); return }
                     setBusy(true); setError(''); setNotice('')
                     try {
-                      const result = await apiRequest<{
-                        ok: boolean
-                        email_sent?: boolean
-                        invite_code?: string | null
-                      }>('/api/accounts', {
-                        method: 'POST',
-                        body: JSON.stringify({ email, role: draft.role }),
-                      })
-                      await reload(); setDraft({ email: '', role: 'Member' }); setAdding(false); setCopiedMode(null)
-                      if (result.email_sent) {
-                        setNotice(`Đã gửi email lời mời tới ${email}. Khi người thân bấm đồng ý trong email và đăng nhập, họ sẽ vào gia phả.`)
-                      } else if (result.invite_code) {
-                        setIssuedInvite({ email, code: result.invite_code })
+                      if (familyId) {
+                        const result = await v2FamiliesApi.createInvitation(familyId, {
+                          invite_type: 'email_link',
+                          email,
+                          role: draft.role,
+                        })
+                        await reload(); setDraft({ email: '', role: 'member' }); setAdding(false); setCopiedMode(null)
+                        if (result.email_sent) {
+                          setNotice(`Đã gửi email lời mời tới ${email}. Khi người thân bấm đồng ý trong email và đăng nhập, họ sẽ vào gia phả.`)
+                        } else if (result.join_code) {
+                          setIssuedInvite({ email, code: result.join_code })
+                        } else {
+                          setNotice(`${email} đã được thêm vào gia phả.`)
+                        }
                       } else {
-                        setNotice(`${email} đã được thêm vào gia phả.`)
+                        const result = await apiRequest<{
+                          ok: boolean
+                          email_sent?: boolean
+                          invite_code?: string | null
+                        }>('/api/accounts', {
+                          method: 'POST',
+                          body: JSON.stringify({ email, role: draft.role === 'admin' ? 'Admin' : 'Member' }),
+                        })
+                        await reload(); setDraft({ email: '', role: 'member' }); setAdding(false); setCopiedMode(null)
+                        if (result.email_sent) {
+                          setNotice(`Đã gửi email lời mời tới ${email}.`)
+                        } else if (result.invite_code) {
+                          setIssuedInvite({ email, code: result.invite_code })
+                        } else {
+                          setNotice(`${email} đã được thêm vào gia phả.`)
+                        }
                       }
                     } catch (cause) {
                       setError(cause instanceof Error ? cause.message : 'Không mời được tài khoản.')
@@ -306,9 +388,10 @@ export default function AccountsPage({
                   </label>
                   <label>
                     Vai trò
-                    <select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as 'Admin' | 'Member' })}>
-                      <option value="Member">Thành viên gia đình</option>
-                      <option value="Admin">Quản trị gia phả</option>
+                    <select value={draft.role} onChange={(e) => setDraft({ ...draft, role: e.target.value as AssignableV2Role })}>
+                      {ASSIGNABLE_ROLE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
                     </select>
                   </label>
                   <p className="accounts-hint">Hệ thống sẽ gửi email kèm nút đồng ý tham gia gia phả tới người thân của bạn.</p>
@@ -367,40 +450,52 @@ export default function AccountsPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {accounts.map((a) => (
-                      <tr key={a.user_id}>
-                        <td>
-                          {a.full_name || 'Chưa cập nhật'}
-                          {a.user_id === currentId && <small> (Bạn)</small>}
-                        </td>
-                        <td>{a.email}</td>
-                        <td>
-                          <select
-                            aria-label={`Vai trò của ${a.email}`}
-                            value={a.role}
-                            disabled={busy || protectedAdmin(a)}
-                            onChange={(e) => {
-                              const nextRole = e.target.value as 'Admin' | 'Member'
-                              if (nextRole !== a.role) requestChange(a, { role: nextRole })
-                            }}
-                          >
-                            <option value="Admin">Quản trị</option>
-                            <option value="Member">Thành viên</option>
-                          </select>
-                        </td>
-                        <td>{a.is_locked ? 'Đã khóa' : 'Đang hoạt động'}</td>
-                        <td>
-                          <button
-                            type="button"
-                            disabled={busy || protectedAdmin(a)}
-                            onClick={() => requestChange(a, { is_locked: !a.is_locked })}
-                          >
-                            {a.is_locked ? 'Mở khóa' : 'Khóa'}
-                          </button>
-                          {protectedAdmin(a) && <small>Quản trị viên duy nhất</small>}
-                        </td>
-                      </tr>
-                    ))}
+                    {accounts.map((a) => {
+                      const isSelf = a.user_id === currentId
+                      const isOwner = a.role === 'owner'
+                      const lockDisabled = busy || isSelf || isOwner || protectedAdmin(a)
+                      return (
+                        <tr key={a.user_id}>
+                          <td>
+                            {a.full_name || 'Chưa cập nhật'}
+                            {isSelf && <small> (Bạn)</small>}
+                          </td>
+                          <td>{a.email}</td>
+                          <td>
+                            {isOwner ? (
+                              <span className="v2-badge v2-badge--gold">{roleLabel(a.role)}</span>
+                            ) : (
+                              <select
+                                aria-label={`Vai trò của ${a.email}`}
+                                value={a.role}
+                                disabled={busy || protectedAdmin(a)}
+                                onChange={(e) => {
+                                  const nextRole = e.target.value as AssignableV2Role
+                                  if (nextRole !== a.role) requestChange(a, { role: nextRole })
+                                }}
+                              >
+                                {ASSIGNABLE_ROLE_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                                ))}
+                              </select>
+                            )}
+                          </td>
+                          <td>{a.is_locked ? 'Đã khóa' : 'Đang hoạt động'}</td>
+                          <td>
+                            <button
+                              type="button"
+                              disabled={lockDisabled}
+                              onClick={() => requestChange(a, { status: a.is_locked ? 'active' : 'locked' })}
+                            >
+                              {a.is_locked ? 'Mở khóa' : 'Khóa'}
+                            </button>
+                            {isOwner && <small>Trưởng tộc</small>}
+                            {!isOwner && isSelf && <small>Tài khoản của bạn</small>}
+                            {!isOwner && !isSelf && protectedAdmin(a) && <small>Quản trị viên duy nhất</small>}
+                          </td>
+                        </tr>
+                      )
+                    })}
                   </tbody>
                 </table>
                 {!accounts.length && <p className="accounts-empty">Chưa có tài khoản trong gia đình.</p>}
@@ -414,6 +509,7 @@ export default function AccountsPage({
                   <thead>
                     <tr>
                       <th scope="col">Hình thức</th>
+                      <th scope="col">Mã mời</th>
                       <th scope="col">Vai trò</th>
                       <th scope="col">Lượt dùng</th>
                       <th scope="col">Hết hạn</th>
@@ -423,7 +519,24 @@ export default function AccountsPage({
                     {invitations.map((inv) => (
                       <tr key={inv.id}>
                         <td>{inv.email ? `Email: ${inv.email}` : 'Mã mời Zalo'}</td>
-                        <td>{inv.target_role === 'admin' ? 'Quản trị' : 'Thành viên'}</td>
+                        <td>
+                          {inv.display_code ? (
+                            <div className="v2-actions-row">
+                              <code>{inv.display_code}</code>
+                              <button
+                                type="button"
+                                className="accounts-secondary"
+                                style={{ padding: '4px 10px', fontSize: 13 }}
+                                onClick={() => copyText(inv.display_code!, `inv-${inv.id}`)}
+                              >
+                                {copiedMode === `inv-${inv.id}` ? 'Đã chép ✓' : 'Sao chép'}
+                              </button>
+                            </div>
+                          ) : (
+                            <span>—</span>
+                          )}
+                        </td>
+                        <td>{roleLabel(inv.target_role)}</td>
                         <td>{inv.used_count} / {inv.max_uses}</td>
                         <td>{new Date(inv.expires_at).toLocaleDateString('vi-VN')}</td>
                       </tr>

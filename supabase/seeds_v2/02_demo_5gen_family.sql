@@ -112,10 +112,10 @@ VALUES
 ON CONFLICT (family_id, user_id) DO NOTHING;
 
 -- 8. Mã mời tham gia gia phả mẫu (mã nhập: HH-DOAN26)
-INSERT INTO public.family_invitations (id, family_id, invite_type, target_role, token_hash, max_uses, used_count, expires_at, created_by)
+INSERT INTO public.family_invitations (id, family_id, invite_type, target_role, display_code, token_hash, max_uses, used_count, expires_at, created_by)
 VALUES
-  ('00000000-0000-4000-8000-000000000651', '00000000-0000-4000-8000-000000000201', 'join_code', 'member', '89e34c3cd1e32e63fe744dfd70159bbbc9c1a14959073893609547309fd10cb7', 20, 0, now() + interval '180 days', '00000000-0000-4000-8000-000000000101')
-ON CONFLICT (id) DO NOTHING;
+  ('00000000-0000-4000-8000-000000000651', '00000000-0000-4000-8000-000000000201', 'join_code', 'member', 'HH-DOAN26', '89e34c3cd1e32e63fe744dfd70159bbbc9c1a14959073893609547309fd10cb7', 20, 0, now() + interval '180 days', '00000000-0000-4000-8000-000000000101')
+ON CONFLICT (id) DO UPDATE SET display_code = EXCLUDED.display_code;
 
 -- 9. Hai sự kiện giỗ mẫu năm 2026 (1 đã hoàn tất, 1 đang chuẩn bị — vẫn còn 3 cụ gợi ý để test tạo mới & giỗ ghép)
 INSERT INTO public.memorial_events (

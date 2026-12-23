@@ -681,7 +681,7 @@ export class V2FamiliesService {
     ).rows;
     const invitations = (
       await this.db.query(
-        `SELECT id, invite_type, email, target_role, max_uses, used_count, expires_at, revoked_at, created_at
+        `SELECT id, invite_type, email, target_role, display_code, max_uses, used_count, expires_at, revoked_at, created_at
          FROM public.family_invitations
          WHERE family_id = $1 AND revoked_at IS NULL AND expires_at > now()
          ORDER BY created_at DESC LIMIT 20`,
@@ -732,9 +732,9 @@ export class V2FamiliesService {
       const code = `HH-${randomBytes(3).toString('hex').toUpperCase()}`;
       const maxUses = Math.max(1, Math.min(50, Math.floor(Number(dto.max_uses ?? 10))));
       await this.db.query(
-        `INSERT INTO public.family_invitations (family_id, invite_type, target_role, token_hash, max_uses, expires_at, created_by)
-         VALUES ($1, 'join_code', $2, $3, $4, now() + interval '7 days', $5)`,
-        [familyId, role, hashToken(code), maxUses, actorId],
+        `INSERT INTO public.family_invitations (family_id, invite_type, target_role, display_code, token_hash, max_uses, expires_at, created_by)
+         VALUES ($1, 'join_code', $2, $3, $4, $5, now() + interval '7 days', $6)`,
+        [familyId, role, code, hashToken(code), maxUses, actorId],
       );
       return { invite_type: 'join_code', join_code: code, role, max_uses: maxUses };
     }
@@ -786,9 +786,9 @@ export class V2FamiliesService {
 
     const code = `HH-${randomBytes(3).toString('hex').toUpperCase()}`;
     await this.db.query(
-      `INSERT INTO public.family_invitations (family_id, invite_type, email, target_role, token_hash, max_uses, expires_at, created_by)
-       VALUES ($1, 'email_link', $2, $3, $4, 1, now() + interval '7 days', $5)`,
-      [familyId, email, role, hashToken(code), actorId],
+      `INSERT INTO public.family_invitations (family_id, invite_type, email, target_role, display_code, token_hash, max_uses, expires_at, created_by)
+       VALUES ($1, 'email_link', $2, $3, $4, $5, 1, now() + interval '7 days', $6)`,
+      [familyId, email, role, code, hashToken(code), actorId],
     );
     const inviteUrl = `${this.mail.getPublicAppUrl()}/invite?code=${code}`;
     const roleLabel = role === 'admin' ? 'Quản trị gia phả' : role === 'treasurer' ? 'Thủ quỹ' : role === 'editor' ? 'Biên tập' : 'Thành viên gia đình';
@@ -987,6 +987,14 @@ export class V2FamiliesService {
 
     const nextRole = body.role ?? target.role;
     const nextStatus = body.status ?? target.status;
+
+    if (targetUserId === actorId && nextStatus !== 'active') {
+      throwV2Error(
+        HttpStatus.BAD_REQUEST,
+        'Bạn không thể tự khóa hoặc xóa tài khoản của chính mình.',
+        { code: 'CANNOT_LOCK_SELF' },
+      );
+    }
 
     if (target.role === 'owner' && nextStatus !== 'active') {
       throwV2Error(

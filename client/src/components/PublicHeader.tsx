@@ -142,7 +142,7 @@ export default function PublicHeader({
                     onSignup()
                   }}
                 >
-                  Đăng kí
+                  Đăng ký
                 </button>
                 <button
                   className="button button--outline"
@@ -235,7 +235,7 @@ export default function PublicHeader({
             </>
           ) : (
             <>
-              <button className="button button--primary" type="button" onClick={onSignup}>Đăng kí</button>
+              <button className="button button--primary" type="button" onClick={onSignup}>Đăng ký</button>
               <button className="button button--outline" type="button" onClick={onLogin}>Đăng nhập</button>
             </>
           )}

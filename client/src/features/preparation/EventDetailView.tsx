@@ -640,8 +640,8 @@ export default function EventDetailView({
         <section className="prep-panel">
           <div className="prep-panel-heading">
             <h2>
-              {confirmedGuests} khách về
-              {suggestedTrays > 0 ? ` · Gợi ý ${suggestedTrays} mâm` : ''}
+              {confirmedGuests} khách về · Đã đặt {event.banquet_trays} mâm tiệc
+              {suggestedTrays > 0 ? ` (gợi ý ${suggestedTrays} mâm)` : ''}
             </h2>
             <div className="prep-panel-actions">
               {can_edit && (
@@ -724,7 +724,8 @@ export default function EventDetailView({
         <section className="prep-panel">
           <div className="prep-panel-heading">
             <h2>
-              {event.offering_trays} mâm cúng · {event.banquet_trays} mâm tiệc
+              {event.offering_trays} mâm cúng · Đã đặt {event.banquet_trays} mâm tiệc
+              {suggestedTrays > 0 ? ` / gợi ý ${suggestedTrays} mâm` : ''}
             </h2>
             {can_edit && (
               <div className="prep-panel-actions">
