@@ -218,4 +218,62 @@ export class V2MailService {
       consoleSummary: `INVITE -> ${params.to} | code=${params.code} | url=${params.inviteUrl}`,
     });
   }
+
+  async sendMemorialReminderEmail(params: {
+    to: string;
+    recipientName: string;
+    familyName: string;
+    eventTitle: string;
+    daysBefore: 7 | 3 | 1;
+    mainSolarDate: string;
+    eveSolarDate: string;
+    lunarLabel: string;
+    mainTime: string;
+    locationName?: string | null;
+    eventUrl: string;
+  }): Promise<MailSendResult> {
+    const stageHeadline =
+      params.daysBefore === 1
+        ? 'Ngày mai là Chính giỗ'
+        : `Còn ${params.daysBefore} ngày nữa đến Chính giỗ`;
+    const subject = `[Hương Hỏa] ${stageHeadline}: ${params.eventTitle} (${params.familyName})`;
+    const greeting = params.recipientName.trim()
+      ? `Chào ${escapeHtml(params.recipientName.trim())},`
+      : 'Xin chào,';
+    const locationLine = params.locationName?.trim()
+      ? `<p style="margin:6px 0 0;line-height:1.5;"><strong>Địa điểm:</strong> ${escapeHtml(params.locationName.trim())}</p>`
+      : '';
+
+    const html = wrapEmailLayout(
+      subject,
+      `<h2 style="margin:0 0 12px;font-family:Georgia,serif;font-weight:500;color:#24331b;">${escapeHtml(stageHeadline)}</h2>
+       <p style="margin:0 0 12px;line-height:1.6;">${greeting}</p>
+       <p style="margin:0 0 16px;line-height:1.6;">
+         Gia phả <strong>${escapeHtml(params.familyName)}</strong> xin nhắc bạn về dịp giỗ sắp tới:
+       </p>
+       <div style="margin:16px 0 22px;padding:16px 20px;border-radius:10px;background:#fbf5e7;border:1px solid #d9caa8;">
+         <p style="margin:0 0 8px;font-size:17px;font-weight:700;color:#344b24;">${escapeHtml(params.eventTitle)}</p>
+         <p style="margin:4px 0;line-height:1.5;"><strong>Âm lịch:</strong> ${escapeHtml(params.lunarLabel)}</p>
+         <p style="margin:4px 0;line-height:1.5;"><strong>Tiên thường:</strong> ${escapeHtml(params.eveSolarDate)}</p>
+         <p style="margin:4px 0;line-height:1.5;"><strong>Chính giỗ:</strong> ${escapeHtml(params.mainSolarDate)} lúc ${escapeHtml(params.mainTime)}</p>
+         ${locationLine}
+       </div>
+       <p style="margin:0 0 22px;text-align:center;">
+         <a href="${escapeHtml(params.eventUrl)}"
+            style="display:inline-block;padding:13px 26px;border-radius:10px;background:#344b24;color:#fff9e9;text-decoration:none;font-weight:600;font-size:15px;">
+           Xem kế hoạch chuẩn bị lễ →
+         </a>
+       </p>
+       <p style="margin:0;font-size:12.5px;color:#5b6650;line-height:1.5;">
+         Bạn có thể bật/tắt email nhắc lịch giỗ tại biểu tượng chuông thông báo sau khi đăng nhập.
+       </p>`,
+    );
+
+    return this.send({
+      to: params.to,
+      subject,
+      html,
+      consoleSummary: `REMINDER(${params.daysBefore}d) -> ${params.to} | family=${params.familyName} | event=${params.eventTitle} (${params.mainSolarDate})`,
+    });
+  }
 }

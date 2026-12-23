@@ -4,7 +4,12 @@ import avatarIcon from '../assets/images/home/icons/avatar-default.svg'
 import chevronDownIcon from '../assets/images/home/icons/chevron-down.svg'
 import { countdownLabel, formatFullDate, getUpcomingOccasions } from '../data/calendar'
 import type { AuthUser } from '../lib/api'
-import { v2FamiliesApi } from '../lib/v2Api'
+import {
+  readV2Session,
+  v2FamiliesApi,
+  v2NotificationsApi,
+  type V2NotificationItem,
+} from '../lib/v2Api'
 import { CITIES, PROVINCES } from '../features/plans/checkout'
 import type { AppSection, MemorialEvent, Navigate } from '../types/app'
 import ProfileModal from './ProfileModal'
@@ -65,6 +70,13 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
   const [menuPinned, setMenuPinned] = useState(false)
   const [notifPinned, setNotifPinned] = useState(false)
   const [readIds, setReadIds] = useState<string[]>([])
+  const [dbNotifications, setDbNotifications] = useState<V2NotificationItem[]>([])
+  const [dbUnreadCount, setDbUnreadCount] = useState(0)
+  const [emailRemindersEnabled, setEmailRemindersEnabled] = useState(true)
+  const [emailRemindersEntitled, setEmailRemindersEntitled] = useState(false)
+  const [notifPrefLoaded, setNotifPrefLoaded] = useState(false)
+  const [savingPref, setSavingPref] = useState(false)
+  const [prefNotice, setPrefNotice] = useState('')
   const [activeModal, setActiveModal] = useState<'profile' | 'family' | null>(null)
   const [editingFamilyName, setEditingFamilyName] = useState(false)
   const [familyNameDraft, setFamilyNameDraft] = useState('')
@@ -91,8 +103,27 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
     }))
   }, [occasions])
 
+  const loadDbNotifications = useCallback(async () => {
+    if (!readV2Session()) return
+    try {
+      const res = await v2NotificationsApi.list(storedUser?.family_owner_id)
+      setDbNotifications(res.notifications)
+      setDbUnreadCount(res.unread_count)
+      setEmailRemindersEnabled(res.email_reminders_enabled)
+      setEmailRemindersEntitled(res.email_reminders_entitled)
+      setNotifPrefLoaded(true)
+    } catch {
+      // Fallback êm về danh sách occasions sắp tới nếu API chưa sẵn sàng
+    }
+  }, [storedUser?.family_owner_id])
+
+  useEffect(() => {
+    void loadDbNotifications()
+  }, [loadDbNotifications])
+
   const readSet = useMemo(() => new Set(readIds), [readIds])
-  const unreadCount = notifications.filter((item) => !readSet.has(item.id)).length
+  const unreadUpcomingCount = notifications.filter((item) => !readSet.has(item.id)).length
+  const unreadCount = dbUnreadCount + unreadUpcomingCount
 
   const canHoverDevice = () => window.matchMedia('(hover: hover)').matches
 
@@ -177,6 +208,10 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
     const next = !notifOpen
     setNotifOpen(next)
     setNotifPinned(next)
+    if (next) {
+      setPrefNotice('')
+      void loadDbNotifications()
+    }
   }
 
   const handleProfileClick = () => {
@@ -194,6 +229,60 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
 
   const markRead = (id: string) => {
     setReadIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  }
+
+  const handleDbNotifClick = (item: V2NotificationItem) => {
+    if (!item.is_read) {
+      setDbNotifications((prev) =>
+        prev.map((row) => (row.id === item.id ? { ...row, is_read: true } : row)),
+      )
+      setDbUnreadCount((prev) => Math.max(0, prev - 1))
+      void v2NotificationsApi.markRead(item.id).catch(() => {
+        void loadDbNotifications()
+      })
+    }
+    closeAllMenus()
+    if (item.link_path && item.link_path.startsWith('/dashboard/')) {
+      window.history.pushState(null, '', item.link_path)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+      return
+    }
+    onNavigate('calendar')
+  }
+
+  const handleMarkAllRead = () => {
+    setReadIds(notifications.map((item) => item.id))
+    if (readV2Session() && dbUnreadCount > 0) {
+      setDbNotifications((prev) => prev.map((row) => ({ ...row, is_read: true })))
+      setDbUnreadCount(0)
+      void v2NotificationsApi.markAllRead(storedUser?.family_owner_id).catch(() => {
+        void loadDbNotifications()
+      })
+    }
+  }
+
+  const handleToggleEmailReminders = async () => {
+    if (!readV2Session() || savingPref) return
+    const next = !emailRemindersEnabled
+    setSavingPref(true)
+    setPrefNotice('')
+    setEmailRemindersEnabled(next)
+    try {
+      await v2NotificationsApi.updatePreferences(next)
+      setPrefNotice(next ? 'Đã bật nhắc lịch qua Email.' : 'Đã tạm tắt nhắc lịch qua Email.')
+    } catch {
+      setEmailRemindersEnabled(!next)
+      setPrefNotice('Chưa cập nhật được tùy chọn.')
+    } finally {
+      setSavingPref(false)
+    }
+  }
+
+  const reminderBadgeText = (stage: number | null) => {
+    if (stage === 1) return 'Ngày mai'
+    if (stage === 3) return 'Còn 3 ngày'
+    if (stage === 7) return 'Còn 7 ngày'
+    return 'Nhắc lịch'
   }
 
   return (
@@ -257,14 +346,36 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
                 {unreadCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => setReadIds(notifications.map((item) => item.id))}
+                    onClick={handleMarkAllRead}
                   >
                     Đọc tất cả
                   </button>
                 )}
               </div>
               <div className="home-notif__list">
-                {notifications.length === 0 ? (
+                {dbNotifications.length > 0 && (
+                  <>
+                    <p className="home-notif__section-label">Nhắc lịch tự động</p>
+                    {dbNotifications.map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        className={`home-notif__item${item.is_read ? '' : ' is-unread'}`}
+                        onClick={() => handleDbNotifClick(item)}
+                      >
+                        <div className="home-notif__title">
+                          <strong>{item.title}</strong>
+                          <small>{reminderBadgeText(item.reminder_stage)}</small>
+                        </div>
+                        <p>{item.body}</p>
+                      </button>
+                    ))}
+                  </>
+                )}
+                {notifications.length > 0 && dbNotifications.length > 0 && (
+                  <p className="home-notif__section-label">Sắp tới trong 30 ngày</p>
+                )}
+                {notifications.length === 0 && dbNotifications.length === 0 ? (
                   <p className="home-notif__empty">Chưa có ngày giỗ nào sắp tới trong 30 ngày.</p>
                 ) : notifications.map((item) => {
                   const unread = !readSet.has(item.id)
@@ -288,6 +399,36 @@ export default function AppHeader({ user, active, occasions = [], onNavigate, on
                   )
                 })}
               </div>
+              {notifPrefLoaded && (
+                <div className="home-notif__footer">
+                  <label className="home-notif__toggle">
+                    <input
+                      type="checkbox"
+                      checked={emailRemindersEnabled}
+                      disabled={savingPref}
+                      onChange={() => { void handleToggleEmailReminders() }}
+                    />
+                    <span>Nhắc lịch giỗ qua Email (7/3/1 ngày)</span>
+                  </label>
+                  {prefNotice && <small className="home-notif__pref-note" role="status">{prefNotice}</small>}
+                  {!emailRemindersEntitled && (
+                    <div className="home-notif__upgrade">
+                      <small>Tính năng nhắc Email có từ Gói Gia Tộc</small>
+                      {storedUser?.role === 'Admin' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            closeAllMenus()
+                            onNavigate('billing')
+                          }}
+                        >
+                          Xem gói
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           <span className="home-account__rule" />

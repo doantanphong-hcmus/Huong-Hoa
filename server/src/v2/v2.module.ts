@@ -12,6 +12,8 @@ import { V2EventsService } from './events/v2-events.service.js';
 import { V2FamiliesController } from './families/v2-families.controller.js';
 import { V2FamiliesService } from './families/v2-families.service.js';
 import { V2MailService } from './mail/v2-mail.service.js';
+import { V2NotificationsController } from './notifications/v2-notifications.controller.js';
+import { V2NotificationsService } from './notifications/v2-notifications.service.js';
 import { V2WorkspaceController } from './workspace/v2-workspace.controller.js';
 import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
 
@@ -22,6 +24,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
     V2BillingController,
     V2EventsController,
     V2PublicRsvpController,
+    V2NotificationsController,
     V2WorkspaceController,
   ],
   providers: [
@@ -31,6 +34,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
     V2FamiliesService,
     V2BillingService,
     V2EventsService,
+    V2NotificationsService,
     V2WorkspaceService,
   ],
   exports: [
@@ -40,6 +44,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
     V2FamiliesService,
     V2BillingService,
     V2EventsService,
+    V2NotificationsService,
     V2WorkspaceService,
   ],
 })

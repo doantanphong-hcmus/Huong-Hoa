@@ -14,7 +14,7 @@
 | **S4-02** | `feat/s4-02-prayer-templates` | **P4-02:** Kho Văn khấn tự điền thông tin (`public.ritual_prayer_templates`, xem/in A4/lưu bản riêng, gate `features.prayer_book`) | Vinh | P0 | 3 | Pending | — |
 | **S4-03** | `feat/s4-03-v2-payos-integration` | Tích hợp `PaymentProvider` (PayOS HMAC-SHA256) vào `V2BillingService` & `V2CheckoutPage` / `V2PayForMePage` | Phong + Vân | P0 | 3 | Pending | — |
 | **S4-04** | `feat/s4-04-memorial-journals` | **P4-03:** Đúc kết kinh nghiệm sau giỗ (`public.memorial_journals`, gợi ý lại năm sau) | Vinh | P1 | 2 | Pending | — |
-| **S4-05** | `feat/s4-05-email-reminders` | **P4-04:** Nhắc lịch giỗ tự động qua Email & Thông báo (7/3/1 ngày, `V2MailService`, chống gửi trùng) | Trường + Phong | P1 | 3 | Pending | — |
+| **S4-05** | `feat/s4-05-email-reminders` | **P4-04:** Nhắc lịch giỗ tự động qua Email & Thông báo (7/3/1 ngày, `V2MailService`, chống gửi trùng) | Trường + Phong | P1 | 3 | Ready for PR | Stacked trên `chore/s4-00-merge-v2-and-qa-fixes`; migration `v2-08`, scheduler 7/3/1 ngày chống trùng, 5 endpoint `/api/v2/notifications*`, chuông `AppHeader` + bật/tắt email; `server` lint (0w/0e)/unit (68/68)/migrations v1+v2/db/build, `test:e2e` 2/2 (43/43), `client check` pass |
 | **S4-06** | `test/s4-06-playwright-smoke` | **S3-08 (Carryover):** Playwright E2E Smoke Suite (5 luồng lõi headless trên CI) | Vinh | P1 | 3 | Pending | — |
 | **S4-07** | `docs/s4-07-v2-ssot-and-release` | Đồng bộ SSOT `docs/` v2, code-split client (`< 500 kB`), hồi quy toàn phần & gắn tag `v0.4.0-sprint4` | Trường + Cả nhóm | P1 | 3 | Pending | — |
 | **S4-08** | `feat/s4-08-phase5-stretch` | *(Stretch)* Chọn 1–2 mục Phase 5 (`P5-01` Audit Logs, `P5-02` OG thiệp Zalo, `P5-03` Xuất PDF Sổ Giỗ) | Cả nhóm | P2 | 3 | Pending | Chỉ làm sau khi hoàn tất P0 + P1 (`S4-00`..`S4-07`). |
@@ -29,7 +29,7 @@
 
 | Thứ tự | Tệp migration dự kiến | Task | Owner | Trạng thái | Ghi chú |
 | ---: | --- | --- | --- | --- | --- |
-| v2-08 | `supabase/migrations_v2/202612230001_v2_notification_dedup.sql` *(chỉ tạo nếu cần)* | `S4-05` | Trường + Phong | Pending | Slot dự phòng duy nhất cho khóa chống gửi trùng email nhắc lịch 7/3/1 ngày. |
+| v2-08 | `supabase/migrations_v2/202612230001_v2_notification_dedup.sql` | `S4-05` | Trường + Phong | Done | Mở rộng `public.notifications` (`event_id`, `reminder_stage` ∈ `{1,3,7}`, `dedup_key` unique, `email_sent`, `email_provider`) & `public.user_profiles.email_reminders_enabled`. |
 
 ---
 

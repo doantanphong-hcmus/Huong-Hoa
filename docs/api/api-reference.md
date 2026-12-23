@@ -140,3 +140,17 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
 | `POST /api/plans/checkout` | Công khai | Khởi tạo giao dịch `payment_transactions` theo `PAYMENT_PROVIDER=mock\|payos` (mặc định `mock`). Body: `{ plan_id, family_name, email, full_name, idempotency_key?, seat_count? }`. Server tự tính `amount` (`payg` nhân theo `seat_count`, `1..10000`). Chế độ `mock` cấp gia đình ngay (`sandbox: true`); chế độ `payos` trả `status: "pending"`, `order_code`, `checkout_url`, `qr_code` (không cấp gia đình trước khi thanh toán). |
 | `GET /api/plans/orders/:orderCode` | Công khai | Tra cứu trạng thái đơn hàng (`pending \| paid \| failed \| expired \| refunded`), trả về `{ order_code, provider, status, plan, seat_count, amount, family_name, family_id, sandbox, expires_at, paid_at }`. Tuyệt đối không trả mật khẩu tạm hoặc payload webhook thô. |
 | `POST /api/payments/webhook/payos` | Công khai (HMAC-SHA256) | Nhận webhook từ PayOS: xác thực chữ ký HMAC-SHA256 (`crypto.timingSafeEqual` với `PAYOS_CHECKSUM_KEY`), đối soát `order_code` & `amount`, gọi `complete_payment_transaction` khóa dòng `FOR UPDATE` đảm bảo retry webhook nhiều lần vẫn chỉ cấp đúng **1 gia đình** (`idempotent: true`). |
+
+---
+
+## 9. Thông báo & Nhắc lịch giỗ tự động v2 (`V2NotificationsController` — `S4-05`)
+
+> Bảo vệ bởi `@UseGuards(V2AuthGuard)` (Bearer token phiên v2). Scheduler nội bộ quét định kỳ các dịp giỗ ở 3 mốc **7 / 3 / 1 ngày** trước ngày Chính giỗ (`Asia/Ho_Chi_Minh`, UTC+7), chèn khóa chống trùng `dedup_key` (`memorial_reminder:<user_id>:<event_id>:<stage>`) trước khi gọi `V2MailService` (SMTP / Resend / console fallback).
+
+| Method & Path | Quyền | Mô tả & Payload | Response |
+| --- | --- | --- | --- |
+| `GET /api/v2/notifications?family_id=<uuid>&limit=<n>` | Thành viên đã đăng nhập | Lấy danh sách thông báo gần nhất của người dùng (lọc theo `family_id` nếu có), kèm `unread_count`, `email_reminders_enabled` và `email_reminders_entitled`. | `200 { notifications, unread_count, email_reminders_enabled, email_reminders_entitled }` |
+| `PATCH /api/v2/notifications/:id/read` | Chủ sở hữu thông báo | Đánh dấu đã đọc 1 thông báo (`is_read = true`, `read_at`). Trả `404` nếu không tồn tại hoặc thuộc người khác. | `200 { ok: true, id }` |
+| `POST /api/v2/notifications/read-all` | Thành viên đã đăng nhập | Đánh dấu tất cả thông báo chưa đọc của người dùng là đã đọc. Body tùy chọn: `{ family_id?: string }`. | `201 { ok: true, updated_count }` |
+| `PATCH /api/v2/notifications/preferences` | Thành viên đã đăng nhập | Bật/tắt nhận email nhắc lịch giỗ cá nhân (`user_profiles.email_reminders_enabled`). Body: `{ email_reminders_enabled: boolean }`. | `200 { ok: true, email_reminders_enabled }` |
+| `POST /api/v2/families/:familyId/reminders/trigger` | `owner` / `admin` (`features.email_reminders`) | Kích hoạt quét nhắc lịch 7/3/1 ngày cho gia phả (chống gửi trùng idempotent). Trả `403` (`FEATURE_NOT_IN_PLAN`) với gói `FREE` hoặc `downgraded`. | `201 { reference_date, scanned, created, skipped_duplicates, emails_sent, console_fallbacks }` |

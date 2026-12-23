@@ -1066,4 +1066,63 @@ export const v2EventsApi = {
   },
 }
 
+export interface V2NotificationItem {
+  id: string
+  family_id: string | null
+  event_id: string | null
+  reminder_stage: number | null
+  type: string
+  title: string
+  body: string
+  link_path: string | null
+  is_read: boolean
+  email_sent: boolean
+  created_at: string
+}
+
+export interface V2NotificationsResponse {
+  notifications: V2NotificationItem[]
+  unread_count: number
+  email_reminders_enabled: boolean
+  email_reminders_entitled: boolean
+}
+
+export interface V2ReminderSweepSummary {
+  reference_date: string
+  scanned: number
+  created: number
+  skipped_duplicates: number
+  emails_sent: number
+  console_fallbacks: number
+}
+
+export const v2NotificationsApi = {
+  list: (familyId?: string, limit = 20) => {
+    const qs = new URLSearchParams()
+    if (familyId) qs.set('family_id', familyId)
+    qs.set('limit', String(limit))
+    return v2Request<V2NotificationsResponse>(`/api/v2/notifications?${qs.toString()}`)
+  },
+  markRead: (id: string) =>
+    v2Request<{ ok: boolean; id: string }>(
+      `/api/v2/notifications/${encodeURIComponent(id)}/read`,
+      { method: 'PATCH' },
+    ),
+  markAllRead: (familyId?: string) =>
+    v2Request<{ ok: boolean; updated_count: number }>(
+      '/api/v2/notifications/read-all',
+      { method: 'POST', body: JSON.stringify(familyId ? { family_id: familyId } : {}) },
+    ),
+  updatePreferences: (email_reminders_enabled: boolean) =>
+    v2Request<{ ok: boolean; email_reminders_enabled: boolean }>(
+      '/api/v2/notifications/preferences',
+      { method: 'PATCH', body: JSON.stringify({ email_reminders_enabled }) },
+    ),
+  triggerFamilyReminders: (familyId: string) =>
+    v2Request<V2ReminderSweepSummary>(
+      `/api/v2/families/${encodeURIComponent(familyId)}/reminders/trigger`,
+      { method: 'POST' },
+    ),
+}
+
 export const formatV2Vnd = (amount: number) => amount.toLocaleString('vi-VN') + 'đ'
