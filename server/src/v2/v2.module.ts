@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { V2FinancesController } from './finances/v2-finances.controller.js';
+import { V2FinancesService } from './finances/v2-finances.service.js';
 import { V2AuthController } from './auth/v2-auth.controller.js';
 import { V2AuthGuard } from './auth/v2-auth.guard.js';
 import { V2AuthService } from './auth/v2-auth.service.js';
@@ -19,6 +21,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
 
 @Module({
   controllers: [
+    V2FinancesController,
     V2AuthController,
     V2FamiliesController,
     V2BillingController,
@@ -28,6 +31,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
     V2WorkspaceController,
   ],
   providers: [
+    V2FinancesService,
     V2MailService,
     V2AuthService,
     V2AuthGuard,
