@@ -43,8 +43,8 @@ html.home-is-open { scroll-snap-type: none; overflow-x: hidden; overflow-y: auto
 .auth-main {
   position: relative;
   flex: 1;
-  min-height: calc(100svh - 88px);
-  padding: clamp(20px, 3vw, 44px) clamp(20px, 4.5vw, 76px) clamp(28px, 3.5vw, 48px);
+  min-height: 100svh;
+  padding: clamp(108px, 10vw, 132px) clamp(20px, 4.5vw, 76px) clamp(28px, 3.5vw, 48px);
   display: grid;
   grid-template-columns: minmax(280px, 1.15fr) minmax(360px, 500px);
   align-items: center;

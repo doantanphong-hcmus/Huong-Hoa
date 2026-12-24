@@ -41,7 +41,9 @@ export default function MemorialPrintPreview({
     }
   }, [onClose])
 
-  const sortedEvents = [...occasions].sort((a, b) => a.date.localeCompare(b.date))
+  const sortedEvents = [...occasions]
+    .filter((item) => item.date.startsWith(`${year}-`) || (item.eve_date && item.eve_date.startsWith(`${year}-`)))
+    .sort((a, b) => a.date.localeCompare(b.date))
 
   return (
     <div

@@ -26,7 +26,8 @@ jobs:
             echo "Error: root package.json / package-lock.json must not exist."
             exit 1
           fi
-          for f in supabase/migrations/*.sql; do
+          for f in supabase/migrations/*.sql supabase/migrations_v2/*.sql; do
+            [ -e "$f" ] || continue
             base="$(basename "$f")"
             if ! [[ "$base" =~ ^[0-9]{12}_[a-z0-9_]+\.sql$ ]]; then
               echo "Error: invalid migration filename '$base' (expected YYYYMMDDNN_<name>.sql)."
@@ -97,6 +98,9 @@ jobs:
 
       - name: Migration checks
         run: npm run test:migrations
+
+      - name: V2 migration checks
+        run: npm run test:migrations:v2
 
       - name: Database RLS and permissions tests
         run: npm run test:db

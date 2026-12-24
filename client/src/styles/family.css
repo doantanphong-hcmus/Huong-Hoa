@@ -267,7 +267,8 @@
 .family-tablet-card__title { min-width: 0; }
 .family-tablet-card__title h3 { margin: 0 0 4px; font-family: "Lora", Georgia, serif; font-size: 22px; color: #263c1d; }
 .family-tablet-card__honorific { margin: 0 0 4px; font-size: 14px; font-weight: 600; color: #7e2519; }
-.family-tablet-card__memorial { margin: 0; font-size: 13px; color: #5a5446; }
+.family-tablet-card__memorial { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0 0; font-size: 13px; color: #5a5446; line-height: 1.5; }
+.family-tablet-card__memorial > span { padding: 3px 9px; border-radius: 999px; background: #f3ead6; border: 1px solid #e1d4b8; white-space: nowrap; }
 .family-tablet-card__body { display: flex; flex-direction: column; gap: 12px; }
 .family-tablet-card__block h4 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.6px; color: #3b512a; }
 .family-tablet-card__block p { margin: 0; font-size: 14px; line-height: 1.55; color: #2f302c; }
