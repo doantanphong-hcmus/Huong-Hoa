@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { memoriesApi, type AuthUser } from '../../lib/api'
 import {
   formatV2Vnd,
@@ -18,7 +18,9 @@ interface EventDetailViewProps {
   onDeleted: () => void
 }
 
-type DetailTab = 'tasks' | 'rsvp' | 'menus' | 'memories'
+const FinanceTab = lazy(() => import('./FinanceTab'))
+
+type DetailTab = 'tasks' | 'rsvp' | 'menus' | 'finances' | 'memories'
 type ModalKind = null | 'info' | 'task' | 'rsvp' | 'zalo' | 'menu' | 'memory'
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -127,14 +129,9 @@ export default function EventDetailView({
   const allFavFoods = useMemo(() => subjects.flatMap((s) => s.favorite_foods ?? []), [subjects])
   const activeLinks = useMemo(() => invite_links.filter((l) => !l.revoked_at), [invite_links])
 
-  const subtitleParts = [
-    `Chính giỗ ${formatViDate(event.main_solar_date)} (${event.main_time})`,
-    `Tiên thường ${formatViDate(event.eve_solar_date)} (${event.eve_time})`,
-    event.lunar_day && event.lunar_month
-      ? `${event.lunar_day}/${event.lunar_month}${event.is_lunar_leap ? ' nhuận' : ''}/${event.lunar_year} ÂL`
-      : '',
-    event.location_name || '',
-  ].filter(Boolean)
+  const lunarDate = event.lunar_day && event.lunar_month
+    ? `${event.lunar_day}/${event.lunar_month}${event.is_lunar_leap ? ' nhuận' : ''}/${event.lunar_year} âm lịch`
+    : null
 
   async function handleStatusChange(nextStatus: typeof event.status) {
     setBusy(true)
@@ -436,9 +433,8 @@ export default function EventDetailView({
       </button>
 
       <div className="prep-detail-head">
-        <div>
+        <div className="prep-detail-title">
           <h1>{event.title}</h1>
-          <p className="prep-detail-sub">{subtitleParts.join(' · ')}</p>
         </div>
 
         {can_edit && (
@@ -477,6 +473,23 @@ export default function EventDetailView({
         )}
       </div>
 
+      <dl className="prep-event-facts" aria-label="Thời gian và địa điểm lễ giỗ">
+        <div className="prep-event-fact prep-event-fact--main">
+          <dt>Chính giỗ</dt>
+          <dd className="prep-event-fact-date"><time dateTime={event.main_solar_date}>{formatViDate(event.main_solar_date)}</time><span className="prep-event-fact-time">{event.main_time.slice(0, 5)}</span></dd>
+          {lunarDate && <dd className="prep-event-fact-note">{lunarDate}</dd>}
+        </div>
+        <div className="prep-event-fact">
+          <dt>Tiên thường</dt>
+          <dd className="prep-event-fact-date"><time dateTime={event.eve_solar_date}>{formatViDate(event.eve_solar_date)}</time><span className="prep-event-fact-time">{event.eve_time.slice(0, 5)}</span></dd>
+        </div>
+        <div className="prep-event-fact prep-event-fact--place">
+          <dt>Địa điểm</dt>
+          <dd>{event.location_name || 'Chưa có địa điểm'}</dd>
+          {event.location_address && <dd className="prep-event-fact-note">{event.location_address}</dd>}
+        </div>
+      </dl>
+
       {errorMsg && (
         <p className="prep-alert" role="alert">
           <span>{errorMsg}</span>
@@ -494,10 +507,18 @@ export default function EventDetailView({
         <button type="button" role="tab" aria-selected={tab === 'menus'} className={tab === 'menus' ? 'is-active' : ''} onClick={() => setTab('menus')}>
           Mâm cỗ ({menus.length})
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'finances'} className={tab === 'finances' ? 'is-active' : ''} onClick={() => setTab('finances')}>
+          Thu chi
+        </button>
         <button type="button" role="tab" aria-selected={tab === 'memories'} className={tab === 'memories' ? 'is-active' : ''} onClick={() => setTab('memories')}>
           Ký ức ({memories.length})
         </button>
       </div>
+
+      {tab === 'finances' && <Suspense fallback={<p role="status">Đang mở sổ thu chi…</p>}>
+        <FinanceTab key={`${familyId}:${event.id}`} familyId={familyId} eventId={event.id}
+          eventTitle={event.title} recorder={user.full_name || user.email || 'Thành viên'} enabled={Boolean(features.finance)} onUpgrade={onUpgrade} />
+      </Suspense>}
 
       {/* TAB 1: VIỆC CẦN LO */}
       {tab === 'tasks' && (
@@ -885,7 +906,18 @@ export default function EventDetailView({
                 <label>Số mâm cúng (≥ 1)<input type="number" min={1} value={offeringTrays} onChange={(e) => setOfferingTrays(Math.max(1, Number(e.target.value) || 1))} /></label>
                 <label>Số mâm tiệc<input type="number" min={0} value={banquetTrays} onChange={(e) => setBanquetTrays(Math.max(0, Number(e.target.value) || 0))} /></label>
               </div>
-              <label>Dự trù kinh phí (đ)<input type="number" min={0} step={50000} value={budgetVnd} onChange={(e) => setBudgetVnd(Math.max(0, Number(e.target.value) || 0))} /></label>
+              <label>
+                Dự trù kinh phí (đ)
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={budgetVnd.toLocaleString('vi-VN')}
+                  onChange={(e) => {
+                    const amount = Number(e.target.value.replace(/\D/g, ''))
+                    if (Number.isSafeInteger(amount)) setBudgetVnd(amount)
+                  }}
+                />
+              </label>
               {modalError && <p className="prep-modal__error" role="alert">{modalError}</p>}
               <div className="prep-modal__actions" style={{ justifyContent: 'space-between' }}>
                 {(detail.user_role === 'owner' || detail.user_role === 'admin') ? (
