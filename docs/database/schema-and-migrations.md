@@ -108,3 +108,18 @@ Lưu giao dịch thanh toán idempotent và webhook audit logs (theo [adr-paymen
 
 1. **`portraits`:** private bucket cho ảnh thờ (`<family_owner_id>/<timestamp>-<rand>.<ext>`, signed URL 300s, chỉ Admin ghi/xóa).
 2. **`memories`:** private bucket cho ảnh/video kỷ niệm (`<family_owner_id>/<author_id>/<filename>`, ảnh `<= 5MB`, video `<= 25MB`, thành viên hoạt động trong gia đình được đọc; tác giả hoặc Admin cùng gia đình được ghi/xóa).
+
+---
+
+## 5. Bổ sung Migration v2 (`supabase/migrations_v2/` — Sprint 4)
+
+### 5.1. `v2-08` — `202612230001_v2_notification_dedup.sql` (`S4-05`)
+- Mở rộng `public.notifications`:
+  - `event_id uuid references public.memorial_events(id) on delete cascade`
+  - `reminder_stage smallint` (`check (reminder_stage is null or reminder_stage in (1, 3, 7))`)
+  - `dedup_key text` kèm unique partial index `notifications_dedup_key_uniq` (`where dedup_key is not null`)
+  - Unique partial index `notifications_user_event_stage_uniq` trên `(user_id, event_id, reminder_stage)` (`where event_id is not null and reminder_stage is not null`)
+  - `email_sent boolean not null default false`, `email_provider text`
+- Mở rộng `public.user_profiles`:
+  - `email_reminders_enabled boolean not null default true`
+- Đồng bộ idempotent trong `server/src/local-db/local-db.service.ts` và kiểm chứng bởi `server/test/v2-migration-check.mjs`.

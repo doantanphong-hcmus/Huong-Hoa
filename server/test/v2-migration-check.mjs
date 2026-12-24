@@ -146,4 +146,40 @@ const upgradedEnt = (
 assert.equal(upgradedEnt.plan_code, 'FAMILY_PRO');
 assert.equal(upgradedEnt.effective_seat_limit, 35); // 25 + 10
 
-console.log('PASS all v2 schema, QD rules, and billing RPC assertions!');
+// Check S4-05 notification dedup constraints & user_profiles.email_reminders_enabled default
+const prefRow = (
+  await db.query(
+    `SELECT email_reminders_enabled FROM public.user_profiles WHERE id = '00000000-0000-4000-8000-000000000101'`,
+  )
+).rows[0];
+assert.equal(prefRow.email_reminders_enabled, true);
+
+await db.query(
+  `INSERT INTO public.notifications (user_id, family_id, event_id, reminder_stage, dedup_key, type, title, body)
+   VALUES ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000201', $1, 7, 'memorial_reminder:u1:e1:7', 'memorial_reminder', 'Nhắc giỗ', 'Còn 7 ngày')`,
+  [ev.id],
+);
+await assert.rejects(
+  db.query(
+    `INSERT INTO public.notifications (user_id, family_id, event_id, reminder_stage, dedup_key, type, title, body)
+     VALUES ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000201', $1, 7, 'memorial_reminder:u1:e1:7', 'memorial_reminder', 'Nhắc giỗ', 'Còn 7 ngày')`,
+    [ev.id],
+  ),
+);
+await assert.rejects(
+  db.query(
+    `INSERT INTO public.notifications (user_id, family_id, event_id, reminder_stage, dedup_key, type, title, body)
+     VALUES ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000201', $1, 7, 'memorial_reminder:u1:e1:7-alt', 'memorial_reminder', 'Nhắc giỗ', 'Trùng mốc')`,
+    [ev.id],
+  ),
+);
+await assert.rejects(
+  db.query(
+    `INSERT INTO public.notifications (user_id, family_id, event_id, reminder_stage, dedup_key, type, title, body)
+     VALUES ('00000000-0000-4000-8000-000000000101', '00000000-0000-4000-8000-000000000201', $1, 5, 'memorial_reminder:u1:e1:5', 'memorial_reminder', 'Sai mốc', 'Không hợp lệ')`,
+    [ev.id],
+  ),
+  /notifications_reminder_stage_chk/,
+);
+
+console.log('PASS all v2 schema, QD rules, billing RPC, and notification dedup assertions!');
