@@ -12,12 +12,12 @@
   z-index: 30;
   min-height: 84px;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(max-content, 1fr) auto auto;
   align-items: center;
   border-bottom: 1px solid #a8905b;
   background: rgba(251, 247, 237, .98);
 }
-.home-brand { height: 100%; padding: 0 clamp(14px, 1.8vw, 28px) 0 clamp(18px, 3.6vw, 68px); display: flex; align-items: center; flex: none; }
+.home-brand { height: 100%; padding: 0 clamp(18px, 2.2vw, 36px); display: flex; align-items: center; justify-content: center; border: 0; background: transparent; cursor: pointer; text-align: left; color: inherit; min-width: 0; }
 .home-brand__name { font-family: "Lora", Georgia, serif; font-size: clamp(26px, 2.2vw, 38px); font-weight: 500; line-height: 1; letter-spacing: -1.8px; white-space: nowrap; }
 .home-brand__rule { width: 1px; height: clamp(28px, 2.4vw, 40px); margin: 0 clamp(10px, 1.2vw, 18px); background: #b89c62; flex: none; }
 .home-brand__tagline { color: #6f4b25; font-size: clamp(10px, 0.78vw, 13px); font-weight: 500; line-height: 1.55; letter-spacing: clamp(2px, 0.22vw, 3.6px); white-space: nowrap; }
