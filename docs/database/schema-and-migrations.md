@@ -111,15 +111,26 @@ Lưu giao dịch thanh toán idempotent và webhook audit logs (theo [adr-paymen
 
 ---
 
-## 5. Bổ sung Migration v2 (`supabase/migrations_v2/` — Sprint 4)
+## 5. Bộ Migrations & Seeds v2 (`supabase/migrations_v2/` & `supabase/seeds_v2/`)
 
-### 5.1. `v2-08` — `202612230001_v2_notification_dedup.sql` (`S4-05`)
-- Mở rộng `public.notifications`:
-  - `event_id uuid references public.memorial_events(id) on delete cascade`
-  - `reminder_stage smallint` (`check (reminder_stage is null or reminder_stage in (1, 3, 7))`)
-  - `dedup_key text` kèm unique partial index `notifications_dedup_key_uniq` (`where dedup_key is not null`)
-  - Unique partial index `notifications_user_event_stage_uniq` trên `(user_id, event_id, reminder_stage)` (`where event_id is not null and reminder_stage is not null`)
-  - `email_sent boolean not null default false`, `email_provider text`
-- Mở rộng `public.user_profiles`:
-  - `email_reminders_enabled boolean not null default true`
-- Đồng bộ idempotent trong `server/src/local-db/local-db.service.ts` và kiểm chứng bởi `server/test/v2-migration-check.mjs`.
+> Toàn bộ schema v2 tách riêng khỏi v1 (`supabase/migrations/`), chạy tự động qua `LocalDbService` (PGlite) hoặc Docker PostgreSQL 16 (`docker-compose.local-db.yml`). Việc migrate lên Supabase Cloud thuộc `P5-04` (Sprint 5).
+
+### 5.1. Danh sách 8 Migrations v2
+
+| Thứ tự | Tệp migration | Nhóm bảng / Nội dung chính |
+| ---: | --- | --- |
+| v2-01 | `202612200001_v2_identity_families.sql` | `user_profiles`, `families`, `family_members`, `family_memberships` (5 vai trò), `family_invitations`, `private.revoked_sessions`. |
+| v2-02 | `202612200002_v2_billing_subscriptions.sql` | `plan_catalog`, `addon_catalog`, `family_subscriptions`, `payment_orders`, `payment_webhook_events`, view `v_family_entitlements`. |
+| v2-03 | `202612200003_v2_genealogy_deceased.sql` | `family_marriages`, `deceased_profiles`, `member_favorite_foods`. |
+| v2-04 | `202612200004_v2_memorial_events_menus_prayers.sql` | `memorial_events`, `memorial_event_subjects`, `memorial_menus`, `ritual_prayer_templates`. |
+| v2-05 | `202612200005_v2_preparations_rsvps.sql` | `task_templates`, `memorial_tasks`, `memorial_task_assignees`, `memorial_invite_links`, `memorial_rsvps`. |
+| v2-06 | `202612200006_v2_finance_journals_memories_audit.sql` | `memorial_finances` (gộp thu/chi qua `entry_type`: `'contribution' \| 'expense'`), `memorial_journals`, `family_memories`, `family_memory_media`, `family_memory_likes`, `family_memory_comments`, `notifications`, `audit_logs`. |
+| v2-07 | `202612200007_v2_rls_triggers_rpcs.sql` | Chính sách RLS, triggers kiểm tra toàn vẹn `QD-01`..`QD-08`, và RPCs (gồm `apply_paid_order` idempotent). |
+| v2-08 | `202612230001_v2_notification_dedup.sql` (`S4-05`) | Mở rộng `public.notifications` (`event_id`, `reminder_stage` ∈ `{1,3,7}`, `dedup_key` unique, partial unique `(user_id, event_id, reminder_stage)`, `email_sent`, `email_provider`) và `public.user_profiles.email_reminders_enabled`. |
+
+### 5.2. Danh sách 2 Seeds v2 (`supabase/seeds_v2/`)
+
+1. `01_catalog_and_templates.sql`: danh mục gói cước (`FREE`, `FAMILY_PRO`, `CLAN_PRO`, `CLAN_LIFETIME`), add-ons, mẫu công việc chuẩn bị và 2 mẫu văn khấn chuẩn.
+2. `02_demo_5gen_family.sql`: gia đình mẫu `Chi 2 Họ Đoàn · Bến Tre` (4 đời, 14 thành viên, 9 món cụ thích, 2 dịp giỗ, 5 tài khoản demo đủ 5 vai trò, mã mời `HH-DOAN26`).
+
+Kiểm chứng toàn chuỗi (bao gồm replay idempotent, `QD-01`..`QD-08` và RPC billing) bằng lệnh `npm --prefix server run test:migrations:v2`.

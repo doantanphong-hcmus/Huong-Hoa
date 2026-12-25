@@ -11,8 +11,9 @@ Chạy trên **Node.js 22 LTS** (`.nvmrc` = `22`) từ thư mục gốc reposito
 ```bash
 npm --prefix server run lint              # oxlint --type-aware trên src/ và test/
 npm --prefix server test                  # Unit tests (Vitest: âm lịch Hồ Ngọc Đức, .ics RFC 5545, PaymentProvider, throttle, preparations, accounts, auth)
-npm --prefix server run test:e2e          # HTTP E2E tests (Supertest: x-family-id, plans/webhook, security 429, memorials.ics, preparations/assignees, memories)
-npm --prefix server run test:migrations   # Chạy mới toàn bộ chuỗi 12 migrations trên PGlite (gồm S3-01 payment_transactions)
+npm --prefix server run test:e2e          # HTTP E2E tests (Supertest: v1 + v2 phase1-2, phase3, reminders 7/3/1 ngày)
+npm --prefix server run test:migrations:v2 # Chạy mới & replay idempotent 8 migrations + 2 seeds v2 trên PGlite (QD-01..08, billing RPC)
+npm --prefix server run test:migrations   # Chạy mới toàn bộ chuỗi 12 migrations v1 trên PGlite (gồm S3-01 payment_transactions)
 npm --prefix server run test:migrations:upgrade  # Kiểm tra nâng cấp từ bản cũ trên PGlite
 npm --prefix server run test:db           # Kiểm tra RLS, RPC đa gia đình, Admin/Member, S3-07/S3-08 & S3-01 payment_transactions trên PGlite
 npm --prefix server run test:db:memorials # Kiểm tra DB kết hợp migration lịch giỗ
@@ -93,3 +94,13 @@ npm --prefix client run check             # Chạy gộp toàn bộ 4 bước tr
 | Thao tác | Kết quả mong đợi |
 | --- | --- |
 | Chạy `docker compose config --quiet && docker compose up -d --build` | Hai container `genealogy-server` (`node:22-alpine`) và `genealogy-client` (`nginx:alpine`) build & chạy ổn định; `http://localhost:5173/` và SPA fallback (`/services`) trả `200`, proxy `/api/plans` trả `200` JSON, rate limit `/api/plans/checkout` trả `429` sau ngưỡng. |
+
+### Kiến trúc v2, Nhắc lịch giỗ & Đóng gói Frontend (`S4-00`, `S4-05`, `S4-07`)
+
+| Thao tác | Kết quả mong đợi |
+| --- | --- |
+| Chạy `npm --prefix server run db:v2:reset && npm --prefix server run test:migrations:v2` | Nạp sạch 8 migrations (`202612200001`..`202612230001`) + 2 seeds v2 trên PGlite, replay idempotent pass, kiểm chứng `QD-01`..`QD-08` và RPC `apply_paid_order`. |
+| Đăng ký / đăng nhập / quên mật khẩu qua OTP Email (`v2-phase1-2.e2e-spec.ts`) | Chặn brute-force khi sai OTP nhiều lần; nếu chưa cấu hình `SMTP_USER`/`SMTP_PASS` hoặc `RESEND_API_KEY`, server in OTP ra terminal dev. |
+| Tạo dịp giỗ 2 tầng & gửi link công khai `/rsvp/:token` (`v2-phase3.e2e-spec.ts`) | F5 giữ nguyên URL chi tiết `/dashboard/:slug/preparation/:eventId`; nhiều người cùng phụ trách 1 việc; link `/rsvp/:token` gửi RSVP & lời nhắn không cần đăng nhập. |
+| Trigger nhắc lịch 7/3/1 ngày 2 lần liên tiếp (`v2-reminders.e2e-spec.ts`) | Lần 1 tạo `public.notifications` và gửi/log email; lần 2 chống trùng (`skipped_duplicates`) không gửi lặp; chuông `AppHeader` hiển thị số chưa đọc & hỗ trợ bật/tắt email cá nhân. |
+| Chạy `npm --prefix client run check` | Typecheck, ESLint (`0` warnings), 5 script `verify:*` và `vite build` đều xanh; chunk JS chính `dist/assets/index-*.js` `< 500 kB` (không có cảnh báo chunk size). |
