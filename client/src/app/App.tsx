@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import AccountsPage from '../features/accounts/AccountsPage'
+import AppFooter from '../components/AppFooter'
 import AppHeader from '../components/AppHeader'
 import '../styles/accounts.css'
 import CalendarPage from '../features/calendar/CalendarPage'
@@ -20,7 +21,7 @@ import V2PayForMePage from '../features/v2/V2PayForMePage'
 import V2RsvpPublicPage from '../features/v2/V2RsvpPublicPage'
 import V2ServicesPage from '../features/v2/V2ServicesPage'
 import V2SignupPage from '../features/v2/V2SignupPage'
-import type { PublicHeaderProps } from '../components/PublicHeader'
+import type { LandingSectionId, PublicHeaderProps } from '../components/PublicHeader'
 import { saveFamilyMember, setMemberHidden } from '../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../data/familyStore'
 import { apiRequest, authApi, type AuthSession } from '../lib/api'
@@ -170,6 +171,7 @@ export default function App() {
   const [checkoutIntent, setCheckoutIntent] = useState<CheckoutIntent | null>(null)
   const [verifyEmail, setVerifyEmail] = useState('')
   const [loginNotice, setLoginNotice] = useState('')
+  const [landingSection, setLandingSection] = useState<LandingSectionId | undefined>(undefined)
   const [session, setSession] = useState<AuthSession | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [family, setFamily] = useState<FamilyMemberRecord[]>([])
@@ -463,8 +465,9 @@ export default function App() {
   const buildPublicHeader = (active: 'landing' | 'services' | 'families'): PublicHeaderProps => ({
     active,
     user: session ? session.user : null,
-    onTop: () => setView('landing'),
-    onSelectSlide: () => setView('landing'),
+    onTop: () => { setLandingSection('top'); setView('landing') },
+    onSelectSlide: () => { setLandingSection('features'); setView('landing') },
+    onSelectSection: (section) => { setLandingSection(section); setView('landing') },
     onServices: () => setView('services'),
     onFamilies: () => { openFamilyFromLanding() },
     onLogin: () => { setLoginNotice(''); setView('login') },
@@ -502,6 +505,7 @@ export default function App() {
     return (
       <V2ServicesPage
         header={buildPublicHeader('services')}
+        footer={<AppFooter mode="public" onNavigate={setView} />}
         onStartFree={() => setView(session ? 'onboarding' : 'signup')}
       />
     )
@@ -545,6 +549,8 @@ export default function App() {
     return (
       <LandingPage
         user={session ? session.user : null}
+        initialSection={landingSection}
+        onSectionHandled={() => setLandingSection(undefined)}
         onLogin={() => { setLoginNotice(''); setView('login') }}
         onServices={() => setView('services')}
         onBuy={() => { setVerifyEmail(''); setView(session ? 'onboarding' : 'signup') }}
@@ -556,29 +562,38 @@ export default function App() {
     )
   }
 
+  const publicFooter = <AppFooter mode="public" onNavigate={setView} />
+  const workspaceFooter = <AppFooter mode="workspace" onNavigate={setView} />
+
   if (view === 'changePassword' || session.user.must_change_password) {
     const v2 = v2AuthApi.storedSession()
     if (v2) {
       return (
-        <V2ChangePasswordPage
-          user={v2.user}
-          header={buildPublicHeader('families')}
-          onDone={(s, f) => handleV2AuthSuccess(s, f, false)}
-        />
+        <>
+          <V2ChangePasswordPage
+            user={v2.user}
+            header={buildPublicHeader('families')}
+            onDone={(s, f) => handleV2AuthSuccess(s, f, false)}
+          />
+          {publicFooter}
+        </>
       )
     }
   }
 
   if (view === 'onboarding') {
     return (
-      <V2OnboardingPage
-        user={session.user}
-        header={buildPublicHeader('families')}
-        onBack={() => setView('pickFamily')}
-        onCreated={(familyId) => {
-          void pickFamilyById(familyId, 'home')
-        }}
-      />
+      <>
+        <V2OnboardingPage
+          user={session.user}
+          header={buildPublicHeader('families')}
+          onBack={() => setView('pickFamily')}
+          onCreated={(familyId) => {
+            void pickFamilyById(familyId, 'home')
+          }}
+        />
+        {publicFooter}
+      </>
     )
   }
 
@@ -586,19 +601,27 @@ export default function App() {
     const v2 = v2AuthApi.storedSession()
     if (v2) {
       return (
-        <V2FamiliesPage
-          user={v2.user}
-          header={buildPublicHeader('families')}
-          onSelectFamily={(fam) => { void pickFamilyById(fam.id) }}
-          onCreateFamily={() => setView('onboarding')}
-        />
+        <>
+          <V2FamiliesPage
+            user={v2.user}
+            header={buildPublicHeader('families')}
+            onSelectFamily={(fam) => { void pickFamilyById(fam.id) }}
+            onCreateFamily={() => setView('onboarding')}
+          />
+          {publicFooter}
+        </>
       )
     }
   }
 
   if (view === 'accounts') {
     return session.user.role === 'Admin'
-      ? <AccountsPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} />
+      ? (
+        <>
+          <AccountsPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} />
+          {workspaceFooter}
+        </>
+      )
       : (
         <div className="accounts-page">
           <div className="accounts-stage">
@@ -613,6 +636,7 @@ export default function App() {
                   </div>
                 </section>
               </main>
+              {workspaceFooter}
             </div>
           </div>
         </div>
@@ -622,13 +646,16 @@ export default function App() {
   if (view === 'billing') {
     return session.user.role === 'Admin'
       ? (
-        <V2BillingPage
-          user={session.user}
-          occasions={occasions}
-          onNavigate={setView}
-          onLogout={() => { void logout() }}
-          onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
-        />
+        <>
+          <V2BillingPage
+            user={session.user}
+            occasions={occasions}
+            onNavigate={setView}
+            onLogout={() => { void logout() }}
+            onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
+          />
+          {workspaceFooter}
+        </>
       )
       : (
         <div className="accounts-page">
@@ -644,6 +671,7 @@ export default function App() {
                   </div>
                 </section>
               </main>
+              {workspaceFooter}
             </div>
           </div>
         </div>
@@ -653,24 +681,30 @@ export default function App() {
   if (view === 'checkout') {
     if (session.user.role !== 'Admin' || !checkoutIntent) {
       return (
-        <V2BillingPage
-          user={session.user}
-          occasions={occasions}
-          onNavigate={setView}
-          onLogout={() => { void logout() }}
-          onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
-        />
+        <>
+          <V2BillingPage
+            user={session.user}
+            occasions={occasions}
+            onNavigate={setView}
+            onLogout={() => { void logout() }}
+            onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
+          />
+          {workspaceFooter}
+        </>
       )
     }
     return (
-      <V2CheckoutPage
-        user={session.user}
-        header={buildPublicHeader('families')}
-        intent={checkoutIntent}
-        onBackToBilling={() => { setCheckoutIntent(null); setView('billing') }}
-        onBackToApp={() => { setCheckoutIntent(null); setView('home') }}
-        onOrderPaid={refreshPermissions}
-      />
+      <>
+        <V2CheckoutPage
+          user={session.user}
+          header={buildPublicHeader('families')}
+          intent={checkoutIntent}
+          onBackToBilling={() => { setCheckoutIntent(null); setView('billing') }}
+          onBackToApp={() => { setCheckoutIntent(null); setView('home') }}
+          onOrderPaid={refreshPermissions}
+        />
+        {publicFooter}
+      </>
     )
   }
 
@@ -686,11 +720,46 @@ export default function App() {
     </aside>
   )
 
-  if (view === 'home') return <HomePage user={session.user} calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'calendar') return <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} family={family} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'preparation') return <PreparationPage user={session.user} initialId={preparationId} onSelectEvent={setPreparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'family') return <FamilyPage user={session.user} members={family} occasions={occasions} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
-  if (view === 'memories') return <MemoriesPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+  if (view === 'home') {
+    return (
+      <>
+        <HomePage user={session.user} calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+        {workspaceFooter}
+      </>
+    )
+  }
+  if (view === 'calendar') {
+    return (
+      <>
+        <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} family={family} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+        {workspaceFooter}
+      </>
+    )
+  }
+  if (view === 'preparation') {
+    return (
+      <>
+        <PreparationPage user={session.user} initialId={preparationId} onSelectEvent={setPreparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+        {workspaceFooter}
+      </>
+    )
+  }
+  if (view === 'family') {
+    return (
+      <>
+        <FamilyPage user={session.user} members={family} occasions={occasions} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
+        {workspaceFooter}
+      </>
+    )
+  }
+  if (view === 'memories') {
+    return (
+      <>
+        <MemoriesPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+        {workspaceFooter}
+      </>
+    )
+  }
 
   return (
     <LandingPage

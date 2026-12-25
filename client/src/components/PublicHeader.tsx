@@ -14,11 +14,14 @@ export interface PublicHeaderUser {
   avatar_path?: string | null
 }
 
+export type LandingSectionId = 'top' | 'features' | 'story' | 'how-it-works' | 'faq'
+
 export interface PublicHeaderProps {
   active?: 'landing' | 'services' | 'families'
   user?: PublicHeaderUser | null
   onTop: () => void
   onSelectSlide: (index: number) => void
+  onSelectSection?: (section: LandingSectionId) => void
   onServices: () => void
   onFamilies?: () => void
   onLogin: () => void
@@ -33,6 +36,7 @@ export default function PublicHeader({
   user,
   onTop,
   onSelectSlide,
+  onSelectSection,
   onServices,
   onFamilies,
   onLogin,
@@ -65,9 +69,13 @@ export default function PublicHeader({
     }
   }, [profileMenuOpen])
 
-  const handleSlide = (index: number) => {
+  const handleSection = (section: LandingSectionId, fallbackIndex: number) => {
     setMenuOpen(false)
-    onSelectSlide(index)
+    if (onSelectSection) {
+      onSelectSection(section)
+      return
+    }
+    onSelectSlide(fallbackIndex)
   }
 
   return (
@@ -88,11 +96,35 @@ export default function PublicHeader({
         </button>
 
         <nav className={menuOpen ? 'nav nav--open' : 'nav'} aria-label="Điều hướng chính">
-          {active === 'landing' && (
+          {(active === 'landing' || active === 'services') && (
             <>
-              <button type="button" onClick={() => handleSlide(0)}>CÂU CHUYỆN</button>
-              <button type="button" onClick={() => handleSlide(1)}>GIÁ TRỊ</button>
-              <button type="button" onClick={() => handleSlide(2)}>TÍNH NĂNG</button>
+              <button type="button" onClick={() => handleSection('features', 0)}>TÍNH NĂNG</button>
+              <button type="button" onClick={() => handleSection('story', 1)}>CÂU CHUYỆN</button>
+              <button type="button" onClick={() => handleSection('how-it-works', 2)}>CÁCH DÙNG</button>
+              <button
+                type="button"
+                className={active === 'services' ? 'is-active' : undefined}
+                aria-current={active === 'services' ? 'page' : undefined}
+                onClick={() => {
+                  setMenuOpen(false)
+                  onServices()
+                }}
+              >
+                DỊCH VỤ
+              </button>
+            </>
+          )}
+          {active === 'families' && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onTop()
+                }}
+              >
+                TRANG CHỦ
+              </button>
               <button
                 type="button"
                 onClick={() => {
