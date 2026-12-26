@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import OnboardingShell from '../../components/OnboardingShell'
 import type { PublicHeaderProps } from '../../components/PublicHeader'
@@ -5,9 +6,11 @@ import { formatV2Vnd, v2BillingApi, type V2PlanCatalogItem } from '../../lib/v2A
 
 export default function V2ServicesPage({
   header,
+  footer,
   onStartFree,
 }: {
   header: PublicHeaderProps
+  footer?: ReactNode
   onStartFree: () => void
 }) {
   const [plans, setPlans] = useState<V2PlanCatalogItem[]>([])
@@ -37,7 +40,7 @@ export default function V2ServicesPage({
   }
 
   return (
-    <OnboardingShell wide header={header}>
+    <OnboardingShell wide header={header} footer={footer}>
       <section className="services">
         <p className="onb-eyebrow">BẢNG GIÁ DỊCH VỤ</p>
         <h1>Bắt đầu miễn phí, nâng cấp khi dòng họ đông vui</h1>
