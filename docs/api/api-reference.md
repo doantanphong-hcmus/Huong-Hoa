@@ -154,3 +154,66 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
 | `POST /api/v2/notifications/read-all` | Thành viên đã đăng nhập | Đánh dấu tất cả thông báo chưa đọc của người dùng là đã đọc. Body tùy chọn: `{ family_id?: string }`. | `201 { ok: true, updated_count }` |
 | `PATCH /api/v2/notifications/preferences` | Thành viên đã đăng nhập | Bật/tắt nhận email nhắc lịch giỗ cá nhân (`user_profiles.email_reminders_enabled`). Body: `{ email_reminders_enabled: boolean }`. | `200 { ok: true, email_reminders_enabled }` |
 | `POST /api/v2/families/:familyId/reminders/trigger` | `owner` / `admin` (`features.email_reminders`) | Kích hoạt quét nhắc lịch 7/3/1 ngày cho gia phả (chống gửi trùng idempotent). Trả `403` (`FEATURE_NOT_IN_PLAN`) với gói `FREE` hoặc `downgraded`. | `201 { reference_date, scanned, created, skipped_duplicates, emails_sent, console_fallbacks }` |
+
+---
+
+## 10. Nhóm API v2 lõi (`/api/v2/*` — Local DB PGlite / PostgreSQL 16)
+
+> Các module v2 chạy độc lập qua `LocalDbService` (`@electric-sql/pglite`), bảo vệ bởi `V2AuthGuard` (trừ các endpoint xác thực/đăng ký, tra cứu link công khai `/rsvp/:token`, `/billing/catalog`, `/billing/orders/by-token/:publicToken`, và webhook PayOS).
+
+### 10.1. Xác thực & Hồ sơ (`V2AuthController` — `/api/v2/auth`)
+
+| Method & Path | Mô tả |
+| --- | --- |
+| `POST /api/v2/auth/signup`, `POST /api/v2/auth/verify-otp`, `POST /api/v2/auth/resend-otp` | Đăng ký tài khoản & xác thực email qua OTP 6 chữ số (chống brute-force, khóa tạm khi sai quá ngưỡng). |
+| `POST /api/v2/auth/login`, `POST /api/v2/auth/refresh`, `POST /api/v2/auth/logout` | Đăng nhập, làm mới phiên và thu hồi phiên (`private.revoked_sessions`). |
+| `POST /api/v2/auth/forgot-password`, `POST /api/v2/auth/reset-password` | Khôi phục mật khẩu qua OTP Email. |
+| `GET /api/v2/auth/me`, `PATCH /api/v2/auth/profile`, `POST /api/v2/auth/change-password` | Lấy hồ sơ hiện tại, cập nhật thông tin/avatar/SĐT và đổi mật khẩu (yêu cầu mật khẩu cũ). |
+
+### 10.2. Đa gia phả & Phân quyền 5 vai trò (`V2FamiliesController` — `/api/v2/families`)
+
+| Method & Path | Mô tả |
+| --- | --- |
+| `GET /api/v2/families/invitations/preview` | Xem trước thông tin lời mời qua mã mời (`HH-XXXXXX`) hoặc token. |
+| `GET /api/v2/families`, `POST /api/v2/families`, `PATCH /api/v2/families/:familyId` | Liệt kê, tạo mới và cập nhật thông tin gia phả (kèm ảnh đại diện gia phả). |
+| `POST /api/v2/families/join`, `GET /api/v2/families/:familyId/overview` | Tham gia gia phả bằng mã mời và lấy tổng quan không gian gia phả. |
+| `POST /api/v2/families/:familyId/members`, `GET /api/v2/families/:familyId/memberships` | Thêm thành viên cây gia phả và danh sách tài khoản trong gia phả. |
+| `POST /api/v2/families/:familyId/invitations`, `PATCH /api/v2/families/:familyId/memberships/:userId`, `POST /api/v2/families/:familyId/transfer-ownership` | Tạo lời mời qua email/mã, đổi vai trò (`owner`/`admin`/`treasurer`/`editor`/`member`) hoặc khóa/mở khóa, và chuyển quyền Trưởng tộc. |
+
+### 10.3. Gói cước & Thanh toán v2 (`V2BillingController` — `/api/v2/billing`)
+
+| Method & Path | Mô tả |
+| --- | --- |
+| `GET /api/v2/billing/catalog` | Danh mục gói (`FREE`, `FAMILY_PRO`, `CLAN_PRO`, `CLAN_LIFETIME`) và add-on. |
+| `POST /api/v2/billing/checkout-new-family` | Tạo gia phả mới theo luồng chọn gói & thanh toán (trả `public_token` cho `/pay/:token`). |
+| `GET /api/v2/billing/families/:familyId`, `POST /api/v2/billing/families/:familyId/preview-upgrade`, `POST /api/v2/billing/families/:familyId/orders` | Xem gói hiện tại/quyền lợi (`v_family_entitlements`), tính bù trừ nâng cấp (proration) và tạo đơn nâng cấp/add-on. |
+| `GET /api/v2/billing/orders/by-token/:publicToken`, `POST /api/v2/billing/orders/by-token/:publicToken/sandbox-confirm`, `POST /api/v2/billing/webhooks/payos` | Tra cứu đơn thanh toán hộ (`/pay/:token`), xác nhận Sandbox (`mock`) và endpoint webhook PayOS (`S4-03` `[PROPOSED / đang triển khai]` nối `PaymentProvider` đầy đủ). |
+
+### 10.4. Điều phối lễ giỗ 2 tầng & RSVP công khai (`V2EventsController` — `/api/v2/families/:familyId` & `/api/v2/rsvp`)
+
+| Method & Path | Mô tả |
+| --- | --- |
+| `GET /api/v2/families/:familyId/events`, `POST .../events`, `GET .../events/:eventId`, `PATCH .../events/:eventId`, `DELETE .../events/:eventId` | Quản lý sổ lễ giỗ theo năm (Giỗ riêng, Hiệp kỵ, Lễ chung dòng họ; chặn trùng cùng năm âm lịch `QD-07`). |
+| `GET /api/v2/families/:familyId/events.ics`, `GET .../task-templates` | Xuất lịch giỗ `.ics` (RFC 5545) và lấy danh sách mẫu công việc chuẩn bị. |
+| `POST .../events/:eventId/menus`, `POST .../menus/from-favorites`, `PATCH .../menus/:menuId`, `DELETE .../menus/:menuId` | Quản lý thực đơn Mâm cúng / Mâm tiệc và nạp món cụ thích từ hồ sơ gia phả. |
+| `POST .../events/:eventId/tasks/apply-template`, `POST .../tasks`, `PATCH .../tasks/:taskId`, `DELETE .../tasks/:taskId` | Quản lý việc cần lo (3 trạng thái, kiểm tra hạn `≤ ngày Chính giỗ` `QD-08`, nhiều người cùng phụ trách). |
+| `POST .../events/:eventId/rsvps`, `PATCH .../rsvps/:rsvpId`, `DELETE .../rsvps/:rsvpId` | Quản lý xác nhận tham dự hộ người thân (`4` trạng thái RSVP). |
+| `POST .../events/:eventId/invite-links`, `DELETE .../invite-links/:linkId` | Tạo và thu hồi link thiệp mời Zalo công khai. |
+| `GET /api/v2/rsvp/:token`, `POST /api/v2/rsvp/:token` | Xem thiệp mời và gửi xác nhận tham dự / lời nhắn thắp hương từ xa (≤ 500 ký tự, không cần đăng nhập). |
+
+### 10.5. Sổ Thu Chi & Hùn Giỗ (`V2FinancesController` — `S4-01`)
+
+> Base path: `/api/v2/families/:familyId/events/:eventId/finances`. Bảo vệ bởi `@UseGuards(V2AuthGuard)`, kiểm tra thành viên đang hoạt động & quyền gói `features.finance` từ `public.v_family_entitlements`. **Chỉ `owner`, `admin`, `treasurer` được ghi/sửa/hủy** (`editor`, `member` chỉ xem minh bạch). Không xóa vật lý — mọi thao tác hủy ghi nhận `voided_at`, `voided_by`, `void_reason` và lưu vết `public.audit_logs`.
+
+| Method & Path | Quyền | Mô tả & Payload |
+| --- | --- | --- |
+| `GET /` | Thành viên (`features.finance`) | Liệt kê khoản thu/chi phân trang (lọc `?type=all\|contribution\|expense&status=active\|voided\|all&q=&page=`), kèm `summary` (`total_contribution`, `total_expense`, `balance` tính bằng `BigInt` trên server, các bộ đếm) và cờ `can_write`. |
+| `POST /` | `owner` / `admin` / `treasurer` | Ghi khoản thu (`contribution`, hỗ trợ `in_kind` hiện vật) hoặc chi (`expense`). Bắt buộc `request_id` (UUID) để chống ghi trùng idempotent (đối chiếu `request_payload`); hỗ trợ đính kèm ảnh chứng từ `receipt` (`JPG`/`PNG`/`WEBP`, `<= 5MB`, kiểm tra magic bytes). |
+| `GET /:id` | Thành viên (`features.finance`) | Xem chi tiết 1 giao dịch kèm lịch sử thay đổi `history` từ `public.audit_logs`. |
+| `PATCH /:id` | `owner` / `admin` / `treasurer` | Chỉnh sửa giao dịch (không cho đổi `entry_type`, chặn sửa giao dịch đã hủy, bắt buộc `version` khóa lạc quan & `reason` `3..500` ký tự). |
+| `POST /:id/void` | `owner` / `admin` / `treasurer` | Hủy mềm giao dịch (bắt buộc `version` khóa lạc quan & `reason` `3..500` ký tự; gọi lặp trên bản đã hủy là idempotent). |
+| `GET /:id/receipts/:receiptId` | Thành viên (`features.finance`) | Tải ảnh chứng từ đã lưu trong `public.finance_receipts` (`data_url`) thuộc đúng `family_id` và `finance_id`. |
+
+### 10.6. Local DB Bridge (`V2WorkspaceController` — `/api/v2/workspace`)
+
+Cung cấp các endpoint tương thích hợp đồng v1 trên nền Local DB v2 (`auth/session`, `family*`, `preparations*`, `memories*`, `accounts*`) cho các màn hình Gia phả, Lịch giỗ, Ký ức và Tài khoản.

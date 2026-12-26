@@ -64,3 +64,16 @@ Dừng và chạy lại backend sau khi đổi `.env`; chạy lại Vite nếu �
 - `supabase/seeds/s2_08_full_5gen_seed.sql` hoặc `server/scripts/seed-5gen.mjs`: bộ dữ liệu mẫu 5 thế hệ.
 - `supabase/seeds/s2_03_complete_existing.sql`: bổ sung trường âm lịch còn trống trên người quá cố hiện tại (điền `target_email` nếu có nhiều gia phả).
 - `supabase/seeds/s2_02_member_access.sql`: dữ liệu mẫu kiểm tra phân quyền Member.
+
+## 4. Chế độ Local DB v2 (PGlite & Docker PostgreSQL 16)
+
+Để phát triển và kiểm thử nhanh toàn bộ tính năng v2 mà **chưa chạm vào Supabase Cloud** (việc migrate bộ `supabase/migrations_v2/` & chuyển Storage lên Cloud thuộc `P5-04` ở Sprint 5):
+
+- **PGlite nhúng (mặc định khi chạy `npm --prefix server run start:dev`):** tự động áp dụng **8 migrations** (`supabase/migrations_v2/`) và **2 seeds** (`supabase/seeds_v2/`) vào `server/.local-db/huong-hoa-v2`. Dùng `npm --prefix server run db:v2:reset` để xóa và nạp lại sạch từ đầu.
+- **Docker PostgreSQL 16 (tùy chọn để xem ERD / dữ liệu trong DataGrip, DBeaver):**
+  ```bash
+  docker compose -f docker-compose.local-db.yml up -d
+  ```
+  Kết nối: Host `localhost`, Port **`5432`**, Database **`huong_hoa_v2`**, User `postgres`, Password `postgres`.
+- **Kiểm chứng migrations & seeds v2:** `npm --prefix server run test:migrations:v2` (chạy trên CI Job `Server Checks`).
+- Chi tiết thứ tự chạy khi release lên Supabase Cloud xem tại [supabase/migrations_v2/README.md](../../supabase/migrations_v2/README.md).
