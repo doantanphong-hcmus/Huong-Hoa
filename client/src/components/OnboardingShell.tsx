@@ -6,10 +6,11 @@ interface OnboardingShellProps {
   children: ReactNode
   wide?: boolean
   header?: PublicHeaderProps
+  footer?: ReactNode
 }
 
 /** Khung chung cho các trang ngoài không gian gia phả (Dịch vụ, Không gian gia phả, Tạo gia phả, Thanh toán). */
-export default function OnboardingShell({ actions, children, wide = false, header }: OnboardingShellProps) {
+export default function OnboardingShell({ actions, children, wide = false, header, footer }: OnboardingShellProps) {
   return (
     <div className="onb">
       {header ? (
@@ -26,6 +27,7 @@ export default function OnboardingShell({ actions, children, wide = false, heade
         </header>
       )}
       <main className={wide ? 'onb__main onb__main--wide' : 'onb__main'}>{children}</main>
+      {footer}
     </div>
   )
 }

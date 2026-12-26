@@ -6,9 +6,9 @@
 
 | Tầng | Công nghệ hiện tại | Ghi chú |
 | --- | --- | --- |
-| **Frontend (`client/`)** | React 19, TypeScript 5.9, Vite 8, **Tailwind CSS v4** (`@tailwindcss/vite`) + 14 stylesheet trong `client/src/styles/`, `fetch` (`api.ts` & `v2Api.ts`) | Code-splitting theo trang bằng `React.lazy`/`Suspense` (chunk JS chính `< 500 kB`); routing qua `history.pushState`/`popstate`. |
-| **Backend (`server/`)** | NestJS 12 (`@nestjs/common` `^12.0.1`), TypeScript 6, `@supabase/supabase-js` `^2.120.0`, `@nestjs/throttler`, `nodemailer` & `resend` | Hỗ trợ song song API v1 (`/api/*` với Supabase & `FamilyAccessGuard`) và API v2 (`/api/v2/*` với PGlite Local DB, OTP Email, đa gia phả 5 vai trò, billing/entitlements, điều phối lễ giỗ 2 tầng, RSVP công khai `/rsvp/:token`, nhắc lịch 7/3/1 ngày `S4-05`). |
-| **Database & Storage** | **v2 Local DB:** PGlite (`server/.local-db/huong-hoa-v2`) / Docker PostgreSQL 16 (`docker-compose.local-db.yml`, `localhost:5432`, DB `huong_hoa_v2`)<br>**v1 Cloud:** Supabase PostgreSQL + RLS + Private Storage (`portraits`, `memories`) | Gồm 12 migrations v1 (`supabase/migrations/`), **8 migrations v2** (`supabase/migrations_v2/`, `202612200001` → `202612230001`) và 2 seeds v2 (`supabase/seeds_v2/`). |
+| **Frontend (`client/`)** | React 19, TypeScript 5.9, Vite 8, **Tailwind CSS v4** (`@tailwindcss/vite`) + 15 stylesheet trong `client/src/styles/`, `fetch` (`api.ts` & `v2Api.ts`) | Code-splitting theo trang bằng `React.lazy`/`Suspense` (chunk JS chính `< 500 kB`); routing qua `history.pushState`/`popstate`. |
+| **Backend (`server/`)** | NestJS 12 (`@nestjs/common` `^12.0.1`), TypeScript 6, `@supabase/supabase-js` `^2.120.0`, `@nestjs/throttler`, `nodemailer` & `resend` | Hỗ trợ song song API v1 (`/api/*` với Supabase & `FamilyAccessGuard`) và API v2 (`/api/v2/*` với PGlite Local DB, OTP Email, đa gia phả 5 vai trò, billing/entitlements, điều phối lễ giỗ 2 tầng, sổ thu chi `S4-01`, RSVP công khai `/rsvp/:token`, nhắc lịch 7/3/1 ngày `S4-05`). |
+| **Database & Storage** | **v2 Local DB:** PGlite (`server/.local-db/huong-hoa-v2`) / Docker PostgreSQL 16 (`docker-compose.local-db.yml`, `localhost:5432`, DB `huong_hoa_v2`)<br>**v1 Cloud:** Supabase PostgreSQL + RLS + Private Storage (`portraits`, `memories`) | Gồm 12 migrations v1 (`supabase/migrations/`), **9 migrations v2** (`supabase/migrations_v2/`, `202612200001` → `202612240001`) và 3 seeds v2 (`supabase/seeds_v2/`). |
 | **CI / Container** | Node.js 22 LTS (`.nvmrc`), GitHub Actions (`.github/workflows/ci.yml`), Docker Compose (`node:22-alpine`, Nginx SPA + `/api/` proxy) | CI chạy cả `test:migrations` (v1) lẫn `test:migrations:v2` (v2). |
 | **Kiểm thử** | Vitest (`^4.1.2`), Supertest, PGlite (`@electric-sql/pglite` `^0.6.2`), `oxlint`, ESLint | Test DB/migration chạy độc lập trên PGlite, không làm bẩn Supabase thật. |
 
@@ -21,10 +21,10 @@ Huong-Hoa/
 ├── client/                       # Frontend React + Vite + Tailwind v4 + CSS + Nginx config
 │   ├── src/
 │   │   ├── app/                  # App shell, routing & React.lazy code-splitting
-│   │   ├── components/           # AppHeader (kèm chuông thông báo S4-05), PublicHeader, OnboardingShell
-│   │   ├── features/             # accounts, auth, calendar, family, home, landing, memories, plans, preparation, v2
+│   │   ├── components/           # AppHeader (kèm chuông thông báo S4-05), AppFooter (S4-00b), PublicHeader, OnboardingShell
+│   │   ├── features/             # accounts, auth, calendar, family, home, landing, memories, plans, preparation (kèm FinanceTab S4-01), v2
 │   │   ├── lib/                  # api.ts (v1) & v2Api.ts (v2 OTP, đa gia phả, billing, events, notifications)
-│   │   └── styles/               # 14 stylesheet CSS (tokens base.css, fonts Be Vietnam Pro & Lora)
+│   │   └── styles/               # 15 stylesheet CSS (tokens base.css, fonts Be Vietnam Pro & Lora, finance.css)
 │   ├── scripts/                  # verify-*.mjs (chạy qua Vite ssrLoadModule trên Node 22)
 │   ├── nginx.conf                # SPA try_files + proxy /api/ -> http://server:3000
 │   └── README.md                 # Hướng dẫn riêng Frontend
@@ -38,15 +38,15 @@ Huong-Hoa/
 │   │   ├── plans/                # API v1 Plans & PaymentProvider (Mock/PayOS)
 │   │   ├── security/             # AppThrottlerGuard & throttle.config.ts
 │   │   ├── local-db/             # LocalDbService (PGlite tự động apply migrations_v2 & seeds_v2)
-│   │   ├── v2/                   # API v2: auth, families, billing, events, notifications (S4-05), mail, workspace bridge
+│   │   ├── v2/                   # API v2: auth, families, billing, events, finances (S4-01), notifications (S4-05), mail, workspace bridge
 │   │   └── supabase/             # SupabaseService (anon / user JWT / admin client)
 │   ├── scripts/                  # reset-local-db.mjs, seed-5gen.mjs, seed-large-tree.mjs
 │   └── test/                     # Unit/E2E specs (v1 + v2), migration-check.mjs, v2-migration-check.mjs, permissions-db.mjs
 ├── supabase/
 │   ├── migrations/               # 12 migrations v1 (`202611280001` → `202612140001`)
 │   ├── seeds/                    # Dữ liệu mẫu v1 (s2_02, s2_03, s2_08)
-│   ├── migrations_v2/            # 8 migrations v2 (`202612200001` → `202612230001`) & README hướng dẫn
-│   └── seeds_v2/                 # 01_catalog_and_templates.sql, 02_demo_5gen_family.sql
+│   ├── migrations_v2/            # 9 migrations v2 (`202612200001` → `202612240001`) & README hướng dẫn
+│   └── seeds_v2/                 # 01_catalog_and_templates.sql, 02_demo_5gen_family.sql, 03_finance_demo.sql
 ├── docs/                         # Trung tâm tài liệu SSOT (xem docs/README.md)
 ├── docker-compose.yml            # Container runtime server + client (Nginx)
 └── docker-compose.local-db.yml   # PostgreSQL 16 cục bộ (localhost:5432, DB huong_hoa_v2) cho DataGrip/DBeaver
@@ -105,7 +105,7 @@ Tài khoản demo có sẵn (mật khẩu chung `HuongHoa@2026`):
 npm --prefix server run lint                # Kiểm tra oxlint (--type-aware)
 npm --prefix server test                    # Unit tests (Vitest)
 npm --prefix server run test:e2e            # HTTP E2E tests (Supertest, gồm v1 + v2)
-npm --prefix server run test:migrations:v2  # Kiểm tra 8 migrations + 2 seeds v2 trên PGlite
+npm --prefix server run test:migrations:v2  # Kiểm tra 9 migrations + 3 seeds v2 trên PGlite
 npm --prefix server run test:migrations     # Kiểm tra 12 migrations v1 trên PGlite
 npm --prefix server run test:db             # Kiểm tra RLS/RPC v1 đa gia đình trên PGlite
 npm --prefix server run build               # Build NestJS (tsc -p tsconfig.build.json)

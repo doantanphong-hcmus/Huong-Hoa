@@ -201,6 +201,19 @@ Tài liệu này là **Single Source of Truth (SSOT)** cho hợp đồng giao ti
 | `POST .../events/:eventId/invite-links`, `DELETE .../invite-links/:linkId` | Tạo và thu hồi link thiệp mời Zalo công khai. |
 | `GET /api/v2/rsvp/:token`, `POST /api/v2/rsvp/:token` | Xem thiệp mời và gửi xác nhận tham dự / lời nhắn thắp hương từ xa (≤ 500 ký tự, không cần đăng nhập). |
 
-### 10.5. Local DB Bridge (`V2WorkspaceController` — `/api/v2/workspace`)
+### 10.5. Sổ Thu Chi & Hùn Giỗ (`V2FinancesController` — `S4-01`)
+
+> Base path: `/api/v2/families/:familyId/events/:eventId/finances`. Bảo vệ bởi `@UseGuards(V2AuthGuard)`, kiểm tra thành viên đang hoạt động & quyền gói `features.finance` từ `public.v_family_entitlements`. **Chỉ `owner`, `admin`, `treasurer` được ghi/sửa/hủy** (`editor`, `member` chỉ xem minh bạch). Không xóa vật lý — mọi thao tác hủy ghi nhận `voided_at`, `voided_by`, `void_reason` và lưu vết `public.audit_logs`.
+
+| Method & Path | Quyền | Mô tả & Payload |
+| --- | --- | --- |
+| `GET /` | Thành viên (`features.finance`) | Liệt kê khoản thu/chi phân trang (lọc `?type=all\|contribution\|expense&status=active\|voided\|all&q=&page=`), kèm `summary` (`total_contribution`, `total_expense`, `balance` tính bằng `BigInt` trên server, các bộ đếm) và cờ `can_write`. |
+| `POST /` | `owner` / `admin` / `treasurer` | Ghi khoản thu (`contribution`, hỗ trợ `in_kind` hiện vật) hoặc chi (`expense`). Bắt buộc `request_id` (UUID) để chống ghi trùng idempotent (đối chiếu `request_payload`); hỗ trợ đính kèm ảnh chứng từ `receipt` (`JPG`/`PNG`/`WEBP`, `<= 5MB`, kiểm tra magic bytes). |
+| `GET /:id` | Thành viên (`features.finance`) | Xem chi tiết 1 giao dịch kèm lịch sử thay đổi `history` từ `public.audit_logs`. |
+| `PATCH /:id` | `owner` / `admin` / `treasurer` | Chỉnh sửa giao dịch (không cho đổi `entry_type`, chặn sửa giao dịch đã hủy, bắt buộc `version` khóa lạc quan & `reason` `3..500` ký tự). |
+| `POST /:id/void` | `owner` / `admin` / `treasurer` | Hủy mềm giao dịch (bắt buộc `version` khóa lạc quan & `reason` `3..500` ký tự; gọi lặp trên bản đã hủy là idempotent). |
+| `GET /:id/receipts/:receiptId` | Thành viên (`features.finance`) | Tải ảnh chứng từ đã lưu trong `public.finance_receipts` (`data_url`) thuộc đúng `family_id` và `finance_id`. |
+
+### 10.6. Local DB Bridge (`V2WorkspaceController` — `/api/v2/workspace`)
 
 Cung cấp các endpoint tương thích hợp đồng v1 trên nền Local DB v2 (`auth/session`, `family*`, `preparations*`, `memories*`, `accounts*`) cho các màn hình Gia phả, Lịch giỗ, Ký ức và Tài khoản.

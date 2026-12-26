@@ -21,7 +21,6 @@ function HomeBrand({ onLanding }: { onLanding: () => void }) {
       className="home-brand"
       aria-label="Hương Hỏa — Về trang giới thiệu"
       onClick={onLanding}
-      style={{ border: 0, background: 'transparent', padding: 0, cursor: 'pointer', textAlign: 'left', color: 'inherit' }}
     >
       <span className="home-brand__name">Hương Hỏa</span>
       <span className="home-brand__rule" />

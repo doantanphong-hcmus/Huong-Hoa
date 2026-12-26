@@ -34,8 +34,10 @@ services:
       - ./supabase/migrations_v2/202612200006_v2_finance_journals_memories_audit.sql:/docker-entrypoint-initdb.d/06_finance_journals_memories_audit.sql:ro
       - ./supabase/migrations_v2/202612200007_v2_rls_triggers_rpcs.sql:/docker-entrypoint-initdb.d/07_rls_triggers_rpcs.sql:ro
       - ./supabase/migrations_v2/202612230001_v2_notification_dedup.sql:/docker-entrypoint-initdb.d/08_notification_dedup.sql:ro
-      - ./supabase/seeds_v2/01_catalog_and_templates.sql:/docker-entrypoint-initdb.d/09_seed_catalog.sql:ro
-      - ./supabase/seeds_v2/02_demo_5gen_family.sql:/docker-entrypoint-initdb.d/10_seed_demo_family.sql:ro
+      - ./supabase/migrations_v2/202612240001_s4_01_finance_ledger.sql:/docker-entrypoint-initdb.d/09_s4_01_finance_ledger.sql:ro
+      - ./supabase/seeds_v2/01_catalog_and_templates.sql:/docker-entrypoint-initdb.d/10_seed_catalog.sql:ro
+      - ./supabase/seeds_v2/02_demo_5gen_family.sql:/docker-entrypoint-initdb.d/11_seed_demo_family.sql:ro
+      - ./supabase/seeds_v2/03_finance_demo.sql:/docker-entrypoint-initdb.d/12_seed_finance_demo.sql:ro
       - huong_hoa_v2_pgdata:/var/lib/postgresql/data
 
 volumes:

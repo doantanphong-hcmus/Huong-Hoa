@@ -1411,10 +1411,23 @@ export class V2EventsService {
       );
     }
     await this.ensureEventExists(ctx.familyId, eventId);
-    await this.db.query(
-      'DELETE FROM public.memorial_events WHERE id = $1 AND family_id = $2',
-      [eventId, ctx.familyId],
-    );
+    try {
+      await this.db.transaction(async (tx) => {
+        await tx.query('SELECT id FROM public.memorial_events WHERE id = $1 AND family_id = $2 FOR UPDATE', [eventId, ctx.familyId]);
+        const ledger = await tx.query('SELECT id FROM public.memorial_finances WHERE event_id = $1 AND family_id = $2 LIMIT 1', [eventId, ctx.familyId]);
+        if (ledger.rows.length) {
+          throwV2Error(HttpStatus.CONFLICT, 'Dịp giỗ đã có sổ thu chi nên cần giữ lại lịch sử. Bạn có thể đổi trạng thái thành Đã hủy.', { code: 'EVENT_HAS_FINANCES' });
+        }
+        await tx.query('DELETE FROM public.memorial_events WHERE id = $1 AND family_id = $2', [eventId, ctx.familyId]);
+      });
+    } catch (err) {
+      if (err && typeof err === 'object' && 'getStatus' in err) throw err;
+      if ((err as { code?: string; constraint?: string }).code === '23503' &&
+          (err as { constraint?: string }).constraint === 'memorial_finances_event_fk') {
+        throwV2Error(HttpStatus.CONFLICT, 'Dịp giỗ đã có sổ thu chi nên cần giữ lại lịch sử. Bạn có thể đổi trạng thái thành Đã hủy.', { code: 'EVENT_HAS_FINANCES' });
+      }
+      mapPgErrorToV2(err);
+    }
     return { deleted: true, id: eventId };
   }
 

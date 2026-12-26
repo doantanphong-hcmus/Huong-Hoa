@@ -4,7 +4,7 @@ Bộ SQL này tách riêng hoàn toàn khỏi `supabase/migrations/` (v1) để 
 
 ## Thứ tự chạy trên Supabase (khi chốt đưa lên Cloud)
 
-1. Chạy lần lượt 8 file migration trong `supabase/migrations_v2/`:
+1. Chạy lần lượt 9 file migration trong `supabase/migrations_v2/`:
    - `202612200001_v2_identity_families.sql`
    - `202612200002_v2_billing_subscriptions.sql`
    - `202612200003_v2_genealogy_deceased.sql`
@@ -13,10 +13,12 @@ Bộ SQL này tách riêng hoàn toàn khỏi `supabase/migrations/` (v1) để 
    - `202612200006_v2_finance_journals_memories_audit.sql`
    - `202612200007_v2_rls_triggers_rpcs.sql`
    - `202612230001_v2_notification_dedup.sql`
+   - `202612240001_s4_01_finance_ledger.sql`
 2. Chạy seed bắt buộc (Danh mục gói cước & Mẫu văn khấn/công việc):
    - `supabase/seeds_v2/01_catalog_and_templates.sql`
-3. *(Tùy chọn cho môi trường staging/dev)* Chạy seed gia đình mẫu:
+3. *(Tùy chọn cho môi trường staging/dev)* Chạy seed gia đình mẫu & dữ liệu sổ thu chi mẫu:
    - `supabase/seeds_v2/02_demo_5gen_family.sql`
+   - `supabase/seeds_v2/03_finance_demo.sql`
 4. Trên Supabase thật, bật thêm trigger đồng bộ từ `auth.users` sang `public.user_profiles`:
    ```sql
    CREATE OR REPLACE FUNCTION private.hh_sync_auth_user()

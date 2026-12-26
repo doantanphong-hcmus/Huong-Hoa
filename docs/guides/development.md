@@ -70,7 +70,7 @@ npm --prefix client install
 # 2. (Tùy chọn) Reset & nạp lại Local DB v2 khi có migration/seed mới
 npm --prefix server run db:v2:reset
 
-# 3. Chạy Backend (port 3000) — tự nạp 8 migrations & 2 seeds v2 vào PGlite
+# 3. Chạy Backend (port 3000) — tự nạp 9 migrations & 3 seeds v2 vào PGlite
 npm --prefix server run start:dev
 
 # 4. Chạy Frontend (port 5173) ở terminal khác

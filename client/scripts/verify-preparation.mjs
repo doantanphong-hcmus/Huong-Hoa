@@ -9,6 +9,11 @@ const server = await createServer({
 })
 
 try {
+  const { financeMoney, financeDate } = await server.ssrLoadModule('/src/features/preparation/financeApi.ts')
+  assert.equal(financeMoney('550000'), '550.000 đ')
+  assert.equal(financeMoney('-200000'), '-200.000 đ')
+  assert.equal(financeMoney('9007199254740993'), '9.007.199.254.740.993 đ', 'Ledger totals must not lose integer precision')
+  assert.equal(financeDate('2026-08-19'), '19/08/2026')
   const { splitByStatus, canToggleMemorialTask, selectMyHomeTasks, formatTaskAssignee, validateHouseholdInput } = await server.ssrLoadModule('/src/data/preparation.ts')
 
   // Fixture matching GET /api/family/memorials MemorialEvent contract

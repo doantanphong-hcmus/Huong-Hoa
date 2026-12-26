@@ -115,7 +115,7 @@ Lưu giao dịch thanh toán idempotent và webhook audit logs (theo [adr-paymen
 
 > Toàn bộ schema v2 tách riêng khỏi v1 (`supabase/migrations/`), chạy tự động qua `LocalDbService` (PGlite) hoặc Docker PostgreSQL 16 (`docker-compose.local-db.yml`). Việc migrate lên Supabase Cloud thuộc `P5-04` (Sprint 5).
 
-### 5.1. Danh sách 8 Migrations v2
+### 5.1. Danh sách 9 Migrations v2
 
 | Thứ tự | Tệp migration | Nhóm bảng / Nội dung chính |
 | ---: | --- | --- |
@@ -127,10 +127,12 @@ Lưu giao dịch thanh toán idempotent và webhook audit logs (theo [adr-paymen
 | v2-06 | `202612200006_v2_finance_journals_memories_audit.sql` | `memorial_finances` (gộp thu/chi qua `entry_type`: `'contribution' \| 'expense'`), `memorial_journals`, `family_memories`, `family_memory_media`, `family_memory_likes`, `family_memory_comments`, `notifications`, `audit_logs`. |
 | v2-07 | `202612200007_v2_rls_triggers_rpcs.sql` | Chính sách RLS, triggers kiểm tra toàn vẹn `QD-01`..`QD-08`, và RPCs (gồm `apply_paid_order` idempotent). |
 | v2-08 | `202612230001_v2_notification_dedup.sql` (`S4-05`) | Mở rộng `public.notifications` (`event_id`, `reminder_stage` ∈ `{1,3,7}`, `dedup_key` unique, partial unique `(user_id, event_id, reminder_stage)`, `email_sent`, `email_provider`) và `public.user_profiles.email_reminders_enabled`. |
+| v2-09 | `202612240001_s4_01_finance_ledger.sql` (`S4-01`) | Mở rộng `public.memorial_finances` (`in_kind_description`, `recorded_by_name`, `request_id`, `request_payload`, `version`, `voided_at`/`voided_by`/`void_reason`), ràng buộc không xóa vật lý, tạo bảng `public.finance_receipts` (RLS, ảnh `<= 5MB`), và thu hồi quyền ghi trực tiếp từ `anon`/`authenticated`. |
 
-### 5.2. Danh sách 2 Seeds v2 (`supabase/seeds_v2/`)
+### 5.2. Danh sách 3 Seeds v2 (`supabase/seeds_v2/`)
 
 1. `01_catalog_and_templates.sql`: danh mục gói cước (`FREE`, `FAMILY_PRO`, `CLAN_PRO`, `CLAN_LIFETIME`), add-ons, mẫu công việc chuẩn bị và 2 mẫu văn khấn chuẩn.
 2. `02_demo_5gen_family.sql`: gia đình mẫu `Chi 2 Họ Đoàn · Bến Tre` (4 đời, 14 thành viên, 9 món cụ thích, 2 dịp giỗ, 5 tài khoản demo đủ 5 vai trò, mã mời `HH-DOAN26`).
+3. `03_finance_demo.sql` (`S4-01`): 5 bút toán mẫu thu/chi/hiện vật kèm bản ghi `audit_logs` ban đầu (idempotent `ON CONFLICT (id) DO NOTHING`).
 
 Kiểm chứng toàn chuỗi (bao gồm replay idempotent, `QD-01`..`QD-08` và RPC billing) bằng lệnh `npm --prefix server run test:migrations:v2`.

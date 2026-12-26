@@ -124,9 +124,28 @@
 /* Tier 2: Editorial Detail Header */
 .prep-back-btn { display: inline-flex; align-items: center; gap: 6px; padding: 0; margin-bottom: 14px; border: 0; background: transparent; color: #344527; font-size: 14px; font-weight: 600; cursor: pointer; }
 .prep-back-btn:hover { text-decoration: underline; }
-.prep-detail-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 20px; margin-bottom: 8px; }
+.prep-detail-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px 28px; margin-bottom: 22px; }
+.prep-detail-title { flex: 1; min-width: min(100%, 320px); }
 .prep-detail-head h1 { margin: 0; font-family: "Lora", Georgia, serif; font-size: clamp(28px, 3.6vw, 42px); font-weight: 600; color: #344527; line-height: 1.15; letter-spacing: -0.6px; }
-.prep-detail-sub { margin: 8px 0 0; font-size: 15px; color: #5b5446; line-height: 1.5; }
+.prep-event-facts { display: grid; grid-template-columns: 1fr 1fr 1.2fr; margin: 0 0 26px; padding: 20px 24px; border: 1px solid #d7c8a8; border-radius: 12px; background: #fffaf080; }
+.prep-event-fact { padding: 0 24px; min-width: 0; }
+.prep-event-fact:first-child { padding-left: 0; }
+.prep-event-fact + .prep-event-fact { border-left: 1px solid #ded2b6; }
+.prep-event-fact dt { margin-bottom: 10px; color: #7c6b49; font-size: 11px; font-weight: 600; letter-spacing: 1.4px; text-transform: uppercase; }
+.prep-event-fact dd { margin: 0; color: #344527; font-size: 16px; font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.prep-event-fact .prep-event-fact-date { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 21px; font-variant-numeric: tabular-nums; }
+.prep-event-fact--main time { font-weight: 600; }
+.prep-event-fact-time { border: 1px solid #d7c8aa; border-radius: 5px; padding: 2px 8px; color: #62563e; font-size: 13px; font-weight: 500; }
+.prep-event-fact--main .prep-event-fact-time { color: #344527; background: #e9eedf; border-color: #c9d2ba; }
+.prep-event-fact .prep-event-fact-note { margin-top: 8px; font-size: 12px; font-weight: 400; color: #796e5c; }
+.prep-event-fact--place { padding-right: 0; }
+@media (max-width: 760px) {
+  .prep-event-facts { grid-template-columns: 1fr 1fr; padding: 18px; }
+  .prep-event-fact { padding: 0 16px; }
+  .prep-event-fact--place { grid-column: 1 / -1; margin-top: 18px; padding: 16px 0 0; }
+  .prep-event-fact + .prep-event-fact--place { border-left: 0; border-top: 1px solid #ded2b6; }
+  .prep-event-fact .prep-event-fact-date { font-size: 18px; }
+}
 .prep-detail-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .prep-detail-controls select { height: 38px; padding: 0 34px 0 12px; border: 1px solid #c9b994; border-radius: 8px; background: #fffaf0 url("../assets/images/home/icons/chevron-down.svg") calc(100% - 12px) center / 13px no-repeat; appearance: none; -webkit-appearance: none; color: #24331b; font-size: 14px; font-weight: 600; cursor: pointer; }
 .prep-panel-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
