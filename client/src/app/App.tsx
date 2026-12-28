@@ -1,27 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import AccountsPage from '../features/accounts/AccountsPage'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import AppFooter from '../components/AppFooter'
 import AppHeader from '../components/AppHeader'
 import '../styles/accounts.css'
-import CalendarPage from '../features/calendar/CalendarPage'
-import FamilyPage from '../features/family/FamilyPage'
-import HomePage from '../features/home/HomePage'
 import LandingPage from '../features/landing/LandingPage'
-import MemoriesPage from '../features/memories/MemoriesPage'
-import PreparationPage from '../features/preparation/PreparationPage'
-import V2BillingPage from '../features/v2/V2BillingPage'
-import V2ChangePasswordPage from '../features/v2/V2ChangePasswordPage'
-import V2CheckoutPage, { type CheckoutIntent } from '../features/v2/V2CheckoutPage'
-import V2FamiliesPage from '../features/v2/V2FamiliesPage'
-import V2ForgotPasswordPage from '../features/v2/V2ForgotPasswordPage'
-import V2InvitePage from '../features/v2/V2InvitePage'
-import V2LoginPage from '../features/v2/V2LoginPage'
-import V2OnboardingPage from '../features/v2/V2OnboardingPage'
-import V2PayForMePage from '../features/v2/V2PayForMePage'
-import V2RsvpPublicPage from '../features/v2/V2RsvpPublicPage'
-import V2ServicesPage from '../features/v2/V2ServicesPage'
-import V2SignupPage from '../features/v2/V2SignupPage'
+import type { CheckoutIntent } from '../features/v2/V2CheckoutPage'
 import type { LandingSectionId, PublicHeaderProps } from '../components/PublicHeader'
+
+const AccountsPage = lazy(() => import('../features/accounts/AccountsPage'))
+const CalendarPage = lazy(() => import('../features/calendar/CalendarPage'))
+const FamilyPage = lazy(() => import('../features/family/FamilyPage'))
+const HomePage = lazy(() => import('../features/home/HomePage'))
+const MemoriesPage = lazy(() => import('../features/memories/MemoriesPage'))
+const PreparationPage = lazy(() => import('../features/preparation/PreparationPage'))
+const V2BillingPage = lazy(() => import('../features/v2/V2BillingPage'))
+const V2ChangePasswordPage = lazy(() => import('../features/v2/V2ChangePasswordPage'))
+const V2CheckoutPage = lazy(() => import('../features/v2/V2CheckoutPage'))
+const V2FamiliesPage = lazy(() => import('../features/v2/V2FamiliesPage'))
+const V2ForgotPasswordPage = lazy(() => import('../features/v2/V2ForgotPasswordPage'))
+const V2InvitePage = lazy(() => import('../features/v2/V2InvitePage'))
+const V2LoginPage = lazy(() => import('../features/v2/V2LoginPage'))
+const V2OnboardingPage = lazy(() => import('../features/v2/V2OnboardingPage'))
+const V2PayForMePage = lazy(() => import('../features/v2/V2PayForMePage'))
+const V2RsvpPublicPage = lazy(() => import('../features/v2/V2RsvpPublicPage'))
+const V2ServicesPage = lazy(() => import('../features/v2/V2ServicesPage'))
+const V2SignupPage = lazy(() => import('../features/v2/V2SignupPage'))
 import { saveFamilyMember, setMemberHidden } from '../data/familyStore'
 import type { FamilyMemberDraft, FamilyMemberRecord } from '../data/familyStore'
 import { apiRequest, authApi, type AuthSession } from '../lib/api'
@@ -477,298 +479,306 @@ export default function App() {
     onProfileUpdated: handleProfileUpdated,
   })
 
-  if (view === 'payForMe') {
-    return <V2PayForMePage publicToken={payToken} onHome={() => setView('landing')} />
-  }
+  const pageFallback = <main className="p-8" role="status">Đang tải trang…</main>
 
-  if (view === 'rsvp') {
-    return <V2RsvpPublicPage token={rsvpToken} onHome={() => setView('landing')} />
-  }
+  const renderView = () => {
+    if (view === 'payForMe') {
+      return <V2PayForMePage publicToken={payToken} onHome={() => setView('landing')} />
+    }
 
-  if (checkingSession) return <main className="p-8">Đang kiểm tra phiên đăng nhập…</main>
+    if (view === 'rsvp') {
+      return <V2RsvpPublicPage token={rsvpToken} onHome={() => setView('landing')} />
+    }
 
-  if (view === 'invite') {
-    return (
-      <V2InvitePage
-        code={inviteCode}
-        isLoggedIn={Boolean(session)}
-        header={buildPublicHeader('families')}
-        onLoginToAccept={() => { setPendingInviteCode(inviteCode); setView('login') }}
-        onSignupToAccept={() => { setPendingInviteCode(inviteCode); setVerifyEmail(''); setView('signup') }}
-        onJoined={(familyId) => { setPendingInviteCode(''); void pickFamilyById(familyId, 'home') }}
-        onHome={() => setView('landing')}
-      />
+    if (checkingSession) return <main className="p-8">Đang kiểm tra phiên đăng nhập…</main>
+
+    if (view === 'invite') {
+      return (
+        <V2InvitePage
+          code={inviteCode}
+          isLoggedIn={Boolean(session)}
+          header={buildPublicHeader('families')}
+          onLoginToAccept={() => { setPendingInviteCode(inviteCode); setView('login') }}
+          onSignupToAccept={() => { setPendingInviteCode(inviteCode); setVerifyEmail(''); setView('signup') }}
+          onJoined={(familyId) => { setPendingInviteCode(''); void pickFamilyById(familyId, 'home') }}
+          onHome={() => setView('landing')}
+        />
+      )
+    }
+
+    if (view === 'services') {
+      return (
+        <V2ServicesPage
+          header={buildPublicHeader('services')}
+          footer={<AppFooter mode="public" onNavigate={setView} />}
+          onStartFree={() => setView(session ? 'onboarding' : 'signup')}
+        />
+      )
+    }
+
+    if (view === 'signup') {
+      return (
+        <V2SignupPage
+          initialVerifyEmail={verifyEmail}
+          header={buildPublicHeader('landing')}
+          onLogin={() => setView('login')}
+          onVerified={(s, f) => { setVerifyEmail(''); return handleV2AuthSuccess(s, f, true) }}
+        />
+      )
+    }
+
+    if (view === 'forgotPassword') {
+      return (
+        <V2ForgotPasswordPage
+          header={buildPublicHeader('landing')}
+          onBackToLogin={() => setView('login')}
+          onSuccess={(s, f) => handleV2AuthSuccess(s, f, false)}
+        />
+      )
+    }
+
+    if (view === 'login') {
+      return (
+        <V2LoginPage
+          initialNotice={loginNotice}
+          header={buildPublicHeader('landing')}
+          onSignup={() => { setVerifyEmail(''); setView('signup') }}
+          onForgotPassword={() => setView('forgotPassword')}
+          onNeedVerifyEmail={(email) => { setVerifyEmail(email); setView('signup') }}
+          onSuccess={(s, f) => handleV2AuthSuccess(s, f, false)}
+        />
+      )
+    }
+
+    if (!session || view === 'landing') {
+      return (
+        <LandingPage
+          user={session ? session.user : null}
+          initialSection={landingSection}
+          onSectionHandled={() => setLandingSection(undefined)}
+          onLogin={() => { setLoginNotice(''); setView('login') }}
+          onServices={() => setView('services')}
+          onBuy={() => { setVerifyEmail(''); setView(session ? 'onboarding' : 'signup') }}
+          onFamilies={() => { void openFamilyFromLanding() }}
+          onLogout={session ? () => { void logout() } : undefined}
+          onChangePassword={session ? () => setView('changePassword') : undefined}
+          onProfileUpdated={handleProfileUpdated}
+        />
+      )
+    }
+
+    const publicFooter = <AppFooter mode="public" onNavigate={setView} />
+    const workspaceFooter = <AppFooter mode="workspace" onNavigate={setView} />
+
+    if (view === 'changePassword' || session.user.must_change_password) {
+      const v2 = v2AuthApi.storedSession()
+      if (v2) {
+        return (
+          <>
+            <V2ChangePasswordPage
+              user={v2.user}
+              header={buildPublicHeader('families')}
+              onDone={(s, f) => handleV2AuthSuccess(s, f, false)}
+            />
+            {publicFooter}
+          </>
+        )
+      }
+    }
+
+    if (view === 'onboarding') {
+      return (
+        <>
+          <V2OnboardingPage
+            user={session.user}
+            header={buildPublicHeader('families')}
+            onBack={() => setView('pickFamily')}
+            onCreated={(familyId) => {
+              void pickFamilyById(familyId, 'home')
+            }}
+          />
+          {publicFooter}
+        </>
+      )
+    }
+
+    if (view === 'pickFamily' || !session.user.role) {
+      const v2 = v2AuthApi.storedSession()
+      if (v2) {
+        return (
+          <>
+            <V2FamiliesPage
+              user={v2.user}
+              header={buildPublicHeader('families')}
+              onSelectFamily={(fam) => { void pickFamilyById(fam.id) }}
+              onCreateFamily={() => setView('onboarding')}
+            />
+            {publicFooter}
+          </>
+        )
+      }
+    }
+
+    if (view === 'accounts') {
+      return session.user.role === 'Admin'
+        ? (
+          <>
+            <AccountsPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} />
+            {workspaceFooter}
+          </>
+        )
+        : (
+          <div className="accounts-page">
+            <div className="accounts-stage">
+              <div className="accounts-canvas">
+                <AppHeader user={session.user} active="accounts" occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+                <main className="accounts-content">
+                  <section className="v2-empty-box">
+                    <h2>Không có quyền truy cập</h2>
+                    <p>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản trị tài khoản gia phả.</p>
+                    <div style={{ marginTop: 18 }}>
+                      <button type="button" onClick={() => setView('home')}>Về trang chủ</button>
+                    </div>
+                  </section>
+                </main>
+                {workspaceFooter}
+              </div>
+            </div>
+          </div>
+        )
+    }
+
+    if (view === 'billing') {
+      return session.user.role === 'Admin'
+        ? (
+          <>
+            <V2BillingPage
+              user={session.user}
+              occasions={occasions}
+              onNavigate={setView}
+              onLogout={() => { void logout() }}
+              onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
+            />
+            {workspaceFooter}
+          </>
+        )
+        : (
+          <div className="accounts-page">
+            <div className="accounts-stage">
+              <div className="accounts-canvas">
+                <AppHeader user={session.user} active="billing" occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+                <main className="accounts-content">
+                  <section className="v2-empty-box">
+                    <h2>Không có quyền truy cập</h2>
+                    <p>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản lý gói cước.</p>
+                    <div style={{ marginTop: 18 }}>
+                      <button type="button" onClick={() => setView('home')}>Về trang chủ</button>
+                    </div>
+                  </section>
+                </main>
+                {workspaceFooter}
+              </div>
+            </div>
+          </div>
+        )
+    }
+
+    if (view === 'checkout') {
+      if (session.user.role !== 'Admin' || !checkoutIntent) {
+        return (
+          <>
+            <V2BillingPage
+              user={session.user}
+              occasions={occasions}
+              onNavigate={setView}
+              onLogout={() => { void logout() }}
+              onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
+            />
+            {workspaceFooter}
+          </>
+        )
+      }
+      return (
+        <>
+          <V2CheckoutPage
+            user={session.user}
+            header={buildPublicHeader('families')}
+            intent={checkoutIntent}
+            onBackToBilling={() => { setCheckoutIntent(null); setView('billing') }}
+            onBackToApp={() => { setCheckoutIntent(null); setView('home') }}
+            onOrderPaid={refreshPermissions}
+          />
+          {publicFooter}
+        </>
+      )
+    }
+
+    const calendarStatus = (calendarLoading || calendarError || calendarWarnings.length > 0) && (
+      <aside aria-label="Thông báo lịch giỗ">
+        {calendarLoading ? <span role="status">Đang tải lịch giỗ…</span>
+          : calendarError ? <span role="alert">{calendarError}</span>
+          : <details>
+            <summary>{calendarWarnings.length} hồ sơ cần bổ sung thông tin lịch giỗ — xem chi tiết</summary>
+            <ul>{calendarWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+            <button type="button" onClick={() => setView('family')}>Mở gia phả để bổ sung</button>
+          </details>}
+      </aside>
     )
-  }
 
-  if (view === 'services') {
-    return (
-      <V2ServicesPage
-        header={buildPublicHeader('services')}
-        footer={<AppFooter mode="public" onNavigate={setView} />}
-        onStartFree={() => setView(session ? 'onboarding' : 'signup')}
-      />
-    )
-  }
+    if (view === 'home') {
+      return (
+        <>
+          <HomePage user={session.user} calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+          {workspaceFooter}
+        </>
+      )
+    }
+    if (view === 'calendar') {
+      return (
+        <>
+          <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} family={family} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+          {workspaceFooter}
+        </>
+      )
+    }
+    if (view === 'preparation') {
+      return (
+        <>
+          <PreparationPage user={session.user} initialId={preparationId} onSelectEvent={setPreparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
+          {workspaceFooter}
+        </>
+      )
+    }
+    if (view === 'family') {
+      return (
+        <>
+          <FamilyPage user={session.user} members={family} occasions={occasions} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
+          {workspaceFooter}
+        </>
+      )
+    }
+    if (view === 'memories') {
+      return (
+        <>
+          <MemoriesPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+          {workspaceFooter}
+        </>
+      )
+    }
 
-  if (view === 'signup') {
-    return (
-      <V2SignupPage
-        initialVerifyEmail={verifyEmail}
-        header={buildPublicHeader('landing')}
-        onLogin={() => setView('login')}
-        onVerified={(s, f) => { setVerifyEmail(''); return handleV2AuthSuccess(s, f, true) }}
-      />
-    )
-  }
-
-  if (view === 'forgotPassword') {
-    return (
-      <V2ForgotPasswordPage
-        header={buildPublicHeader('landing')}
-        onBackToLogin={() => setView('login')}
-        onSuccess={(s, f) => handleV2AuthSuccess(s, f, false)}
-      />
-    )
-  }
-
-  if (view === 'login') {
-    return (
-      <V2LoginPage
-        initialNotice={loginNotice}
-        header={buildPublicHeader('landing')}
-        onSignup={() => { setVerifyEmail(''); setView('signup') }}
-        onForgotPassword={() => setView('forgotPassword')}
-        onNeedVerifyEmail={(email) => { setVerifyEmail(email); setView('signup') }}
-        onSuccess={(s, f) => handleV2AuthSuccess(s, f, false)}
-      />
-    )
-  }
-
-  if (!session || view === 'landing') {
     return (
       <LandingPage
-        user={session ? session.user : null}
+        user={session.user}
         initialSection={landingSection}
         onSectionHandled={() => setLandingSection(undefined)}
         onLogin={() => { setLoginNotice(''); setView('login') }}
         onServices={() => setView('services')}
-        onBuy={() => { setVerifyEmail(''); setView(session ? 'onboarding' : 'signup') }}
+        onBuy={() => { setVerifyEmail(''); setView('onboarding') }}
         onFamilies={() => { void openFamilyFromLanding() }}
-        onLogout={session ? () => { void logout() } : undefined}
-        onChangePassword={session ? () => setView('changePassword') : undefined}
-        onProfileUpdated={handleProfileUpdated}
+        onLogout={() => { void logout() }}
       />
     )
   }
 
-  const publicFooter = <AppFooter mode="public" onNavigate={setView} />
-  const workspaceFooter = <AppFooter mode="workspace" onNavigate={setView} />
-
-  if (view === 'changePassword' || session.user.must_change_password) {
-    const v2 = v2AuthApi.storedSession()
-    if (v2) {
-      return (
-        <>
-          <V2ChangePasswordPage
-            user={v2.user}
-            header={buildPublicHeader('families')}
-            onDone={(s, f) => handleV2AuthSuccess(s, f, false)}
-          />
-          {publicFooter}
-        </>
-      )
-    }
-  }
-
-  if (view === 'onboarding') {
-    return (
-      <>
-        <V2OnboardingPage
-          user={session.user}
-          header={buildPublicHeader('families')}
-          onBack={() => setView('pickFamily')}
-          onCreated={(familyId) => {
-            void pickFamilyById(familyId, 'home')
-          }}
-        />
-        {publicFooter}
-      </>
-    )
-  }
-
-  if (view === 'pickFamily' || !session.user.role) {
-    const v2 = v2AuthApi.storedSession()
-    if (v2) {
-      return (
-        <>
-          <V2FamiliesPage
-            user={v2.user}
-            header={buildPublicHeader('families')}
-            onSelectFamily={(fam) => { void pickFamilyById(fam.id) }}
-            onCreateFamily={() => setView('onboarding')}
-          />
-          {publicFooter}
-        </>
-      )
-    }
-  }
-
-  if (view === 'accounts') {
-    return session.user.role === 'Admin'
-      ? (
-        <>
-          <AccountsPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} onPermissionsChanged={refreshPermissions} />
-          {workspaceFooter}
-        </>
-      )
-      : (
-        <div className="accounts-page">
-          <div className="accounts-stage">
-            <div className="accounts-canvas">
-              <AppHeader user={session.user} active="accounts" occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
-              <main className="accounts-content">
-                <section className="v2-empty-box">
-                  <h2>Không có quyền truy cập</h2>
-                  <p>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản trị tài khoản gia phả.</p>
-                  <div style={{ marginTop: 18 }}>
-                    <button type="button" onClick={() => setView('home')}>Về trang chủ</button>
-                  </div>
-                </section>
-              </main>
-              {workspaceFooter}
-            </div>
-          </div>
-        </div>
-      )
-  }
-
-  if (view === 'billing') {
-    return session.user.role === 'Admin'
-      ? (
-        <>
-          <V2BillingPage
-            user={session.user}
-            occasions={occasions}
-            onNavigate={setView}
-            onLogout={() => { void logout() }}
-            onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
-          />
-          {workspaceFooter}
-        </>
-      )
-      : (
-        <div className="accounts-page">
-          <div className="accounts-stage">
-            <div className="accounts-canvas">
-              <AppHeader user={session.user} active="billing" occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
-              <main className="accounts-content">
-                <section className="v2-empty-box">
-                  <h2>Không có quyền truy cập</h2>
-                  <p>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản lý gói cước.</p>
-                  <div style={{ marginTop: 18 }}>
-                    <button type="button" onClick={() => setView('home')}>Về trang chủ</button>
-                  </div>
-                </section>
-              </main>
-              {workspaceFooter}
-            </div>
-          </div>
-        </div>
-      )
-  }
-
-  if (view === 'checkout') {
-    if (session.user.role !== 'Admin' || !checkoutIntent) {
-      return (
-        <>
-          <V2BillingPage
-            user={session.user}
-            occasions={occasions}
-            onNavigate={setView}
-            onLogout={() => { void logout() }}
-            onStartCheckout={(intent) => { setCheckoutIntent(intent); setView('checkout') }}
-          />
-          {workspaceFooter}
-        </>
-      )
-    }
-    return (
-      <>
-        <V2CheckoutPage
-          user={session.user}
-          header={buildPublicHeader('families')}
-          intent={checkoutIntent}
-          onBackToBilling={() => { setCheckoutIntent(null); setView('billing') }}
-          onBackToApp={() => { setCheckoutIntent(null); setView('home') }}
-          onOrderPaid={refreshPermissions}
-        />
-        {publicFooter}
-      </>
-    )
-  }
-
-  const calendarStatus = (calendarLoading || calendarError || calendarWarnings.length > 0) && (
-    <aside aria-label="Thông báo lịch giỗ">
-      {calendarLoading ? <span role="status">Đang tải lịch giỗ…</span>
-        : calendarError ? <span role="alert">{calendarError}</span>
-        : <details>
-          <summary>{calendarWarnings.length} hồ sơ cần bổ sung thông tin lịch giỗ — xem chi tiết</summary>
-          <ul>{calendarWarnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
-          <button type="button" onClick={() => setView('family')}>Mở gia phả để bổ sung</button>
-        </details>}
-    </aside>
-  )
-
-  if (view === 'home') {
-    return (
-      <>
-        <HomePage user={session.user} calendarState={calendarLoading ? 'loading' : calendarFailed ? 'error' : 'ready'} onPlan={openPlan} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-        {workspaceFooter}
-      </>
-    )
-  }
-  if (view === 'calendar') {
-    return (
-      <>
-        <CalendarPage user={session.user} status={calendarStatus} onPlan={openPlan} onYearChange={setCalendarYear} family={family} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
-        {workspaceFooter}
-      </>
-    )
-  }
-  if (view === 'preparation') {
-    return (
-      <>
-        <PreparationPage user={session.user} initialId={preparationId} onSelectEvent={setPreparationId} occasions={occasions} onUpdateOccasion={updateOccasion} onNavigate={setView} onLogout={() => { void logout() }} />
-        {workspaceFooter}
-      </>
-    )
-  }
-  if (view === 'family') {
-    return (
-      <>
-        <FamilyPage user={session.user} members={family} occasions={occasions} error={familyError} onSaveMember={saveMember} onToggleHidden={toggleMemberHidden} onNavigate={setView} onLogout={() => { void logout() }} />
-        {workspaceFooter}
-      </>
-    )
-  }
-  if (view === 'memories') {
-    return (
-      <>
-        <MemoriesPage user={session.user} occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
-        {workspaceFooter}
-      </>
-    )
-  }
-
-  return (
-    <LandingPage
-      user={session.user}
-      onLogin={() => { setLoginNotice(''); setView('login') }}
-      onServices={() => setView('services')}
-      onBuy={() => { setVerifyEmail(''); setView('onboarding') }}
-      onFamilies={() => { void openFamilyFromLanding() }}
-      onLogout={() => { void logout() }}
-    />
-  )
+  return <Suspense fallback={pageFallback}>{renderView()}</Suspense>
 }

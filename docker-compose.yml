@@ -24,12 +24,24 @@ services:
       THROTTLE_LIMIT: ${THROTTLE_LIMIT:-}
       THROTTLE_DISABLED: ${THROTTLE_DISABLED:-}
       AUTH_INVITE_MODE: ${AUTH_INVITE_MODE:-temp_password}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      DB_MODE: ${DB_MODE:-local}
+      LOCAL_DB_DIR: ${LOCAL_DB_DIR:-}
+      LOCAL_JWT_SECRET: ${LOCAL_JWT_SECRET:-}
+      REMINDER_SCHEDULER_DISABLED: ${REMINDER_SCHEDULER_DISABLED:-false}
+      REMINDER_POLL_INTERVAL_MS: ${REMINDER_POLL_INTERVAL_MS:-}
       OBSERVE_APP_KEY: ${OBSERVE_APP_KEY:-}
       OBSERVE_APP_SECRET: ${OBSERVE_APP_SECRET:-}
     ports:
       - "3000:3000"
     volumes:
       - ./server:/usr/src/app
+      - ./supabase:/usr/src/supabase:ro
       - /usr/src/app/node_modules
       - /usr/src/app/dist
 

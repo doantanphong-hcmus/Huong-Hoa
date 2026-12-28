@@ -7,11 +7,12 @@ Thư mục `docs/` được tổ chức theo nguyên tắc **Một chủ đề �
 | Chủ đề | Tài liệu SSOT | Chủ sở hữu (Owner) | Phạm vi |
 | --- | --- | --- | --- |
 | **Tổng quan repo** | [README.md](../README.md) & [client/README.md](../client/README.md) | Tech Lead / FE | Giới thiệu dự án, quick start, lệnh check |
-| **Kiến trúc hệ thống** | [architecture/system-architecture.md](architecture/system-architecture.md) & [system-architecture.svg](architecture/system-architecture.svg) | Tech Lead | Kiến trúc 3 tầng React 19 → NestJS 12 → Supabase, luồng `x-family-id` |
+| **Kiến trúc hệ thống** | [architecture/system-architecture.md](architecture/system-architecture.md) & [system-architecture.svg](architecture/system-architecture.svg) | Tech Lead | Kiến trúc 3 tầng React 19 (Tailwind v4, code-split) → NestJS 12 (v1 + v2) → PGlite Local DB / Supabase |
 | **ADR Thanh toán & Bảo mật** | [architecture/adr-payment-and-security.md](architecture/adr-payment-and-security.md) | Tech Lead / BE | So sánh PayOS/VNPay/SePay, schema `payment_transactions`, rate-limit & email verify |
-| **Đặc tả REST API** | [api/api-reference.md](api/api-reference.md) | BE Lead | Toàn bộ endpoints `/api/*`, `FamilyAccessGuard`, DTOs, mã lỗi |
-| **Thiết lập Supabase** | [database/supabase-setup.md](database/supabase-setup.md) | BE / DB Lead | Biến môi trường, thứ tự chạy 12 migrations, seed dữ liệu |
-| **Schema & Migrations** | [database/schema-and-migrations.md](database/schema-and-migrations.md) | BE / DB Lead | 11 bảng thực tế, RPCs, RLS policies, private Storage `portraits` & `memories` |
+| **Đặc tả REST API** | [api/api-reference.md](api/api-reference.md) | BE Lead | Toàn bộ endpoints v1 (`/api/*`) & v2 (`/api/v2/*`), guards, DTOs, mã lỗi |
+| **Thiết lập Supabase & Local DB** | [database/supabase-setup.md](database/supabase-setup.md) | BE / DB Lead | Biến môi trường, 12 migrations v1, Local DB v2 (PGlite & Docker PG 16) |
+| **Schema & Migrations** | [database/schema-and-migrations.md](database/schema-and-migrations.md) | BE / DB Lead | 11 bảng v1 + 8 migrations v2 (`202612200001`..`202612230001`), RPCs, RLS, Storage |
+| **Bàn giao v2 & Backlog** | [TEAM_HANDOFF_AND_BACKLOG.md](TEAM_HANDOFF_AND_BACKLOG.md) & [migrations_v2/README.md](../supabase/migrations_v2/README.md) | Tech Lead / Cả nhóm | Tóm tắt Phase 1–3, backlog Phase 4–5, 5 tài khoản demo & quy trình reset DB v2 |
 | **Hướng dẫn phát triển** | [guides/development.md](guides/development.md) | Tech Lead / DevOps | Node 22, `.env`, Docker Compose, seed & workflow phát triển |
 | **Kiểm thử & QA** | [guides/testing-and-qa.md](guides/testing-and-qa.md) | QA / BE / FE | Vitest, Supertest, PGlite (`test:db`, `test:migrations`), client `check`, checklist QA |
 | **Kế hoạch Sprint 3** | [sprints/sprint-3-plan.md](sprints/sprint-3-plan.md) | PM / Tech Lead | Backlog `S3-00`..`S3-08` (5 ngày, 20 SP + 2 SP stretch), ADR-001 PayOS/Security + `.ics`/`assigned_to`, lộ trình & DoD |

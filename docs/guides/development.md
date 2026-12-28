@@ -34,7 +34,15 @@ Tài liệu SSOT cho thiết lập môi trường lập trình, biến môi trư
 | `THROTTLE_TTL_MS` | Không | Cửa sổ thời gian rate limit tính bằng ms (mặc định `60000`). |
 | `THROTTLE_LIMIT` | Không | Ngưỡng request mặc định toàn cục mỗi cửa sổ (mặc định `60`; nếu đặt `> 60` sẽ nới tương ứng cho các route giới hạn chặt khi test/E2E). |
 | `THROTTLE_DISABLED` | Không | Đặt `true` để tắt `@nestjs/throttler` ở môi trường kiểm thử cục bộ (mặc định `false`). |
-| `AUTH_INVITE_MODE` | Không | Chế độ mời người dùng mới: `temp_password` (mặc định, cấp mật khẩu tạm dùng 1 lần) hoặc `email` (gửi link kích hoạt qua `inviteUserByEmail`, không đặt `email_confirm: true`). |
+| `AUTH_INVITE_MODE` | Không | Chế độ mời người dùng mới (v1): `temp_password` (mặc định) hoặc `email` (gửi link kích hoạt qua `inviteUserByEmail`). |
+| `SMTP_USER` / `SMTP_PASS` | Không | Tài khoản & App Password Gmail SMTP (ưu tiên gửi OTP, link mời & email nhắc lịch giỗ v2 qua `V2MailService`; bỏ trống sẽ dùng Resend hoặc in ra console dev). |
+| `SMTP_HOST` / `SMTP_PORT` | Không | Cấu hình máy chủ SMTP (mặc định `smtp.gmail.com` / `465`). |
+| `RESEND_API_KEY` / `MAIL_FROM` | Không | Khóa Resend fallback và địa chỉ người gửi (mặc định `"Hương Hỏa <onboarding@resend.dev>"`). |
+| `DB_MODE` | Không | `local` (mặc định chạy PGlite v2) hoặc `supabase-only` (tắt khởi tạo PGlite). |
+| `LOCAL_DB_DIR` | Không | Đường dẫn lưu PGlite (mặc định `server/.local-db/huong-hoa-v2`, hoặc `memory` khi chạy test). |
+| `LOCAL_JWT_SECRET` | Không | Khóa ký JWT nội bộ cho chế độ Local DB v2. |
+| `REMINDER_SCHEDULER_DISABLED` | Không | Đặt `true` để tắt scheduler quét nhắc lịch giỗ tự động `S4-05` (mặc định tự tắt khi `NODE_ENV=test` / `VITEST=true`). |
+| `REMINDER_POLL_INTERVAL_MS` | Không | Chu kỳ quét nhắc lịch giỗ tính bằng ms (mặc định `3600000` — 1 giờ). |
 
 ### Thiết lập PayOS Sandbox & SMTP kiểm thử (Sprint 3)
 1. **PayOS Sandbox (`PAYMENT_PROVIDER=payos`):**
@@ -52,19 +60,30 @@ Tài liệu SSOT cho thiết lập môi trường lập trình, biến môi trư
 
 ---
 
-## 3. Chạy phát triển tại máy
+## 3. Chạy phát triển tại máy (Local DB v2 mặc định)
 
 ```bash
 # 1. Cài dependencies
 npm --prefix server install
 npm --prefix client install
 
-# 2. Chạy Backend (port 3000)
+# 2. (Tùy chọn) Reset & nạp lại Local DB v2 khi có migration/seed mới
+npm --prefix server run db:v2:reset
+
+# 3. Chạy Backend (port 3000) — tự nạp 9 migrations & 3 seeds v2 vào PGlite
 npm --prefix server run start:dev
 
-# 3. Chạy Frontend (port 5173) ở terminal khác
+# 4. Chạy Frontend (port 5173) ở terminal khác
 npm --prefix client run dev
 ```
+
+Tài khoản demo Local DB v2 (mật khẩu chung `HuongHoa@2026`): `truongho@huonghoa.local` (`owner`), `phoban@huonghoa.local` (`admin`), `thuquy@huonghoa.local` (`treasurer`), `bientap@huonghoa.local` (`editor`), `conchau@huonghoa.local` (`member`).
+
+*(Tùy chọn)* Xem SQL trực quan bằng DataGrip/DBeaver trên Docker PostgreSQL 16:
+```bash
+docker compose -f docker-compose.local-db.yml up -d
+```
+Thông số kết nối: Host `localhost`, Port **`5432`**, Database **`huong_hoa_v2`**, User `postgres`, Password `postgres`.
 
 ---
 
@@ -110,6 +129,7 @@ docker compose down
 npm --prefix server run lint
 npm --prefix server test
 npm --prefix server run test:e2e
+npm --prefix server run test:migrations:v2
 npm --prefix server run test:migrations
 npm --prefix server run test:db
 npm --prefix server run build

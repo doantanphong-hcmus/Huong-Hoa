@@ -7,7 +7,7 @@
 ## 1. Những thay đổi & Tính năng đã hoàn thành (Phase 1 → 3)
 
 ### Kiến trúc & Cơ sở dữ liệu v2 (Local Preview độc lập với Supabase)
-- Toàn bộ schema v2 nằm tại `supabase/migrations_v2/` (7 file migration chuẩn hóa + ràng buộc `QD-01` → `QD-08`, RLS, triggers, RPCs) và dữ liệu mẫu tại `supabase/seeds_v2/`.
+- Toàn bộ schema v2 nằm tại `supabase/migrations_v2/` (9 file migration chuẩn hóa + ràng buộc `QD-01` → `QD-08`, RLS, triggers, RPCs, khóa chống trùng thông báo `v2-08`, sổ thu chi `v2-09`) và dữ liệu mẫu tại `supabase/seeds_v2/` (3 file seed).
 - Chạy độc lập bằng **PGlite local** (`server/.local-db/huong-hoa-v2`) — **chưa chạm vào Supabase cloud** để nhóm kiểm duyệt ổn định trước khi migrate lên cloud.
 - Frontend đã tích hợp **Tailwind CSS v4** kết hợp hệ thống stylesheet gốc của Hương Hỏa (`#f7f0df`, `#344527`, `#c9a66d`, `Lora` + `Be Vietnam Pro`).
 
@@ -47,10 +47,10 @@
 
 | Mã | Tính năng | Mô tả nghiệp vụ cần làm | Bảng DB đã có sẵn | Ưu tiên |
 | :--- | :--- | :--- | :--- | :--- |
-| **P4-01** | **Sổ Thu Chi & Hùn Giỗ** | Tab *Thu chi* trong chi tiết dịp giỗ: ghi nhận tiền con cháu đóng góp (hùn giỗ), các khoản chi đi chợ/nấu cỗ, tự tính tổng thu / tổng chi / dư thiếu, phân quyền cho vai trò `Thủ quỹ (treasurer)` & `Trưởng tộc`. | `memorial_contributions`, `memorial_expenses` | Cao |
+| **P4-01** | **Sổ Thu Chi & Hùn Giỗ** *(Đã hoàn thành — `S4-01`, PR #19)* | Tab *Thu chi* trong chi tiết dịp giỗ: ghi nhận tiền con cháu đóng góp (hùn giỗ)/hiện vật, khoản chi, tự tính tổng thu / tổng chi / dư thiếu bằng `BigInt`, hủy mềm kèm `audit_logs`, khóa lạc quan `version`, ảnh chứng từ riêng, phân quyền `treasurer` / `admin` / `owner`. | `memorial_finances`, `finance_receipts` (`202612240001_s4_01_finance_ledger.sql`) | Xong |
 | **P4-02** | **Kho Văn khấn tự điền thông tin** | Xem & in bài văn khấn theo loại lễ (`Tiểu tường`, `Đại tường`, `Cát kỵ`, `Hiệp kỵ`, `Tiên thường`, `Thanh minh`), tự động thay thế `{{family_name}}`, `{{ancestors_list}}`, `{{lunar_date_text}}`, cho phép gia đình lưu bài khấn riêng. | `ritual_prayer_templates` *(đã seed 2 mẫu chuẩn)* | Cao |
 | **P4-03** | **Đúc kết kinh nghiệm sau giỗ** | Ghi chép rút kinh nghiệm sau khi hoàn tất dịp giỗ (mâm cỗ thừa/thiếu, món ngon, lưu ý năm sau) để năm tới mở ra xem lại. | `memorial_journals` | Trung bình |
-| **P4-04** | **Nhắc lịch giỗ tự động qua Email** | Cron job gửi email nhắc trước 7 ngày / 3 ngày / 1 ngày cho các thành viên gia phả dùng `V2MailService` (Gmail SMTP). | `notification_jobs` | Trung bình |
+| **P4-04** | **Nhắc lịch giỗ tự động qua Email** *(Đã hoàn thành — `S4-05`, PR #17)* | Scheduler quét & gửi email nhắc trước 7 ngày / 3 ngày / 1 ngày cho các thành viên gia phả dùng `V2MailService` (Gmail SMTP / Resend / console fallback), chống gửi trùng bằng `dedup_key` & hiển thị trên chuông `AppHeader`. | `notifications` (`202612230001_v2_notification_dedup.sql`) | Xong |
 
 ### Phase 5 — Kiểm toán, Tiện ích & Triển khai Production
 
@@ -99,11 +99,11 @@ File seed: `supabase/seeds_v2/01_catalog_and_templates.sql` và `supabase/seeds_
   ```bash
   nvm use 24
   ```
-- Pull code mới nhất trên nhánh làm việc:
+- Pull code mới nhất trên nhánh `main` (v2 đã hợp nhất qua `S4-00` / PR #18):
   ```bash
   git fetch origin
-  git checkout feat/v2-phase1-2
-  git pull origin feat/v2-phase1-2
+  git checkout main
+  git pull origin main
   ```
 
 ### Bước 2: Cài đặt thư viện
@@ -149,7 +149,7 @@ Nếu muốn xem trực quan các bảng SQL bằng DataGrip trên Docker Postgr
 ```bash
 docker compose -f docker-compose.local-db.yml up -d
 ```
-Sau đó kết nối DataGrip tới `localhost:54322`, user `postgres`, pass `postgres`, db `huonghoa_v2` (Docker tự nạp sẵn toàn bộ `migrations_v2` và `seeds_v2`).
+Sau đó kết nối DataGrip tới `localhost:5432`, user `postgres`, pass `postgres`, db `huong_hoa_v2` (Docker tự nạp sẵn toàn bộ `migrations_v2` và `seeds_v2`).
 
 ### Bước 7: Các lệnh kiểm thử (Bắt buộc pass trước khi tạo PR)
 ```bash
