@@ -19,6 +19,9 @@ import { V2NotificationsService } from './notifications/v2-notifications.service
 import { V2WorkspaceController } from './workspace/v2-workspace.controller.js';
 import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
 
+import { V2JournalsController } from './journals/v2-journals.controller.js';
+import { V2JournalsService } from './journals/v2-journals.service.js';
+
 @Module({
   controllers: [
     V2FinancesController,
@@ -29,6 +32,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
     V2PublicRsvpController,
     V2NotificationsController,
     V2WorkspaceController,
+    V2JournalsController,
   ],
   providers: [
     V2FinancesService,

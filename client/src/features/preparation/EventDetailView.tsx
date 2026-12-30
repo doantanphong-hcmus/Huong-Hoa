@@ -19,8 +19,9 @@ interface EventDetailViewProps {
 }
 
 const FinanceTab = lazy(() => import('./FinanceTab'))
+const JournalTab = lazy(() => import('./JournalTab'))
 
-type DetailTab = 'tasks' | 'rsvp' | 'menus' | 'finances' | 'memories'
+type DetailTab = 'tasks' | 'rsvp' | 'menus' | 'finances' | 'memories' | 'journal'
 type ModalKind = null | 'info' | 'task' | 'rsvp' | 'zalo' | 'menu' | 'memory'
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -513,6 +514,9 @@ export default function EventDetailView({
         <button type="button" role="tab" aria-selected={tab === 'memories'} className={tab === 'memories' ? 'is-active' : ''} onClick={() => setTab('memories')}>
           Ký ức ({memories.length})
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'journal'} className={tab === 'journal' ? 'is-active' : ''} onClick={() => setTab('journal')}>
+          Đúc kết
+        </button>
       </div>
 
       {tab === 'finances' && <Suspense fallback={<p role="status">Đang mở sổ thu chi…</p>}>
@@ -520,6 +524,9 @@ export default function EventDetailView({
           eventTitle={event.title} recorder={user.full_name || user.email || 'Thành viên'} enabled={Boolean(features.finance)} onUpgrade={onUpgrade} />
       </Suspense>}
 
+      {tab === 'journal' && <Suspense fallback={<p role="status">Đang mở sổ đúc kết…</p>}>
+        <JournalTab key={`${familyId}:${event.id}`} familyId={familyId} eventId={event.id} />
+      </Suspense>}
       {/* TAB 1: VIỆC CẦN LO */}
       {tab === 'tasks' && (
         <section className="prep-panel">

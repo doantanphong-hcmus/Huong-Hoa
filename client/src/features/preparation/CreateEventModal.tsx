@@ -4,6 +4,7 @@ import {
   type V2EventDetailResponse,
   type V2EventSuggestion,
 } from '../../lib/v2Api'
+import JournalHint from './JournalHint'
 
 interface CreateEventModalProps {
   familyId: string
@@ -242,6 +243,18 @@ export default function CreateEventModal({
           Tên dịp giỗ *
           <input required maxLength={160} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ví dụ: Giỗ Ông Cố Đoàn Văn An" />
         </label>
+
+        <JournalHint
+          familyId={familyId}
+          memberIds={
+            eventType === 'clan_holiday'
+              ? []
+              : suggestions
+                  .filter((s) => selectedKeys.includes(s.suggestion_key))
+                  .flatMap((s) => (s.member_id ? [s.member_id] : []))
+          }
+          sourceEventId={setupChoice.startsWith('clone:') ? setupChoice.slice(6) : undefined}
+        />
 
         <div className="prep-modal__grid2">
           <label>
