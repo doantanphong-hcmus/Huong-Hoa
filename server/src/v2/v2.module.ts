@@ -19,6 +19,9 @@ import { V2NotificationsService } from './notifications/v2-notifications.service
 import { V2WorkspaceController } from './workspace/v2-workspace.controller.js';
 import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
 
+import { V2PrayersController } from './prayers/v2-prayers.controller.js';
+import { V2PrayersService } from './prayers/v2-prayers.service.js';
+// thêm V2PrayersController vào controllers, V2PrayersService vào providers
 @Module({
   controllers: [
     V2FinancesController,
