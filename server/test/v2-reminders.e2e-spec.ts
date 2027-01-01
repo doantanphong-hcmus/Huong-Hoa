@@ -12,6 +12,7 @@ import {
 const DEMO_FAMILY_ID = '00000000-0000-4000-8000-000000000201';
 const DEMO_OWNER_ID = '00000000-0000-4000-8000-000000000101';
 const FREE_FAMILY_ID = '00000000-0000-4000-8000-000000000298';
+const FOREIGN_PAID_FAMILY_ID = '00000000-0000-4000-8000-000000000297';
 
 describe('Hương Hỏa v2 — S4-05 Reminders & Notifications (e2e)', () => {
   let app: INestApplication;
@@ -80,6 +81,26 @@ describe('Hương Hỏa v2 — S4-05 Reminders & Notifications (e2e)', () => {
        VALUES ($1, $2, 'owner', 'active')
        ON CONFLICT (family_id, user_id) DO NOTHING`,
       [FREE_FAMILY_ID, DEMO_OWNER_ID],
+    );
+
+    // Seed a paid family where DEMO_MEMBER (conchau) is NOT a member
+    await db.query(
+      `INSERT INTO public.families (id, slug, name, region_dialect, owner_user_id)
+       VALUES ($1, 'nha-paid-ngoai', 'Nhà Paid Ngoài', 'north', $2)
+       ON CONFLICT (id) DO NOTHING`,
+      [FOREIGN_PAID_FAMILY_ID, DEMO_OWNER_ID],
+    );
+    await db.query(
+      `INSERT INTO public.family_subscriptions (family_id, plan_code, status)
+       VALUES ($1, 'FAMILY_PRO', 'active')
+       ON CONFLICT (family_id) DO NOTHING`,
+      [FOREIGN_PAID_FAMILY_ID],
+    );
+    await db.query(
+      `INSERT INTO public.family_memberships (family_id, user_id, role, status)
+       VALUES ($1, $2, 'owner', 'active')
+       ON CONFLICT (family_id, user_id) DO NOTHING`,
+      [FOREIGN_PAID_FAMILY_ID, DEMO_OWNER_ID],
     );
   });
 
@@ -179,5 +200,18 @@ describe('Hương Hỏa v2 — S4-05 Reminders & Notifications (e2e)', () => {
       .set('Authorization', `Bearer ${ownerToken}`)
       .expect(403);
     expect(freeRes.body.code).toBe('FEATURE_NOT_IN_PLAN');
+
+    // Prevent cross-family entitlement leakage via notifications endpoint
+    const memberForeign = await request(app.getHttpServer())
+      .get(`/api/v2/notifications?family_id=${FOREIGN_PAID_FAMILY_ID}`)
+      .set('Authorization', `Bearer ${memberToken}`)
+      .expect(200);
+    expect(memberForeign.body.email_reminders_entitled).toBe(false);
+
+    const ownerForeign = await request(app.getHttpServer())
+      .get(`/api/v2/notifications?family_id=${FOREIGN_PAID_FAMILY_ID}`)
+      .set('Authorization', `Bearer ${ownerToken}`)
+      .expect(200);
+    expect(ownerForeign.body.email_reminders_entitled).toBe(true);
   });
 });

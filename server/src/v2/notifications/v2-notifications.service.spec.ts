@@ -158,4 +158,48 @@ describe('V2NotificationsService (S4-05)', () => {
       [DEMO_MEMBER_ID],
     );
   });
+
+  it('continues delivering reminders when one email fails and hides entitlements from non-members', async () => {
+    const partialNow = new Date('2027-08-10T03:00:00Z'); // 2027-08-10 10:00 ICT
+    const todayIso = getVietnamDateIso(partialNow);
+    const evId = await insertEvent(db, {
+      familyId: DEMO_FAMILY_ID,
+      title: 'Giỗ Thử Lỗi Gửi Mail Một Phần',
+      mainDate: addDaysIso(todayIso, 3),
+    });
+
+    const failingMail = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('SMTP timeout'))
+      .mockResolvedValue({ sent: true, provider: 'smtp' as const });
+    const svc = new V2NotificationsService(db, {
+      getPublicAppUrl: () => 'http://localhost:5173',
+      sendMemorialReminderEmail: failingMail,
+    } as unknown as V2MailService);
+
+    const summary = await svc.runReminderSweep({
+      now: partialNow,
+      familyId: DEMO_FAMILY_ID,
+    });
+    // 5 active seeded members: 1 throws -> fallback console, 4 succeed
+    expect(summary.created).toBe(5);
+    expect(summary.console_fallbacks).toBe(1);
+    expect(summary.emails_sent).toBe(4);
+    expect(failingMail).toHaveBeenCalledTimes(5);
+
+    const failedRows = (
+      await db.query<{ email_sent: boolean; email_provider: string | null }>(
+        `SELECT email_sent, email_provider FROM public.notifications
+         WHERE event_id = $1 AND email_sent = false`,
+        [evId],
+      )
+    ).rows;
+    expect(failedRows).toHaveLength(1);
+    expect(failedRows[0].email_provider).toBe('console');
+
+    // Non-member must not see paid family entitlement status
+    const nonMemberId = '00000000-0000-4000-8000-000000000999';
+    const foreignList = await svc.listNotifications(nonMemberId, DEMO_FAMILY_ID, 20);
+    expect(foreignList.email_reminders_entitled).toBe(false);
+  });
 });

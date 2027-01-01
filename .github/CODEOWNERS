@@ -1,8 +1,12 @@
 # Mặc định cần review từ Tech Lead / Maintainer
 *                                   @MoTruong @doantanphong-hcmus
 
-# Vùng rủi ro cao (DB, Auth, Payment, CI/CD)
+# Vùng rủi ro cao (DB, Auth, Payment, Finance, CI/CD)
 /supabase/migrations/**             @doantanphong-hcmus @MoTruong
+/supabase/migrations_v2/**          @doantanphong-hcmus @MoTruong
 /server/src/auth/**                 @doantanphong-hcmus @MoTruong
 /server/src/plans/**                @doantanphong-hcmus @MoTruong
+/server/src/v2/auth/**              @doantanphong-hcmus @MoTruong
+/server/src/v2/billing/**           @doantanphong-hcmus @MoTruong
+/server/src/v2/finances/**          @doantanphong-hcmus @MoTruong
 /.github/**                         @MoTruong

@@ -251,6 +251,15 @@ export default function App() {
       return
     }
     if (!authApi.activeFamily()) {
+      const routeView = viewFromPath(window.location.pathname, window.location.search).view
+      if (
+        PROTECTED_VIEWS.has(routeView) &&
+        routeView !== 'pickFamily' &&
+        routeView !== 'onboarding' &&
+        routeView !== 'changePassword'
+      ) {
+        intendedView.current = routeView
+      }
       setSession(toAppSession(storedV2))
       setCheckingSession(false)
       return
@@ -684,7 +693,28 @@ export default function App() {
     }
 
     if (view === 'checkout') {
-      if (session.user.role !== 'Admin' || !checkoutIntent) {
+      if (session.user.role !== 'Admin') {
+        return (
+          <div className="accounts-page">
+            <div className="accounts-stage">
+              <div className="accounts-canvas">
+                <AppHeader user={session.user} active="billing" occasions={occasions} onNavigate={setView} onLogout={() => { void logout() }} />
+                <main className="accounts-content">
+                  <section className="v2-empty-box">
+                    <h2>Không có quyền truy cập</h2>
+                    <p>Chỉ Quản trị viên hoặc Trưởng tộc mới được quản lý gói cước.</p>
+                    <div style={{ marginTop: 18 }}>
+                      <button type="button" onClick={() => setView('home')}>Về trang chủ</button>
+                    </div>
+                  </section>
+                </main>
+                {workspaceFooter}
+              </div>
+            </div>
+          </div>
+        )
+      }
+      if (!checkoutIntent) {
         return (
           <>
             <V2BillingPage
@@ -776,6 +806,8 @@ export default function App() {
         onBuy={() => { setVerifyEmail(''); setView('onboarding') }}
         onFamilies={() => { void openFamilyFromLanding() }}
         onLogout={() => { void logout() }}
+        onChangePassword={() => setView('changePassword')}
+        onProfileUpdated={handleProfileUpdated}
       />
     )
   }

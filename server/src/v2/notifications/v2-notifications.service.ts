@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { LocalDbService } from '../../local-db/local-db.service.js';
 import { throwV2Error } from '../common/v2-errors.js';
-import { V2MailService } from '../mail/v2-mail.service.js';
+import { type MailSendResult, V2MailService } from '../mail/v2-mail.service.js';
 
 export const REMINDER_STAGES = [7, 3, 1] as const;
 export type ReminderStage = (typeof REMINDER_STAGES)[number];
@@ -269,19 +269,28 @@ export class V2NotificationsService implements OnModuleInit, OnModuleDestroy {
       }
 
       summary.created += 1;
-      const mailResult = await this.mail.sendMemorialReminderEmail({
-        to: row.email,
-        recipientName: row.full_name,
-        familyName: row.family_name,
-        eventTitle: row.title,
-        daysBefore: stage,
-        mainSolarDate: formatIsoToVn(mainDateIso),
-        eveSolarDate: formatIsoToVn(eveDateIso),
-        lunarLabel,
-        mainTime,
-        locationName: row.location_name,
-        eventUrl: `${appUrl}${linkPath}`,
-      });
+      let mailResult: MailSendResult;
+      try {
+        mailResult = await this.mail.sendMemorialReminderEmail({
+          to: row.email,
+          recipientName: row.full_name,
+          familyName: row.family_name,
+          eventTitle: row.title,
+          daysBefore: stage,
+          mainSolarDate: formatIsoToVn(mainDateIso),
+          eveSolarDate: formatIsoToVn(eveDateIso),
+          lunarLabel,
+          mainTime,
+          locationName: row.location_name,
+          eventUrl: `${appUrl}${linkPath}`,
+        });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        this.logger.error(
+          `Failed to send reminder email to ${row.email} (event=${row.event_id}, stage=${stage}): ${msg}`,
+        );
+        mailResult = { sent: false, provider: 'console' };
+      }
 
       await this.db.query(
         `UPDATE public.notifications
@@ -368,8 +377,14 @@ export class V2NotificationsService implements OnModuleInit, OnModuleDestroy {
           status: string;
           features: Record<string, boolean> | null;
         }>(
-          'SELECT status, features FROM public.v_family_entitlements WHERE family_id = $1',
-          [familyId],
+          `SELECT e.status, e.features
+           FROM public.v_family_entitlements e
+           JOIN public.family_memberships fm
+             ON fm.family_id = e.family_id
+            AND fm.user_id = $2
+            AND fm.status = 'active'
+           WHERE e.family_id = $1`,
+          [familyId, userId],
         )
       ).rows[0];
       emailRemindersEntitled = Boolean(
