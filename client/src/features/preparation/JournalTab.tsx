@@ -76,6 +76,8 @@ export default function JournalTab({ familyId, eventId }: { familyId: string; ev
         !error && <p role="status">Đang mở sổ đúc kết…</p>
       ) : !data.ready ? (
         <p className="prep-empty">Ghi đúc kết được khi dịp giỗ đang chuẩn bị hoặc đã hoàn tất. Mở lại tab sau khi đổi trạng thái.</p>
+      ) : readOnly && !data.journal ? (
+        <p className="prep-empty">Chưa có đúc kết kinh nghiệm cho dịp giỗ này.</p>
       ) : (
         <form onSubmit={(e) => void submit(e)} style={{ display: 'grid', gap: '.9rem' }}>
           {data.journal?.is_sealed && <p role="status">Sổ đã niêm phong.</p>}
@@ -88,9 +90,16 @@ export default function JournalTab({ familyId, eventId }: { familyId: string; ev
           ))}
           <label style={{ display: 'grid', gap: '.4rem' }}>
             Số mâm gợi ý cho năm sau
-            <input type="number" min={0} max={1000} readOnly={readOnly}
+            <input type="number" min={0} max={1000} step={1} readOnly={readOnly}
               value={form.recommended_trays_next_year ?? ''}
-              onChange={(e) => change({ recommended_trays_next_year: e.target.value === '' ? null : Number(e.target.value) })} />
+              onChange={(e) => {
+                if (e.target.value === '') {
+                  change({ recommended_trays_next_year: null })
+                  return
+                }
+                const parsed = Number(e.target.value)
+                change({ recommended_trays_next_year: Number.isNaN(parsed) ? null : parsed })
+              }} />
           </label>
           {!readOnly && (
             <>

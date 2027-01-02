@@ -44,6 +44,7 @@ import { V2JournalsService } from './journals/v2-journals.service.js';
     V2EventsService,
     V2NotificationsService,
     V2WorkspaceService,
+    V2JournalsService,
   ],
   exports: [
     V2MailService,
@@ -54,6 +55,7 @@ import { V2JournalsService } from './journals/v2-journals.service.js';
     V2EventsService,
     V2NotificationsService,
     V2WorkspaceService,
+    V2JournalsService,
   ],
 })
 export class V2Module {}

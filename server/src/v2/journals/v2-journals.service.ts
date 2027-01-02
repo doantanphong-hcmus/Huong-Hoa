@@ -124,6 +124,12 @@ export class V2JournalsService {
       (!Number.isInteger(trays) || Number(trays) < 0 || Number(trays) > 1000)
     )
       fail('Số mâm không hợp lệ.', 'INVALID_FIELD');
+    if (body.is_sealed !== undefined && typeof body.is_sealed !== 'boolean')
+      fail('Trạng thái niêm phong không hợp lệ.', 'INVALID_FIELD');
+    const nextSealed =
+      body.is_sealed === undefined
+        ? Boolean(journal?.is_sealed)
+        : body.is_sealed;
 
     await this.db.query(
       `INSERT INTO public.memorial_journals
@@ -145,7 +151,7 @@ export class V2JournalsService {
         text(body.lessons_learned),
         text(body.leftover_notes),
         trays,
-        body.is_sealed === true,
+        nextSealed,
       ],
     );
     return this.get(auth, familyId, eventId);
@@ -157,9 +163,16 @@ export class V2JournalsService {
     query: { member_ids?: string; source_event_id?: string },
   ) {
     await this.role(auth, familyId);
-    const members = query.member_ids ? query.member_ids.split(',') : [];
+    const members = query.member_ids
+      ? query.member_ids
+          .split(',')
+          .map((m) => m.trim())
+          .filter(Boolean)
+      : [];
+    const sourceEventId = query.source_event_id?.trim() || null;
     members.forEach((m) => this.id(m));
-    if (query.source_event_id) this.id(query.source_event_id);
+    if (sourceEventId) this.id(sourceEventId);
+    if (members.length === 0 && !sourceEventId) return { suggestion: null };
     const suggestion = (
       await this.db.query(
         `SELECT ${COLUMNS}, e.title, e.solar_year::int
@@ -169,10 +182,10 @@ export class V2JournalsService {
          WHERE j.family_id = $1
            AND (e.id = $2::uuid OR EXISTS (
              SELECT 1 FROM public.memorial_event_subjects s
-             WHERE s.event_id = e.id AND s.member_id = ANY($3::uuid[])))
+             WHERE s.event_id = e.id AND s.family_id = j.family_id AND s.member_id = ANY($3::uuid[])))
          ORDER BY COALESCE(e.id = $2::uuid, false) DESC, e.main_solar_date DESC
          LIMIT 1`,
-        [familyId, query.source_event_id || null, members],
+        [familyId, sourceEventId, members],
       )
     ).rows[0];
     return { suggestion: suggestion ?? null };

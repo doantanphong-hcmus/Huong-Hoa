@@ -1418,6 +1418,17 @@ export class V2EventsService {
         if (ledger.rows.length) {
           throwV2Error(HttpStatus.CONFLICT, 'Dịp giỗ đã có sổ thu chi nên cần giữ lại lịch sử. Bạn có thể đổi trạng thái thành Đã hủy.', { code: 'EVENT_HAS_FINANCES' });
         }
+        const journal = await tx.query(
+          'SELECT id FROM public.memorial_journals WHERE event_id = $1 AND family_id = $2 LIMIT 1',
+          [eventId, ctx.familyId],
+        );
+        if (journal.rows.length) {
+          throwV2Error(
+            HttpStatus.CONFLICT,
+            'Dịp giỗ đã có sổ đúc kết kinh nghiệm nên cần giữ lại lịch sử. Bạn có thể đổi trạng thái thành Đã hủy.',
+            { code: 'EVENT_HAS_JOURNAL' },
+          );
+        }
         await tx.query('DELETE FROM public.memorial_events WHERE id = $1 AND family_id = $2', [eventId, ctx.familyId]);
       });
     } catch (err) {
@@ -1425,6 +1436,16 @@ export class V2EventsService {
       if ((err as { code?: string; constraint?: string }).code === '23503' &&
           (err as { constraint?: string }).constraint === 'memorial_finances_event_fk') {
         throwV2Error(HttpStatus.CONFLICT, 'Dịp giỗ đã có sổ thu chi nên cần giữ lại lịch sử. Bạn có thể đổi trạng thái thành Đã hủy.', { code: 'EVENT_HAS_FINANCES' });
+      }
+      if (
+        (err as { code?: string; constraint?: string }).code === '23503' &&
+        (err as { constraint?: string }).constraint === 'memorial_journals_event_fk'
+      ) {
+        throwV2Error(
+          HttpStatus.CONFLICT,
+          'Dịp giỗ đã có sổ đúc kết kinh nghiệm nên cần giữ lại lịch sử. Bạn có thể đổi trạng thái thành Đã hủy.',
+          { code: 'EVENT_HAS_JOURNAL' },
+        );
       }
       mapPgErrorToV2(err);
     }

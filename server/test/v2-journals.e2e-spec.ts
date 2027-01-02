@@ -67,17 +67,124 @@ describe('S4-04 memorial journals', () => {
     else process.env.THROTTLE_DISABLED = oldThrottle;
   });
 
-  it('phân quyền, niêm phong và gợi ý', async () => {
-    await put(input, 'member').expect(403);
+  it('phân quyền, niêm phong, giữ nguyên trạng thái niêm phong và gợi ý', async () => {
+    const memberDenied = await put(input, 'member').expect(403);
+    expect(memberDenied.body.code).toBe('INSUFFICIENT_ROLE');
+
     await put(input, 'editor').expect(200);
     await put({ ...input, is_sealed: true }, 'editor').expect(200);
     const sealed = await put(input, 'editor').expect(403);
     expect(sealed.body.code).toBe('JOURNAL_SEALED');
+
     const res = await get(
       `/journal-suggestion?source_event_id=${eventId}`,
       'member',
     ).expect(200);
     expect(res.body.suggestion.recommended_trays_next_year).toBe(5);
-    await put(input, 'owner').expect(200);
+
+    const emptySuggestion = await get('/journal-suggestion', 'member').expect(
+      200,
+    );
+    expect(emptySuggestion.body.suggestion).toBeNull();
+
+    const subjectRow = (
+      await db.query<{ member_id: string }>(
+        'SELECT member_id FROM public.memorial_event_subjects WHERE event_id=$1 AND family_id=$2 LIMIT 1',
+        [eventId, FAMILY],
+      )
+    ).rows[0];
+    if (subjectRow) {
+      const byMember = await get(
+        `/journal-suggestion?member_ids=${subjectRow.member_id}`,
+        'member',
+      ).expect(200);
+      expect(byMember.body.suggestion.event_id).toBe(eventId);
+    }
+
+    // owner sửa mà không gửi is_sealed -> vẫn giữ trạng thái niêm phong
+    const ownerEdit = await put(
+      { summary: 'Cập nhật bởi trưởng tộc', recommended_trays_next_year: 6 },
+      'owner',
+    ).expect(200);
+    expect(ownerEdit.body.journal.is_sealed).toBe(true);
+    await put(input, 'editor').expect(403);
+
+    // owner gửi is_sealed: false -> mở niêm phong để editor sửa được
+    const unsealed = await put(
+      { summary: 'Mở niêm phong', is_sealed: false },
+      'owner',
+    ).expect(200);
+    expect(unsealed.body.journal.is_sealed).toBe(false);
+    await put(input, 'editor').expect(200);
+  });
+
+  it('kiểm tra dữ liệu nhập và chặn xóa dịp giỗ đã có đúc kết', async () => {
+    const emptySummary = await put({ summary: '   ' }, 'editor').expect(400);
+    expect(emptySummary.body.code).toBe('INVALID_FIELD');
+
+    const negTrays = await put(
+      { summary: 'Đủ', recommended_trays_next_year: -1 },
+      'editor',
+    ).expect(400);
+    expect(negTrays.body.code).toBe('INVALID_FIELD');
+
+    const badSeal = await put(
+      { summary: 'Đủ', is_sealed: 'yes' },
+      'editor',
+    ).expect(400);
+    expect(badSeal.body.code).toBe('INVALID_FIELD');
+
+    // Gỡ bản ghi thu chi (nếu có) trên eventId để chắc chắn đụng đúng nhánh EVENT_HAS_JOURNAL
+    await db.query(
+      'DELETE FROM public.memorial_finances WHERE event_id=$1 AND family_id=$2',
+      [eventId, FAMILY],
+    );
+    const del = await request(app.getHttpServer())
+      .delete(`${base}/events/${eventId}`)
+      .set('Authorization', `Bearer ${tokens.owner}`)
+      .expect(409);
+    expect(del.body.code).toBe('EVENT_HAS_JOURNAL');
+  });
+
+  it('chặn sự kiện planned, tôn trọng is_locked_history và cô lập gia đình', async () => {
+    const plannedId = '44444444-4444-4000-8000-000000000001';
+    await db.query(
+      `INSERT INTO public.memorial_events
+         (id, family_id, lunar_year, solar_year, event_type, anniversary_kind,
+          title, eve_solar_date, main_solar_date, status, is_locked_history)
+       VALUES ($1, $2, 2027, 2027, 'clan_holiday', 'holiday',
+               'Lễ thử nghiệm', '2027-05-01', '2027-05-02', 'planned', false)`,
+      [plannedId, FAMILY],
+    );
+    const notReady = await request(app.getHttpServer())
+      .put(`${base}/events/${plannedId}/journal`)
+      .set('Authorization', `Bearer ${tokens.editor}`)
+      .send(input)
+      .expect(409);
+    expect(notReady.body.code).toBe('EVENT_NOT_READY');
+
+    await db.query(
+      "UPDATE public.memorial_events SET status='completed', is_locked_history=true WHERE id=$1",
+      [plannedId],
+    );
+    const lockedEditor = await request(app.getHttpServer())
+      .put(`${base}/events/${plannedId}/journal`)
+      .set('Authorization', `Bearer ${tokens.editor}`)
+      .send(input)
+      .expect(403);
+    expect(lockedEditor.body.code).toBe('JOURNAL_SEALED');
+
+    await request(app.getHttpServer())
+      .put(`${base}/events/${plannedId}/journal`)
+      .set('Authorization', `Bearer ${tokens.owner}`)
+      .send(input)
+      .expect(200);
+
+    const foreignFamily = '99999999-9999-4999-8999-999999999999';
+    const cross = await request(app.getHttpServer())
+      .get(`/api/v2/families/${foreignFamily}/events/${eventId}/journal`)
+      .set('Authorization', `Bearer ${tokens.owner}`)
+      .expect(403);
+    expect(cross.body.code).toBe('ACCESS_REVOKED');
   });
 });
