@@ -20,8 +20,9 @@ interface EventDetailViewProps {
 
 const FinanceTab = lazy(() => import('./FinanceTab'))
 const PrayerTab = lazy(() => import('./PrayerTab'))
+const JournalTab = lazy(() => import('./JournalTab'))
 
-type DetailTab = 'tasks' | 'rsvp' | 'menus' | 'finances' | 'memories' | 'prayers'
+type DetailTab = 'tasks' | 'rsvp' | 'menus' | 'finances' | 'memories' | 'prayers' | 'journal'
 type ModalKind = null | 'info' | 'task' | 'rsvp' | 'zalo' | 'menu' | 'memory'
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -517,6 +518,9 @@ export default function EventDetailView({
         <button type="button" role="tab" aria-selected={tab === 'prayers'} className={tab === 'prayers' ? 'is-active' : ''} onClick={() => setTab('prayers')}>
           Văn khấn
         </button>
+        <button type="button" role="tab" aria-selected={tab === 'journal'} className={tab === 'journal' ? 'is-active' : ''} onClick={() => setTab('journal')}>
+          Đúc kết
+        </button>
       </div>
 
       {tab === 'finances' && <Suspense fallback={<p role="status">Đang mở sổ thu chi…</p>}>
@@ -527,6 +531,10 @@ export default function EventDetailView({
       {tab === 'prayers' && <Suspense fallback={<p role="status">Đang mở văn khấn…</p>}>
         <PrayerTab key={`${familyId}:${event.id}`} familyId={familyId} eventId={event.id}
           anniversaryKind={event.anniversary_kind} enabled={Boolean(features.prayer_book)} onUpgrade={onUpgrade} />
+      </Suspense>}
+
+      {tab === 'journal' && <Suspense fallback={<p role="status">Đang mở sổ đúc kết…</p>}>
+        <JournalTab key={`${familyId}:${event.id}`} familyId={familyId} eventId={event.id} />
       </Suspense>}
       {/* TAB 1: VIỆC CẦN LO */}
       {tab === 'tasks' && (

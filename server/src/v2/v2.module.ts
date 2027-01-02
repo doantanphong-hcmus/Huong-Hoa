@@ -21,6 +21,8 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
 
 import { V2PrayersController } from './prayers/v2-prayers.controller.js';
 import { V2PrayersService } from './prayers/v2-prayers.service.js';
+import { V2JournalsController } from './journals/v2-journals.controller.js';
+import { V2JournalsService } from './journals/v2-journals.service.js';
 
 @Module({
   controllers: [
@@ -33,6 +35,7 @@ import { V2PrayersService } from './prayers/v2-prayers.service.js';
     V2NotificationsController,
     V2WorkspaceController,
     V2PrayersController,
+    V2JournalsController,
   ],
   providers: [
     V2FinancesService,
@@ -45,6 +48,7 @@ import { V2PrayersService } from './prayers/v2-prayers.service.js';
     V2NotificationsService,
     V2WorkspaceService,
     V2PrayersService,
+    V2JournalsService,
   ],
   exports: [
     V2MailService,
@@ -56,6 +60,7 @@ import { V2PrayersService } from './prayers/v2-prayers.service.js';
     V2NotificationsService,
     V2WorkspaceService,
     V2PrayersService,
+    V2JournalsService,
   ],
 })
 export class V2Module {}
