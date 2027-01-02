@@ -1,0 +1,14 @@
+.prayer-form, .prayer-form label, .prayer-picker { display: flex; flex-direction: column; gap: .4rem; }
+.prayer-form { gap: .9rem; }
+.prayer-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; margin-bottom: .75rem; }
+.prayer-form :is(input, select, textarea), .prayer-picker select { font: inherit; padding: .55rem; width: 100%; box-sizing: border-box; }
+.prayer-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
+.prayer-text { white-space: pre-wrap; line-height: 1.8; font-size: 1.05rem; }
+.prayer-text.is-large { font-size: 1.5rem; }
+.prayer-print { display: none; }
+
+@media print {
+  body:has(> .prayer-print) > :not(.prayer-print) { display: none !important; }
+  body > .prayer-print { display: block; color: #000; background: #fff; white-space: pre-wrap; font: 14pt/1.7 "Times New Roman", serif; }
+  .prayer-print h1 { font-size: 18pt; text-align: center; }
+}
