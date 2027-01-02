@@ -28,12 +28,23 @@ export default function PrayerTab({ familyId, eventId, anniversaryKind, enabled,
   const [templates, setTemplates] = useState<PrayerTemplate[] | null>(null)
   const [canWrite, setCanWrite] = useState(false)
   const [selectedId, setSelectedId] = useState('')
+  const [kindFilter, setKindFilter] = useState('')
+  const [regionFilter, setRegionFilter] = useState('')
   const [rendered, setRendered] = useState<{ id: string; title: string; text: string } | null>(null)
   const [version, setVersion] = useState(0)
   const [large, setLarge] = useState(false)
   const [draft, setDraft] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+
+  const filteredTemplates = (templates ?? []).filter(
+    (t) =>
+      (!kindFilter || t.ritual_kind === kindFilter) &&
+      (!regionFilter || t.region_dialect === regionFilter || t.region_dialect === 'all'),
+  )
+  const effectiveSelectedId = filteredTemplates.some((t) => t.id === selectedId)
+    ? selectedId
+    : (filteredTemplates[0]?.id ?? '')
 
   const load = useCallback(
     async (preferId?: string) => {
@@ -59,12 +70,12 @@ export default function PrayerTab({ familyId, eventId, anniversaryKind, enabled,
   }, [enabled, load])
 
   useEffect(() => {
-    if (!selectedId) return
+    if (!effectiveSelectedId) return
     let cancelled = false
     prayerApi
-      .render(familyId, eventId, selectedId)
+      .render(familyId, eventId, effectiveSelectedId)
       .then((data) => {
-        if (!cancelled) setRendered({ id: selectedId, title: data.template.title, text: data.text })
+        if (!cancelled) setRendered({ id: effectiveSelectedId, title: data.template.title, text: data.text })
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(message(err))
@@ -72,7 +83,7 @@ export default function PrayerTab({ familyId, eventId, anniversaryKind, enabled,
     return () => {
       cancelled = true
     }
-  }, [familyId, eventId, selectedId, version])
+  }, [familyId, eventId, effectiveSelectedId, version])
 
   if (!enabled) {
     return (
@@ -83,8 +94,9 @@ export default function PrayerTab({ familyId, eventId, anniversaryKind, enabled,
     )
   }
 
-  const selected = templates?.find((t) => t.id === selectedId)
-  const shown = rendered?.id === selectedId ? rendered : null
+  const defaultKind: RitualKind = anniversaryKind in ritualKinds ? (anniversaryKind as RitualKind) : 'cat_ky'
+  const selected = filteredTemplates.find((t) => t.id === effectiveSelectedId)
+  const shown = rendered?.id === effectiveSelectedId ? rendered : null
   const isOwn = Boolean(selected?.family_id)
 
   const copyOf = (t: PrayerTemplate): Draft => ({
@@ -104,6 +116,8 @@ export default function PrayerTab({ familyId, eventId, anniversaryKind, enabled,
       const data = await prayerApi.save(familyId, input, id)
       setDraft(null)
       setRendered(null)
+      setKindFilter('')
+      setRegionFilter('')
       await load(data.template.id)
     } catch (err) {
       setError(message(err))
@@ -134,7 +148,7 @@ export default function PrayerTab({ familyId, eventId, anniversaryKind, enabled,
           <button
             type="button"
             className="prep-btn-primary"
-            onClick={() => setDraft({ ritual_kind: 'cat_ky', region_dialect: 'all', title: '', body_template: '' })}
+            onClick={() => setDraft({ ritual_kind: defaultKind, region_dialect: 'all', title: '', body_template: '' })}
           >
             + Soạn bài mới
           </button>
@@ -177,48 +191,70 @@ export default function PrayerTab({ familyId, eventId, anniversaryKind, enabled,
         </form>
       ) : !templates ? (
         !error && <p role="status">Đang mở kho văn khấn…</p>
-      ) : !selected ? (
+      ) : templates.length === 0 ? (
         <p className="prep-empty">Chưa có bài văn khấn nào.</p>
       ) : (
         <>
-          <label className="prayer-picker">
-            Chọn bài
-            <select value={selectedId} onChange={(e) => { setError(''); setSelectedId(e.target.value) }}>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title} · {ritualKinds[t.ritual_kind]} · {regions[t.region_dialect]}{t.family_id ? ' · Bản của nhà' : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="prayer-actions">
-            <button type="button" className="prep-btn-secondary" aria-pressed={large} onClick={() => setLarge((v) => !v)}>
-              Chữ lớn
-            </button>
-            <button type="button" className="prep-btn-secondary" disabled={!shown} onClick={() => window.print()}>In A4</button>
-            {canWrite && (
-              <button type="button" className="prep-btn-secondary" onClick={() => setDraft(copyOf(selected))}>Lưu bản riêng</button>
-            )}
-            {canWrite && isOwn && (
-              <>
-                <button type="button" className="prep-btn-secondary"
-                  onClick={() => setDraft({
-                    id: selected.id,
-                    ritual_kind: selected.ritual_kind,
-                    region_dialect: selected.region_dialect,
-                    title: selected.title,
-                    body_template: selected.body_template,
-                  })}>
-                  Sửa
-                </button>
-                <button type="button" className="prep-btn-danger" disabled={busy} onClick={() => void remove()}>Xóa</button>
-              </>
-            )}
+          <div className="prayer-filters">
+            <label className="prayer-picker">
+              Loại lễ
+              <select value={kindFilter} onChange={(e) => { setError(''); setKindFilter(e.target.value) }}>
+                <option value="">Tất cả loại lễ</option>
+                {Object.entries(ritualKinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+            <label className="prayer-picker">
+              Vùng miền
+              <select value={regionFilter} onChange={(e) => { setError(''); setRegionFilter(e.target.value) }}>
+                <option value="">Tất cả vùng miền</option>
+                {Object.entries(regions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
           </div>
-          {shown ? (
-            <article className={`prayer-text${large ? ' is-large' : ''}`}>{shown.text}</article>
+          {!selected ? (
+            <p className="prep-empty">Không có bài văn khấn phù hợp bộ lọc.</p>
           ) : (
-            !error && <p role="status">Đang điền thông tin…</p>
+            <>
+              <label className="prayer-picker">
+                Chọn bài
+                <select value={effectiveSelectedId} onChange={(e) => { setError(''); setSelectedId(e.target.value) }}>
+                  {filteredTemplates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title} · {ritualKinds[t.ritual_kind]} · {regions[t.region_dialect]}{t.family_id ? ' · Bản của nhà' : ''}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="prayer-actions">
+                <button type="button" className="prep-btn-secondary" aria-pressed={large} onClick={() => setLarge((v) => !v)}>
+                  Chữ lớn
+                </button>
+                <button type="button" className="prep-btn-secondary" disabled={!shown} onClick={() => window.print()}>In A4</button>
+                {canWrite && (
+                  <button type="button" className="prep-btn-secondary" onClick={() => setDraft(copyOf(selected))}>Lưu bản riêng</button>
+                )}
+                {canWrite && isOwn && (
+                  <>
+                    <button type="button" className="prep-btn-secondary"
+                      onClick={() => setDraft({
+                        id: selected.id,
+                        ritual_kind: selected.ritual_kind,
+                        region_dialect: selected.region_dialect,
+                        title: selected.title,
+                        body_template: selected.body_template,
+                      })}>
+                      Sửa
+                    </button>
+                    <button type="button" className="prep-btn-danger" disabled={busy} onClick={() => void remove()}>Xóa</button>
+                  </>
+                )}
+              </div>
+              {shown ? (
+                <article className={`prayer-text${large ? ' is-large' : ''}`}>{shown.text}</article>
+              ) : (
+                !error && <p role="status">Đang điền thông tin…</p>
+              )}
+            </>
           )}
         </>
       )}

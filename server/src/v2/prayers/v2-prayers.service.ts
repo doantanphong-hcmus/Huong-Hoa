@@ -85,8 +85,14 @@ export class V2PrayersService {
   }
 
   private normalize(body: PrayerBody) {
-    const kind = String(body.ritual_kind);
-    const region = String(body.region_dialect ?? 'all');
+    const kind =
+      typeof body.ritual_kind === 'string' ? body.ritual_kind : '';
+    const region =
+      body.region_dialect === undefined || body.region_dialect === null
+        ? 'all'
+        : typeof body.region_dialect === 'string'
+          ? body.region_dialect
+          : '';
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     const text =
       typeof body.body_template === 'string' ? body.body_template.trim() : '';

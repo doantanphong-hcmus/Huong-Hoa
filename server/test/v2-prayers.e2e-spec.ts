@@ -110,6 +110,40 @@ describe('S4-02 prayer templates', () => {
     );
   });
 
+  it('lọc theo loại lễ, vùng miền và từ chối bộ lọc sai', async () => {
+    const filtered = await call(
+      'get',
+      '/prayer-templates?ritual_kind=tien_thuong&region_dialect=south',
+      'member',
+    ).expect(200);
+    const ids = filtered.body.templates.map((t: { id: string }) => t.id);
+    expect(ids).toContain('20000000-0000-4000-8000-000000000002');
+    expect(ids).not.toContain(SYSTEM);
+
+    const invalid = await call(
+      'get',
+      '/prayer-templates?ritual_kind=invalid',
+      'member',
+    ).expect(400);
+    expect(invalid.body.code).toBe('INVALID_FILTER');
+  });
+
+  it('điền mẫu tiên thường và chặn sự kiện không thuộc gia đình', async () => {
+    const eve = await call(
+      'get',
+      `/events/${eventId}/prayers/20000000-0000-4000-8000-000000000002`,
+      'member',
+    ).expect(200);
+    expect(eve.body.text).not.toContain('{{');
+
+    const missing = await call(
+      'get',
+      `/events/99999999-9999-4999-8999-999999999999/prayers/${SYSTEM}`,
+      'member',
+    ).expect(404);
+    expect(missing.body.code).toBe('EVENT_NOT_FOUND');
+  });
+
   it('gói FREE bị chặn', async () => {
     await db.query(
       "UPDATE public.family_subscriptions SET plan_code='FREE' WHERE family_id=$1",

@@ -1,5 +1,6 @@
 .prayer-form, .prayer-form label, .prayer-picker { display: flex; flex-direction: column; gap: .4rem; }
 .prayer-form { gap: .9rem; }
+.prayer-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; margin-bottom: .75rem; }
 .prayer-form :is(input, select, textarea), .prayer-picker select { font: inherit; padding: .55rem; width: 100%; box-sizing: border-box; }
 .prayer-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .8rem 0; }
 .prayer-text { white-space: pre-wrap; line-height: 1.8; font-size: 1.05rem; }

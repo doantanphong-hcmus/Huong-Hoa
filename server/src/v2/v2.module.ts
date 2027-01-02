@@ -21,7 +21,7 @@ import { V2WorkspaceService } from './workspace/v2-workspace.service.js';
 
 import { V2PrayersController } from './prayers/v2-prayers.controller.js';
 import { V2PrayersService } from './prayers/v2-prayers.service.js';
-// thêm V2PrayersController vào controllers, V2PrayersService vào providers
+
 @Module({
   controllers: [
     V2FinancesController,
@@ -32,6 +32,7 @@ import { V2PrayersService } from './prayers/v2-prayers.service.js';
     V2PublicRsvpController,
     V2NotificationsController,
     V2WorkspaceController,
+    V2PrayersController,
   ],
   providers: [
     V2FinancesService,
@@ -43,6 +44,7 @@ import { V2PrayersService } from './prayers/v2-prayers.service.js';
     V2EventsService,
     V2NotificationsService,
     V2WorkspaceService,
+    V2PrayersService,
   ],
   exports: [
     V2MailService,
@@ -53,6 +55,7 @@ import { V2PrayersService } from './prayers/v2-prayers.service.js';
     V2EventsService,
     V2NotificationsService,
     V2WorkspaceService,
+    V2PrayersService,
   ],
 })
 export class V2Module {}
